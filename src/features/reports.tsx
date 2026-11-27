@@ -1,4 +1,11 @@
 "use client";
+import { paymentDescription } from "@/domain/payment-details";
+import { DatePicker } from "@/components/date-picker";
+import {
+  SectionNavigation,
+  useSectionVisibility,
+} from "@/components/section-visibility";
+
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -106,6 +113,17 @@ export default function Reports({
   const [method, setMethod] = useState("");
   const [status, setStatus] = useState("");
   const config = reports.find((r) => r.id === reportId);
+  const sections = useSectionVisibility(
+    "reports",
+    user?.role === "Owner"
+      ? reports.map((report) => ({
+          id: report.id,
+          label: report.name,
+          href: `/reports/${report.id}`,
+        }))
+      : [],
+    reportId,
+  );
   if (user?.role !== "Owner") return <AccessDenied />;
   if (!config) return <PageHead title="Report not found" />;
   const inDate = (date: string) =>
@@ -344,6 +362,8 @@ export default function Reports({
       "Method",
       "Received BDT",
       "Paid / refunded BDT",
+      "Transaction ID",
+      "Account details",
     ];
     amounts = [4, 5];
     rows = s.payments
@@ -370,6 +390,8 @@ export default function Reports({
           ["Supplier payment", "Customer refund"].includes(p.kind)
             ? p.amount / 100
             : 0,
+          p.reference,
+          paymentDescription(p.paymentDetails),
         ],
         href:
           p.kind === "Customer collection"
@@ -433,27 +455,31 @@ export default function Reports({
           </>
         }
       />
-      <HorizontalScroll className="tabs no-print" label="Reports">
-        {reports.map((r) => (
-          <Link
-            key={r.id}
-            href={`/reports/${r.id}`}
-            aria-current={r.id === reportId ? "page" : undefined}
-            style={{
-              borderBottom:
-                r.id === reportId
-                  ? "2px solid #486ab8"
-                  : "2px solid transparent",
-              paddingBottom: 13,
-              color: r.id === reportId ? "#486ab8" : "#8b96a8",
-              fontSize: 12,
-              whiteSpace: "nowrap",
-            }}
-          >
-            {r.name}
-          </Link>
-        ))}
-      </HorizontalScroll>
+      <SectionNavigation sections={sections}>
+        <HorizontalScroll className="tabs no-print" label="Reports">
+          <nav className="report-section-links" aria-label="Reports">
+            {sections.visibleItems.map((r) => (
+              <Link
+                key={r.id}
+                href={`/reports/${r.id}`}
+                aria-current={r.id === reportId ? "page" : undefined}
+                style={{
+                  borderBottom:
+                    r.id === reportId
+                      ? "2px solid #486ab8"
+                      : "2px solid transparent",
+                  paddingBottom: 13,
+                  color: r.id === reportId ? "#486ab8" : "#8b96a8",
+                  fontSize: 12,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {r.label}
+              </Link>
+            ))}
+          </nav>
+        </HorizontalScroll>
+      </SectionNavigation>
       <div className="stats-grid">
         <Stat
           label={
@@ -515,15 +541,15 @@ export default function Reports({
           <FilterLabel />
           {!["supplier-dues", "customer-dues"].includes(reportId) && (
             <>
-              <input
+              <DatePicker
                 aria-label="Report from date"
-                type="date"
+
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
               />
-              <input
+              <DatePicker
                 aria-label="Report to date"
-                type="date"
+
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
               />
@@ -541,8 +567,7 @@ export default function Reports({
           )}
           {reportId === "customer-dues" ? (
             <>
-              <input
-                type="date"
+              <DatePicker
                 aria-label="Customer dues as of date"
                 max={today()}
                 required

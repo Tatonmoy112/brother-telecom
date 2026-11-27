@@ -1,4 +1,15 @@
 "use client";
+import {
+  PaymentDetailsFields,
+  usePaymentDetails,
+} from "@/components/payment-details-fields";
+import { paymentDescription } from "@/domain/payment-details";
+import { DatePicker } from "@/components/date-picker";
+import {
+  SectionNavigation,
+  useSectionVisibility,
+} from "@/components/section-visibility";
+import { sectionGroups } from "@/lib/ui-preferences";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -138,6 +149,7 @@ export function PaymentForm({
   const [amount, setAmount] = useState(0);
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState<Method>(s.settings.paymentMethods[0]);
+  const details = usePaymentDetails();
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [allocation, setAllocation] = useState("");
@@ -156,6 +168,7 @@ export function PaymentForm({
           amount,
           method,
           reference,
+          paymentDetails: details.forMethod(method),
           notes,
           purchaseId: allocation || undefined,
         });
@@ -179,8 +192,7 @@ export function PaymentForm({
           />
         </Field>
         <Field label="Payment date *">
-          <input
-            type="date"
+          <DatePicker
             required
             max={today()}
             value={date}
@@ -201,12 +213,14 @@ export function PaymentForm({
             }))}
           />
         </Field>
-        <Field label="Transaction reference">
-          <input
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-          />
-        </Field>
+        <PaymentDetailsFields
+          method={method}
+          amount={amount}
+          reference={reference}
+          onReference={setReference}
+          details={details}
+          recipient="supplier receiving"
+        />
         <Field label="Payment allocation" className="span-2">
           <Select
             label="Oldest unpaid first (default)"
@@ -289,7 +303,10 @@ export function PaymentReceipt({
           </div>
           <div>
             <dt>Method</dt>
-            <dd>{p.method}</dd>
+            <dd>
+              {p.method}
+              <small>{paymentDescription(p.paymentDetails)}</small>
+            </dd>
           </div>
           <div>
             <dt>Reference</dt>
@@ -323,6 +340,7 @@ export function PaymentReceipt({
                 "Amount BDT",
                 "Method",
                 "Reference",
+                "Account details",
               ],
               [
                 [
@@ -332,6 +350,7 @@ export function PaymentReceipt({
                   p.amount / 100,
                   p.method,
                   p.reference,
+                  paymentDescription(p.paymentDetails),
                 ],
               ],
             )
@@ -349,6 +368,8 @@ export function PaymentReceipt({
               s.suppliers.find((x) => x.id === p.supplierId)?.name ?? "",
               p.amount,
               p.method,
+              p.reference,
+              paymentDescription(p.paymentDetails),
             )
           }
         >
@@ -366,6 +387,8 @@ function printReceipt(
   supplier: string,
   value: number,
   method: string,
+  reference: string,
+  details: string,
 ) {
   const frame = document.createElement("iframe");
   frame.style.display = "none";
@@ -382,6 +405,8 @@ function printReceipt(
       `Paid to: ${supplier}`,
       `Amount: ${money(value)}`,
       `Method: ${method}`,
+      `Reference: ${reference || "—"}`,
+      details,
     ]) {
       const p = doc.createElement("p");
       p.textContent = text;
@@ -400,6 +425,11 @@ export default function Suppliers({ id }: { id?: string }) {
   const [status, setStatus] = useState("");
   const [edit, setEdit] = useState<Supplier | "new" | null>(null);
   const [tab, setTab] = useState("Overview");
+  const sections = useSectionVisibility(
+    "supplier-profile",
+    sectionGroups.suppliers,
+    tab,
+  );
   const [payOpen, setPayOpen] = useState(false);
   const [receipt, setReceipt] = useState("");
   const supplier = s.suppliers.find((x) => x.id === id);
@@ -519,7 +549,15 @@ export default function Suppliers({ id }: { id?: string }) {
                 },
                 { label: "Date", render: (p) => dateLabel(p.date) },
                 { label: "Amount", render: (p) => money(p.amount) },
-                { label: "Method", render: (p) => p.method },
+                {
+                  label: "Method",
+                  render: (p) => (
+                    <>
+                      {p.method}
+                      <small>{paymentDescription(p.paymentDetails)}</small>
+                    </>
+                  ),
+                },
               ]}
             />
           </Section>
@@ -556,236 +594,261 @@ export default function Suppliers({ id }: { id?: string }) {
               color="green"
             />
           </div>
-          <Tabs
-            items={["Overview", "Purchases", "Ledger", "Payments", "Devices"]}
-            value={tab}
-            onChange={setTab}
-          />
-          {tab === "Overview" && (
-            <div className="grid-2">
-              <Section title="Supplier information">
-                <div className="card-body">
-                  <dl className="detail-grid">
-                    <div>
-                      <dt>Contact person</dt>
-                      <dd>{supplier.contact || "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Mobile</dt>
-                      <dd>{supplier.phone || "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Status</dt>
-                      <dd>
-                        <Badge>{supplier.active ? "Active" : "Inactive"}</Badge>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Opening balance</dt>
-                      <dd>{money(supplier.opening)}</dd>
-                    </div>
-                    <div>
-                      <dt>Opening date</dt>
-                      <dd>{dateLabel(supplier.openingDate)}</dd>
-                    </div>
-                    <div>
-                      <dt>Notes</dt>
-                      <dd>{supplier.notes || "—"}</dd>
-                    </div>
-                  </dl>
-                </div>
-              </Section>
-              <Section title="Recent activity">
-                {s.ledger
-                  .filter((x) => x.supplierId === id)
-                  .slice(-5)
-                  .reverse()
-                  .map((l) => (
-                    <div className="list-row" key={l.id}>
+          <SectionNavigation sections={sections}>
+            <Tabs
+              items={sections.visibleItems}
+              idPrefix={sections.idPrefix}
+              value={tab}
+              onChange={setTab}
+            />
+          </SectionNavigation>
+          <div {...sections.panelProps}>
+            {tab === "Overview" && (
+              <div className="grid-2">
+                <Section title="Supplier information">
+                  <div className="card-body">
+                    <dl className="detail-grid">
                       <div>
-                        <strong>{l.type}</strong>
-                        <small>
-                          {dateLabel(l.date)} · {l.reference}
-                        </small>
+                        <dt>Contact person</dt>
+                        <dd>{supplier.contact || "—"}</dd>
                       </div>
-                      <strong>{money(l.credit || l.debit)}</strong>
-                    </div>
-                  ))}
-              </Section>
-            </div>
-          )}
-          {tab === "Purchases" && (
-            <Card>
-              <Table
-                rows={purchaseRows}
-                rowKey={(p) => p.id}
-                columns={[
-                  {
-                    label: "Purchase reference",
-                    render: (p) => (
-                      <Link
-                        className="link"
-                        href={`/inventory/purchases/${p.id}`}
-                      >
-                        {p.id}
-                      </Link>
-                    ),
-                  },
-                  { label: "Date", render: (p) => dateLabel(p.date) },
-                  {
-                    label: "Models / quantity",
-                    render: (p) => (
-                      <>
-                        {p.lines.reduce((a, l) => a + l.quantity, 0)} devices
-                        <small>
-                          {p.lines
-                            .map(
-                              (l) =>
-                                s.models.find(
-                                  (m) =>
-                                    m.id ===
-                                    s.variants.find((v) => v.id === l.variantId)
-                                      ?.modelId,
-                                )?.name,
-                            )
-                            .join(", ")}
-                        </small>
-                      </>
-                    ),
-                  },
-                  { label: "Cost", render: (p) => money(p.total) },
-                  {
-                    label: "Paid",
-                    render: (p) => money(paidPurchase(s, p.id)),
-                  },
-                  { label: "Due", render: (p) => money(purchaseDue(s, p.id)) },
-                ]}
-              />
-            </Card>
-          )}
-          {tab === "Ledger" && (
-            <Card>
-              <Toolbar
-                search={search}
-                onSearch={setSearch}
-                placeholder="Search ledger..."
-                onPrint={() => window.print()}
-                onExport={() =>
-                  csv(
-                    `${supplier.name}-ledger`,
-                    [
-                      "Date",
-                      "Event",
-                      "Reference",
-                      "Payment / credit BDT",
-                      "Purchase BDT",
-                      "Outstanding BDT",
-                    ],
-                    ledgerRows
-                      .filter((l) =>
-                        `${l.type} ${l.reference}`
-                          .toLowerCase()
-                          .includes(search.toLowerCase()),
-                      )
-                      .map((l) => [
-                        l.date,
-                        l.type,
-                        l.reference,
-                        l.debit / 100,
-                        l.credit / 100,
-                        l.balance / 100,
-                      ]),
-                  )
-                }
-              />
-              <Table
-                rows={ledgerRows.filter((l) =>
-                  `${l.type} ${l.reference}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-                )}
-                rowKey={(l) => l.id}
-                columns={[
-                  { label: "Date", render: (l) => dateLabel(l.date) },
-                  {
-                    label: "Event",
-                    render: (l) => (
-                      <>
-                        <strong>{l.type}</strong>
-                        <small>{l.reference}</small>
-                      </>
-                    ),
-                  },
-                  {
-                    label: "Purchase / payable",
-                    render: (l) => (l.credit ? money(l.credit) : "—"),
-                  },
-                  {
-                    label: "Payment / credit",
-                    render: (l) => (l.debit ? money(l.debit) : "—"),
-                  },
-                  {
-                    label: "Outstanding balance",
-                    render: (l) => <strong>{money(l.balance)}</strong>,
-                  },
-                ]}
-              />
-            </Card>
-          )}
-          {tab === "Payments" && (
-            <Card>
-              <Table
-                rows={paymentRows}
-                rowKey={(p) => p.id}
-                columns={[
-                  {
-                    label: "Receipt",
-                    render: (p) => (
-                      <button className="link" onClick={() => setReceipt(p.id)}>
-                        {p.id}
-                      </button>
-                    ),
-                  },
-                  { label: "Date", render: (p) => dateLabel(p.date) },
-                  { label: "Amount", render: (p) => money(p.amount) },
-                  { label: "Method", render: (p) => p.method },
-                  {
-                    label: "Allocation",
-                    render: (p) =>
-                      p.allocations.map((a) => a.purchaseId).join(", ") ||
-                      "Opening / Advance",
-                  },
-                ]}
-              />
-            </Card>
-          )}
-          {tab === "Devices" && (
-            <Card>
-              <Table
-                rows={s.devices.filter((d) => d.supplierId === id)}
-                rowKey={(d) => d.id}
-                columns={[
-                  {
-                    label: "Product / variant",
-                    render: (d) => <strong>{deviceLabel(s, d)}</strong>,
-                  },
-                  {
-                    label: "IMEI",
-                    render: (d) => (
-                      <Link
-                        href={`/inventory/devices/${d.id}`}
-                        className="link mono"
-                      >
-                        {d.imei1}
-                      </Link>
-                    ),
-                  },
-                  { label: "Received", render: (d) => dateLabel(d.acquired) },
-                  { label: "Status", render: (d) => <Badge>{d.status}</Badge> },
-                ]}
-              />
-            </Card>
-          )}
+                      <div>
+                        <dt>Mobile</dt>
+                        <dd>{supplier.phone || "—"}</dd>
+                      </div>
+                      <div>
+                        <dt>Status</dt>
+                        <dd>
+                          <Badge>
+                            {supplier.active ? "Active" : "Inactive"}
+                          </Badge>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Opening balance</dt>
+                        <dd>{money(supplier.opening)}</dd>
+                      </div>
+                      <div>
+                        <dt>Opening date</dt>
+                        <dd>{dateLabel(supplier.openingDate)}</dd>
+                      </div>
+                      <div>
+                        <dt>Notes</dt>
+                        <dd>{supplier.notes || "—"}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                </Section>
+                <Section title="Recent activity">
+                  {s.ledger
+                    .filter((x) => x.supplierId === id)
+                    .slice(-5)
+                    .reverse()
+                    .map((l) => (
+                      <div className="list-row" key={l.id}>
+                        <div>
+                          <strong>{l.type}</strong>
+                          <small>
+                            {dateLabel(l.date)} · {l.reference}
+                          </small>
+                        </div>
+                        <strong>{money(l.credit || l.debit)}</strong>
+                      </div>
+                    ))}
+                </Section>
+              </div>
+            )}
+            {tab === "Purchases" && (
+              <Card>
+                <Table
+                  rows={purchaseRows}
+                  rowKey={(p) => p.id}
+                  columns={[
+                    {
+                      label: "Purchase reference",
+                      render: (p) => (
+                        <Link
+                          className="link"
+                          href={`/inventory/purchases/${p.id}`}
+                        >
+                          {p.id}
+                        </Link>
+                      ),
+                    },
+                    { label: "Date", render: (p) => dateLabel(p.date) },
+                    {
+                      label: "Models / quantity",
+                      render: (p) => (
+                        <>
+                          {p.lines.reduce((a, l) => a + l.quantity, 0)} devices
+                          <small>
+                            {p.lines
+                              .map(
+                                (l) =>
+                                  s.models.find(
+                                    (m) =>
+                                      m.id ===
+                                      s.variants.find(
+                                        (v) => v.id === l.variantId,
+                                      )?.modelId,
+                                  )?.name,
+                              )
+                              .join(", ")}
+                          </small>
+                        </>
+                      ),
+                    },
+                    { label: "Cost", render: (p) => money(p.total) },
+                    {
+                      label: "Paid",
+                      render: (p) => money(paidPurchase(s, p.id)),
+                    },
+                    {
+                      label: "Due",
+                      render: (p) => money(purchaseDue(s, p.id)),
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+            {tab === "Ledger" && (
+              <Card>
+                <Toolbar
+                  search={search}
+                  onSearch={setSearch}
+                  placeholder="Search ledger..."
+                  onPrint={() => window.print()}
+                  onExport={() =>
+                    csv(
+                      `${supplier.name}-ledger`,
+                      [
+                        "Date",
+                        "Event",
+                        "Reference",
+                        "Payment / credit BDT",
+                        "Purchase BDT",
+                        "Outstanding BDT",
+                      ],
+                      ledgerRows
+                        .filter((l) =>
+                          `${l.type} ${l.reference}`
+                            .toLowerCase()
+                            .includes(search.toLowerCase()),
+                        )
+                        .map((l) => [
+                          l.date,
+                          l.type,
+                          l.reference,
+                          l.debit / 100,
+                          l.credit / 100,
+                          l.balance / 100,
+                        ]),
+                    )
+                  }
+                />
+                <Table
+                  rows={ledgerRows.filter((l) =>
+                    `${l.type} ${l.reference}`
+                      .toLowerCase()
+                      .includes(search.toLowerCase()),
+                  )}
+                  rowKey={(l) => l.id}
+                  columns={[
+                    { label: "Date", render: (l) => dateLabel(l.date) },
+                    {
+                      label: "Event",
+                      render: (l) => (
+                        <>
+                          <strong>{l.type}</strong>
+                          <small>{l.reference}</small>
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Purchase / payable",
+                      render: (l) => (l.credit ? money(l.credit) : "—"),
+                    },
+                    {
+                      label: "Payment / credit",
+                      render: (l) => (l.debit ? money(l.debit) : "—"),
+                    },
+                    {
+                      label: "Outstanding balance",
+                      render: (l) => <strong>{money(l.balance)}</strong>,
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+            {tab === "Payments" && (
+              <Card>
+                <Table
+                  rows={paymentRows}
+                  rowKey={(p) => p.id}
+                  columns={[
+                    {
+                      label: "Receipt",
+                      render: (p) => (
+                        <button
+                          className="link"
+                          onClick={() => setReceipt(p.id)}
+                        >
+                          {p.id}
+                        </button>
+                      ),
+                    },
+                    { label: "Date", render: (p) => dateLabel(p.date) },
+                    { label: "Amount", render: (p) => money(p.amount) },
+                    {
+                      label: "Method",
+                      render: (p) => (
+                        <>
+                          {p.method}
+                          <small>{paymentDescription(p.paymentDetails)}</small>
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Allocation",
+                      render: (p) =>
+                        p.allocations.map((a) => a.purchaseId).join(", ") ||
+                        "Opening / Advance",
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+            {tab === "Devices" && (
+              <Card>
+                <Table
+                  rows={s.devices.filter((d) => d.supplierId === id)}
+                  rowKey={(d) => d.id}
+                  columns={[
+                    {
+                      label: "Product / variant",
+                      render: (d) => <strong>{deviceLabel(s, d)}</strong>,
+                    },
+                    {
+                      label: "IMEI",
+                      render: (d) => (
+                        <Link
+                          href={`/inventory/devices/${d.id}`}
+                          className="link mono"
+                        >
+                          {d.imei1}
+                        </Link>
+                      ),
+                    },
+                    { label: "Received", render: (d) => dateLabel(d.acquired) },
+                    {
+                      label: "Status",
+                      render: (d) => <Badge>{d.status}</Badge>,
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+          </div>
         </>
       ) : (
         <>

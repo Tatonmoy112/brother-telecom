@@ -3,12 +3,15 @@ import { configureStore, createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { Provider, shallowEqual, useDispatch, useSelector } from "react-redux";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toaster, toast } from "react-hot-toast";
-import { migrateCustomers } from "@/domain/customers";
-import { validateWorkspace } from "@/domain/seed-expansion";
-import { createSeed } from "@/domain/seed";
+import { validateWorkspace } from "@/domain/validation";
+import { clearWorkspace } from "@/domain/workspace";
 import { transact, uid } from "@/domain/engine";
 import type { Command, DemoState } from "@/domain/types";
-import { loadWorkspace, WORKSPACE_STORAGE } from "./workspace";
+import {
+  loadWorkspace,
+  readWorkspaceSnapshot,
+  WORKSPACE_STORAGE,
+} from "./workspace";
 
 const STORAGE = WORKSPACE_STORAGE;
 interface AppState {
@@ -76,7 +79,15 @@ export function useDemo() {
   const dispatch = useDispatch();
   const s = app.data!;
   const user = s?.users.find((u) => u.id === app.userId && u.active);
-  function persist(data: DemoState, userId = app.userId) {
+  function persist(
+    data: DemoState,
+    userId: string | null,
+    expectedRaw: string | null,
+  ) {
+    if (localStorage.getItem(STORAGE) !== expectedRaw)
+      throw new Error(
+        "Workspace changed. Review the latest records and try again.",
+      );
     try {
       localStorage.setItem(STORAGE, JSON.stringify({ data, userId }));
     } catch {
@@ -85,23 +96,49 @@ export function useDemo() {
       );
     }
   }
-  function run(command: Command, key = uid("REQ")) {
+  function prepare(command: Command, key: string) {
     try {
-      // Read the latest persisted snapshot to catch a stale device selection in another tab.
       const raw = localStorage.getItem(STORAGE);
-      const latest = raw ? (JSON.parse(raw).data as DemoState) : s;
-      const result = transact(
-        migrateCustomers(latest),
-        app.userId ?? "",
-        command,
-        key,
-      );
+      const latest = raw ? readWorkspaceSnapshot(raw).data : s;
+      const result = transact(latest, app.userId ?? "", command, key);
       validateWorkspace(result.state);
       if (localStorage.getItem(STORAGE) !== raw)
         throw new Error(
           "Workspace changed. Review the latest records and try again.",
         );
-      persist(result.state);
+      return {
+        ...result,
+        raw,
+        command: structuredClone(command),
+        userId: app.userId,
+      };
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to prepare preview.",
+      );
+      return null;
+    }
+  }
+  function run(
+    command: Command,
+    key = uid("REQ"),
+    expectedRaw?: string | null,
+  ) {
+    try {
+      // Read the latest persisted snapshot to catch a stale device selection in another tab.
+      const raw = localStorage.getItem(STORAGE);
+      if (expectedRaw !== undefined && raw !== expectedRaw)
+        throw new Error(
+          "Workspace changed. Open a refreshed invoice preview before confirming.",
+        );
+      const latest = raw ? readWorkspaceSnapshot(raw).data : s;
+      const result = transact(latest, app.userId ?? "", command, key);
+      validateWorkspace(result.state);
+      if (localStorage.getItem(STORAGE) !== raw)
+        throw new Error(
+          "Workspace changed. Review the latest records and try again.",
+        );
+      persist(result.state, app.userId, raw);
       dispatch(slice.actions.replace(result.state));
       toast.success("Saved successfully");
       return result.reference;
@@ -112,19 +149,31 @@ export function useDemo() {
   }
   function login(id: string | null) {
     try {
-      persist(s, id);
+      const raw = localStorage.getItem(STORAGE);
+      const latest = raw ? readWorkspaceSnapshot(raw).data : s;
+      if (id && !latest.users.some((u) => u.id === id && u.active))
+        throw new Error("This account is no longer active.");
+      persist(latest, id, raw);
+      dispatch(slice.actions.replace(latest));
       dispatch(slice.actions.login(id));
+      return true;
     } catch (e) {
       toast.error((e as Error).message);
+      return false;
     }
   }
   function reset() {
     try {
-      const data = createSeed();
-      persist(data, "owner");
+      const raw = localStorage.getItem(STORAGE);
+      const latest = raw ? readWorkspaceSnapshot(raw).data : s;
+      const actor = latest.users.find((u) => u.id === app.userId && u.active);
+      if (actor?.role !== "Owner")
+        throw new Error("Only the Owner can reset the workspace.");
+      const data = clearWorkspace(latest);
+      validateWorkspace(data);
+      persist(data, app.userId, raw);
       dispatch(slice.actions.replace(data));
-      dispatch(slice.actions.login("owner"));
-      toast.success("Workspace restored to its starting records");
+      toast.success("Workspace cleared. Settings and accounts retained.");
       return true;
     } catch (e) {
       toast.error((e as Error).message);
@@ -135,12 +184,8 @@ export function useDemo() {
     function onStorage(event: StorageEvent) {
       if (event.key === STORAGE && event.newValue) {
         try {
-          const value = JSON.parse(event.newValue);
-          if (value.data.version === 1) {
-            const next = migrateCustomers(value.data);
-            validateWorkspace(next);
-            dispatch(slice.actions.replace(next));
-          }
+          const value = readWorkspaceSnapshot(event.newValue);
+          dispatch(slice.actions.replace(value.data));
         } catch {
           /* retain current valid snapshot */
         }
@@ -149,5 +194,5 @@ export function useDemo() {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [dispatch]);
-  return { ...app, s, user, run, login, reset };
+  return { ...app, s, user, run, prepare, login, reset };
 }

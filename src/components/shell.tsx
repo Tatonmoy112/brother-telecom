@@ -10,7 +10,6 @@ import {
   CreditCard,
   LayoutDashboard,
   LoaderCircle,
-  LogOut,
   Menu,
   Package,
   Search,
@@ -24,10 +23,12 @@ import {
   X,
 } from "lucide-react";
 import { useDemo } from "@/store/provider";
-import { can, dateLabel, deviceLabel, today } from "@/domain/engine";
-import { Button, PageToolbarProvider, Select } from "./ui";
-import { FloatingPanel } from "./floating-panel";
+import { can, dateLabel, today } from "@/domain/engine";
+import { Button, PageToolbarProvider } from "./ui";
+import { AccountMenu } from "./account-menu";
+import { ShellSearch } from "./shell-search";
 import { useFocusBoundary } from "./use-focus-boundary";
+import { Tooltip } from "./tooltip";
 
 const navigation = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
@@ -47,7 +48,7 @@ export function Brand() {
       </div>
       <div>
         <strong>
-          Brother Telecom<span style={{ color: "#7a9bd4" }}>.</span>
+          Brother Telecom<span className="brand-dot">.</span>
         </strong>
         <small>Shop management</small>
       </div>
@@ -117,7 +118,7 @@ export function Entry() {
                 className="role-card"
                 key={u.id}
                 onClick={() => {
-                  login(u.id);
+                  if (!login(u.id)) return;
                   router.push(u.role === "Owner" ? "/dashboard" : "/inventory");
                 }}
               >
@@ -179,22 +180,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const wasSearchOpen = useRef(false);
-  const searchAnchor = useRef<HTMLDivElement>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
   useFocusBoundary(sidebar, drawer && mobile, () => setMobile(false));
-  useEffect(() => {
-    if (searchOpen) searchAnchor.current?.querySelector("input")?.focus();
-    else if (wasSearchOpen.current) {
-      const toggle = document.querySelector<HTMLButtonElement>(
-        '[aria-label="Open IMEI search"]',
-      );
-      if (toggle?.getClientRects().length) toggle.focus();
-    }
-    wasSearchOpen.current = searchOpen;
-  }, [searchOpen]);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1023px)");
     const resetDrawer = () => {
@@ -213,15 +202,6 @@ export function Shell({ children }: { children: ReactNode }) {
       ["Inventory", "Sales", "Customers"].includes(n.label) ||
       (n.label === "Products" && can(user, "purchase")),
   );
-  const matches =
-    query.trim().length >= 3
-      ? s.devices
-          .filter(
-            (d) =>
-              d.imei1.includes(query.trim()) || d.imei2.includes(query.trim()),
-          )
-          .slice(0, 7)
-      : [];
   const allowed =
     user.role === "Owner" ||
     pathname.startsWith("/sales") ||
@@ -239,6 +219,7 @@ export function Shell({ children }: { children: ReactNode }) {
         onClick={() => setMobile(false)}
       />
       <aside
+        id="workspace-sidebar"
         ref={sidebar}
         className="sidebar"
         inert={drawer && !mobile}
@@ -256,192 +237,137 @@ export function Shell({ children }: { children: ReactNode }) {
           <X size={18} />
         </button>
         <Brand />
-        <div className="nav-caption">WORKSPACE</div>
-        <nav aria-label="Main navigation">
-          {visible.map(({ label, path, icon: Icon }) => (
-            <Link
-              className={`nav-item ${pathname.startsWith(path) ? "active" : ""}`}
-              key={path}
-              href={path}
-              onClick={() => setMobile(false)}
-              title={label}
-            >
-              <span className="nav-icon">
-                <Icon size={18} strokeWidth={1.7} />
-              </span>
-              <span>{label}</span>
-              {pathname.startsWith(path) && <ChevronRight size={13} />}
-            </Link>
-          ))}
-        </nav>
+        <div className="sidebar-navigation">
+          <div className="nav-caption">WORKSPACE</div>
+          <nav aria-label="Main navigation">
+            {visible.map(({ label, path, icon: Icon }) => (
+              <Tooltip
+                key={path}
+                content={label}
+                disabled={!collapsed || drawer}
+              >
+                <Link
+                  className={`nav-item ${pathname.startsWith(path) ? "active" : ""}`}
+                  key={path}
+                  href={path}
+                  onClick={() => setMobile(false)}
+                  aria-label={label}
+                  aria-current={pathname.startsWith(path) ? "page" : undefined}
+                >
+                  <span className="nav-icon">
+                    <Icon size={18} strokeWidth={1.7} />
+                  </span>
+                  <span>{label}</span>
+                  {pathname.startsWith(path) && <ChevronRight size={13} />}
+                </Link>
+              </Tooltip>
+            ))}
+          </nav>
+        </div>
         <div className="sidebar-bottom">
           <div className="shop-card">
-            <Store size={18} color="#6f8fc7" />
-            <h3>One shop. All connected.</h3>
-            <small>Dhaka · BDT · Asia/Dhaka</small>
-          </div>
-          <button
-            className="nav-item"
-            style={{
-              width: "100%",
-              border: 0,
-              background: "transparent",
-              marginTop: 13,
-            }}
-            onClick={() => {
-              login(null);
-              router.push("/");
-            }}
-          >
-            <span className="nav-icon">
-              <LogOut size={16} />
+            <Store size={17} aria-hidden="true" />
+            <span>
+              <strong>BDT</strong>
+              <small>Asia/Dhaka</small>
             </span>
-            <span>Sign out</span>
-          </button>
+          </div>
         </div>
       </aside>
       <div className="main-shell" inert={drawer && mobile}>
         <header className={`topbar ${searchOpen ? "search-expanded" : ""}`}>
           <div className="topbar-left">
-            <button
-              className="btn btn-ghost"
-              aria-label="Toggle navigation"
-              aria-expanded={drawer ? mobile : !collapsed}
-              onClick={() => {
-                if (window.matchMedia("(max-width: 1023px)").matches)
-                  setMobile(!mobile);
-                else setCollapsed(!collapsed);
-              }}
+            <Tooltip
+              content={
+                drawer
+                  ? "Open navigation"
+                  : collapsed
+                    ? "Expand navigation"
+                    : "Collapse navigation"
+              }
             >
-              <Menu size={20} />
-            </button>
-            <span>{dateLabel(today())}</span>
-          </div>
-          <div className="topbar-right">
-            <div className="topbar-search">
               <button
                 type="button"
-                className="icon-button mobile-search-toggle"
-                aria-label="Open IMEI search"
-                aria-expanded={searchOpen}
-                onClick={() => setSearchOpen(true)}
-              >
-                <Search size={18} />
-              </button>
-              <div className="search-input" ref={searchAnchor}>
-                <Search size={16} />
-                <input
-                  aria-label="Search any IMEI"
-                  placeholder="Search any IMEI…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && matches[0]) {
-                      router.push(`/inventory/devices/${matches[0].id}`);
-                      setQuery("");
-                      setSearchOpen(false);
-                    }
-                    if (e.key === "Escape") {
-                      setQuery("");
-                      setSearchOpen(false);
-                    }
-                  }}
-                />
-                {(query || searchOpen) && (
-                  <button
-                    aria-label="Close IMEI search"
-                    onClick={() => {
-                      setQuery("");
-                      setSearchOpen(false);
-                    }}
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-              {query.length >= 3 && (
-                <FloatingPanel
-                  anchor={searchAnchor}
-                  className="global-results"
-                  width={380}
-                  onDismiss={() => setQuery("")}
-                >
-                  {matches.map((d) => (
-                    <Link
-                      key={d.id}
-                      href={`/inventory/devices/${d.id}`}
-                      onClick={() => {
-                        setQuery("");
-                        setSearchOpen(false);
-                      }}
-                    >
-                      <strong>{d.imei1}</strong>
-                      <small>
-                        {deviceLabel(s, d)} · {d.status}
-                      </small>
-                    </Link>
-                  ))}
-                  {!matches.length && (
-                    <p style={{ padding: 15, fontSize: 12 }}>
-                      No device found. Search either 15-digit IMEI.
-                    </p>
-                  )}
-                </FloatingPanel>
-              )}
-            </div>
-            <div className="profile">
-              <div className="avatar">
-                {user.name
-                  .split(" ")
-                  .map((x) => x[0])
-                  .slice(0, 2)
-                  .join("")}
-              </div>
-              <div>
-                <strong title={user.name}>{user.name}</strong>
-                <small>{user.role}</small>
-              </div>
-              <Select
-                label="Switch account"
-                value={user.id}
-                options={s.users
-                  .filter((u) => u.active)
-                  .map((u) => ({ value: u.id, label: u.role }))}
-                onChange={(id) => {
-                  if (id) {
-                    login(id);
-                    router.push(
-                      s.users.find((u) => u.id === id)?.role === "Owner"
-                        ? "/dashboard"
-                        : "/inventory",
-                    );
-                  }
+                className="icon-button navigation-toggle"
+                aria-label="Toggle navigation"
+                aria-controls="workspace-sidebar"
+                aria-expanded={drawer ? mobile : !collapsed}
+                onClick={() => {
+                  setAccountOpen(false);
+                  setSearchOpen(false);
+                  if (window.matchMedia("(max-width: 1023px)").matches)
+                    setMobile(!mobile);
+                  else setCollapsed(!collapsed);
                 }}
-              />
-            </div>
+              >
+                <Menu size={20} aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <span className="topbar-date">{dateLabel(today())}</span>
+          </div>
+          <div className="topbar-right">
+            <ShellSearch
+              state={s}
+              expanded={searchOpen}
+              onExpandedChange={setSearchOpen}
+              suspended={accountOpen}
+              onActivate={() => setAccountOpen(false)}
+            />
+            <AccountMenu
+              user={user}
+              accounts={s.users}
+              open={accountOpen}
+              onOpenChange={(open) => {
+                setAccountOpen(open);
+                if (open) setSearchOpen(false);
+              }}
+              onSwitch={(id) => {
+                if (!login(id)) return false;
+                router.push(
+                  s.users.find((account) => account.id === id)?.role === "Owner"
+                    ? "/dashboard"
+                    : "/inventory",
+                );
+                return true;
+              }}
+              onSignOut={() => {
+                if (!login(null)) return false;
+                router.push("/");
+                return true;
+              }}
+            />
           </div>
         </header>
         <main className="content">
           <div className="content-inner">
             {storageError && (
-              <div className="notice warning" style={{ marginBottom: 20 }}>
+              <div className="notice warning shell-storage-notice">
                 {storageError}
               </div>
             )}
-            <PageToolbarProvider key={pathname}>
-              {allowed ? children : <AccessDenied />}
-            </PageToolbarProvider>
-            <footer className="footer">
-              <span>
-                © {new Date().getFullYear()} <b>Brother Telecom.</b> All rights
-                reserved.
-              </span>
-              <span>Single shop · Every device accounted for</span>
-            </footer>
+            <div className="workspace-page">
+              <PageToolbarProvider key={pathname}>
+                {allowed ? children : <AccessDenied />}
+              </PageToolbarProvider>
+            </div>
+            <WorkspaceFooter />
           </div>
         </main>
       </div>
     </div>
+  );
+}
+function WorkspaceFooter() {
+  return (
+    <footer className="footer">
+      <span>
+        &copy; {new Date().getFullYear()} <b>Brother Telecom.</b> All rights
+        reserved.
+      </span>
+      <span className="footer-context">
+        BDT<span aria-hidden="true"> &middot; </span>Asia/Dhaka
+      </span>
+    </footer>
   );
 }
 export function QuickActions() {

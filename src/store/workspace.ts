@@ -1,17 +1,17 @@
-import { CUSTOMER_REVISION, migrateCustomers } from "../domain/customers";
-import { validateWorkspace } from "../domain/seed-expansion";
-import { createSeed } from "../domain/seed";
-import { enrichSeed, SEED_REVISION } from "../domain/seed-expansion";
+import { migrateCustomers } from "../domain/customers";
+import { validateWorkspace } from "../domain/validation";
+import { createEmptyWorkspace } from "../domain/workspace";
 import type { DemoState } from "../domain/types";
 
-export const WORKSPACE_STORAGE = "brother-telecom-demo-v1";
+export const WORKSPACE_STORAGE = "brother-telecom-workspace-v1";
 export interface WorkspaceSnapshot {
   data: DemoState;
   userId: string | null;
 }
 type StorageAccess = Pick<Storage, "getItem" | "setItem">;
 
-function parseSnapshot(raw: string): WorkspaceSnapshot {
+/** Parse, upgrade schema only, and validate; never add sample business activity. */
+export function readWorkspaceSnapshot(raw: string): WorkspaceSnapshot {
   const parsed = JSON.parse(raw);
   const collections = [
     "suppliers",
@@ -31,18 +31,19 @@ function parseSnapshot(raw: string): WorkspaceSnapshot {
     "processed",
   ];
   if (
-    parsed.data?.version !== 1 ||
+    parsed?.data?.version !== 1 ||
     !parsed.data.settings ||
     !collections.every((key) => Array.isArray(parsed.data[key]))
   )
     throw new Error("Unrecognized workspace data.");
+  const data = migrateCustomers(parsed.data);
+  validateWorkspace(data);
   return {
-    ...parsed,
+    data,
     userId: typeof parsed.userId === "string" ? parsed.userId : null,
   };
 }
 
-/** A failed enrichment must never fall through to replacing a valid workspace. */
 export function loadWorkspace(
   storage: StorageAccess,
 ): WorkspaceSnapshot & { storageError: string } {
@@ -50,46 +51,29 @@ export function loadWorkspace(
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
       const raw = storage.getItem(WORKSPACE_STORAGE);
-      if (!raw) {
-        const fresh: WorkspaceSnapshot = { data: createSeed(), userId: null };
-        retained = fresh;
-        if (storage.getItem(WORKSPACE_STORAGE) !== raw) continue;
-        storage.setItem(WORKSPACE_STORAGE, JSON.stringify(fresh));
-        return { ...fresh, storageError: "" };
-      }
-      retained = parseSnapshot(raw);
-      if (
-        (retained.data.seedRevision ?? 1) >= SEED_REVISION &&
-        (retained.data.customerRevision ?? 0) >= CUSTOMER_REVISION
-      )
-        return { ...retained, storageError: "" };
-      const expanded = {
-        ...retained,
-        data: migrateCustomers(enrichSeed(retained.data)),
-      };
-      validateWorkspace(expanded.data);
-      // Retain changes committed by another tab while the activity pack was generated.
+      const next = raw
+        ? readWorkspaceSnapshot(raw)
+        : { data: createEmptyWorkspace(), userId: null };
+      // If a schema update cannot be persisted, retain the original snapshot in memory too.
+      retained = raw ? { ...next, data: JSON.parse(raw).data } : next;
+      // A newer snapshot from another tab takes precedence, even during first load.
       if (storage.getItem(WORKSPACE_STORAGE) !== raw) continue;
-      storage.setItem(WORKSPACE_STORAGE, JSON.stringify(expanded));
-      return { ...expanded, storageError: "" };
+      if (
+        !raw ||
+        JSON.parse(raw).data.customerRevision !== next.data.customerRevision
+      )
+        storage.setItem(WORKSPACE_STORAGE, JSON.stringify(next));
+      return { ...next, storageError: "" };
     }
     const latest = storage.getItem(WORKSPACE_STORAGE);
-    if (latest) retained = parseSnapshot(latest);
-    throw new Error(
-      "Workspace changed while additional records were being prepared.",
-    );
+    if (latest) retained = readWorkspaceSnapshot(latest);
+    throw new Error("Workspace changed while opening.");
   } catch {
-    if (retained)
-      return {
-        ...retained,
-        storageError:
-          "Additional workspace records could not be saved. Your existing records are unchanged. Reload to try again, or free browser storage if it is full.",
-      };
     return {
-      data: createSeed(),
-      userId: null,
-      storageError:
-        "Saved workspace data could not be read. Starting records are loaded. Changes can only be saved when browser storage is available.",
+      ...(retained ?? { data: createEmptyWorkspace(), userId: null }),
+      storageError: retained
+        ? "Workspace data could not be saved or changed while opening. Your existing records are unchanged. Reload to try again, or check browser storage."
+        : "Saved workspace data could not be read. An empty workspace is shown. Existing saved data has not been replaced. Reload after browser storage becomes available.",
     };
   }
 }

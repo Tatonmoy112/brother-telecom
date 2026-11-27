@@ -27,17 +27,38 @@ export function FloatingPanel({
   role,
   width,
   onDismiss,
+  maxPanelHeight = 230,
+  allowOverlap = false,
+  ariaLabel,
+  autoFocus,
+  onMouseEnter,
+  onMouseLeave,
 }: {
   anchor: RefObject<HTMLElement | null>;
   children: ReactNode;
   className: string;
   id?: string;
-  role?: "listbox";
+  role?: "listbox" | "dialog" | "tooltip" | "menu";
   width?: number;
+  maxPanelHeight?: number;
+  allowOverlap?: boolean;
   onDismiss: () => void;
+  ariaLabel?: string;
+  autoFocus?: boolean;
+  onMouseEnter?: React.MouseEventHandler<HTMLDivElement>;
+  onMouseLeave?: React.MouseEventHandler<HTMLDivElement>;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<Placement | null>(null);
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    if (autoFocus && placement && panel.current && !focused.current) {
+      focused.current = true;
+      panel.current
+        .querySelector<HTMLElement>('[data-autofocus="true"]')
+        ?.focus();
+    }
+  }, [autoFocus, placement]);
   useLayoutEffect(() => {
     const position = () => {
       const trigger = anchor.current;
@@ -69,16 +90,30 @@ export function FloatingPanel({
         offsetY + viewportHeight - rect.bottom - margin - 4,
       );
       const above = Math.max(0, rect.top - offsetY - margin - 4);
-      const side = below >= Math.min(230, above) ? "below" : "above";
-      const maxHeight = Math.min(230, side === "below" ? below : above);
-      const height = Math.min(panel.current?.scrollHeight ?? 230, maxHeight);
+      const side = below >= Math.min(maxPanelHeight, above) ? "below" : "above";
+      let maxHeight = Math.min(
+        maxPanelHeight,
+        side === "below" ? below : above,
+      );
+      if (allowOverlap)
+        maxHeight = Math.min(maxPanelHeight, viewportHeight - 2 * margin);
+      const height = Math.min(
+        panel.current?.getBoundingClientRect().height || maxPanelHeight,
+        maxHeight,
+      );
       const next: Placement = {
         host: trigger.closest<HTMLElement>('[role="dialog"]') ?? document.body,
         left: Math.max(
           offsetX + margin,
           Math.min(rect.left, offsetX + viewportWidth - panelWidth - margin),
         ),
-        top: side === "below" ? rect.bottom + 4 : rect.top - height - 4,
+        top: Math.max(
+          offsetY + margin,
+          Math.min(
+            side === "below" ? rect.bottom + 4 : rect.top - height - 4,
+            offsetY + viewportHeight - height - margin,
+          ),
+        ),
         width: panelWidth,
         maxHeight,
         side,
@@ -107,7 +142,7 @@ export function FloatingPanel({
       window.visualViewport?.removeEventListener("resize", position);
       window.visualViewport?.removeEventListener("scroll", position);
     };
-  }, [anchor, width, placement?.host]);
+  }, [anchor, width, maxPanelHeight, allowOverlap, placement?.host]);
 
   useLayoutEffect(() => {
     function outside(event: PointerEvent) {
@@ -126,8 +161,12 @@ export function FloatingPanel({
       ref={panel}
       id={id}
       role={role}
+      aria-label={ariaLabel}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       className={`floating-panel ${className}`}
       data-placement={side}
+      data-escape-boundary="true"
       style={style}
     >
       {children}

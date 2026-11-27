@@ -201,72 +201,100 @@ export default function Dashboard() {
             </div>
           }
         >
-          <div className="chart-wrap">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chart} margin={{ left: 0, right: 15 }}>
-                <defs>
-                  <linearGradient
-                    id="salesGradient"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop offset="0%" stopColor="#486ab8" stopOpacity={0.15} />
-                    <stop offset="100%" stopColor="#486ab8" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 5"
-                  vertical={false}
-                  stroke="#edf0f5"
-                />
-                <XAxis
-                  dataKey="date"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: "#a0aabb", fontSize: 10 }}
-                  dy={8}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: "#a0aabb", fontSize: 10 }}
-                  tickFormatter={(v) => `${v / 1000}k`}
-                />
-                <Tooltip
-                  formatter={(v) => money(Number(v) * 100)}
-                  contentStyle={{
-                    borderRadius: 10,
-                    fontSize: 11,
-                    borderColor: "#e6eaf1",
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="purchases"
-                  name="Purchases"
-                  stroke="#c1d1e9"
-                  fill="#f7f9fd"
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="sales"
-                  name="Sales"
-                  stroke="#486ab8"
-                  fill="url(#salesGradient)"
-                  strokeWidth={2.5}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          {!s.purchases.length && !s.sales.length ? (
+            <div className="empty">
+              <h3>No business activity yet</h3>
+              <p>Record your first purchase to start receiving stock.</p>
+              <Link href="/inventory/purchases/new" className="btn btn-primary">
+                New purchase
+              </Link>
+            </div>
+          ) : (
+            <div className="chart-wrap">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chart} margin={{ left: 0, right: 15 }}>
+                  <defs>
+                    <linearGradient
+                      id="salesGradient"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor="#486ab8"
+                        stopOpacity={0.15}
+                      />
+                      <stop offset="100%" stopColor="#486ab8" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 5"
+                    vertical={false}
+                    stroke="#edf0f5"
+                  />
+                  <XAxis
+                    dataKey="date"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: "#a0aabb", fontSize: 10 }}
+                    dy={8}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: "#a0aabb", fontSize: 10 }}
+                    tickFormatter={(v) => `${v / 1000}k`}
+                  />
+                  <Tooltip
+                    content={({ active, payload, label }) =>
+                      active && payload?.length ? (
+                        <div className="chart-tooltip">
+                          <strong>{label}</strong>
+                          {payload.map((entry, index) => (
+                            <div key={index}>
+                              <span
+                                className="chart-tooltip-dot"
+                                style={{ background: String(entry.color) }}
+                              />
+                              <span>{entry.name}</span>
+                              <b>{money(Number(entry.value) * 100)}</b>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null
+                    }
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="purchases"
+                    name="Purchases"
+                    stroke="#c1d1e9"
+                    fill="#f7f9fd"
+                    strokeWidth={2}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="sales"
+                    name="Sales"
+                    stroke="#486ab8"
+                    fill="url(#salesGradient)"
+                    strokeWidth={2.5}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </Section>
         <Section
           title="Supplier outstanding"
           subtitle="Current dues, highest balances first"
           action={<ViewLink href="/reports/supplier-dues" />}
         >
+          {!s.suppliers.length && (
+            <div className="empty">No supplier balances yet.</div>
+          )}
           {[...s.suppliers]
             .sort((a, b) => supplierBalance(s, b.id) - supplierBalance(s, a.id))
             .slice(0, 4)
@@ -384,6 +412,12 @@ export default function Dashboard() {
           subtitle={`Low-stock threshold: ${s.settings.lowStock} devices`}
           action={<ViewLink href="/inventory" />}
         >
+          {!s.models.length && (
+            <div className="empty">
+              No products yet. Products appear after you create them or record a
+              purchase.
+            </div>
+          )}
           {low.map((m) => (
             <Link
               className="list-row"
@@ -403,6 +437,9 @@ export default function Dashboard() {
           subtitle={`Available devices older than ${s.settings.aging[0]} days`}
           action={<ViewLink href="/reports/stock-aging" />}
         >
+          {!s.devices.length && (
+            <div className="empty">No stock received yet.</div>
+          )}
           {stock
             .filter((d) => age(d.acquired) > s.settings.aging[0])
             .slice(0, 3)

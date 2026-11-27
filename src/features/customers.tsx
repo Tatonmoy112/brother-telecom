@@ -1,4 +1,15 @@
 "use client";
+import {
+  PaymentDetailsFields,
+  usePaymentDetails,
+} from "@/components/payment-details-fields";
+import { paymentDescription } from "@/domain/payment-details";
+import { DatePicker } from "@/components/date-picker";
+import {
+  SectionNavigation,
+  useSectionVisibility,
+} from "@/components/section-visibility";
+import { sectionGroups } from "@/lib/ui-preferences";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -118,7 +129,7 @@ export function CustomerEntry({
   const options = (s.customers ?? []).filter((c) => c.active);
   const selected =
     value.kind === "existing"
-      ? options.find((c) => c.id === value.id)
+      ? s.customers?.find((c) => c.id === value.id)
       : undefined;
   const label = (c: Customer) => `${c.name}${c.phone ? ` · ${c.phone}` : ""}`;
   const matches = (text: string) =>
@@ -130,20 +141,42 @@ export function CustomerEntry({
           .includes(text.trim().toLowerCase().replace(/\s+/g, " ")) ||
         (!!normalizeMobile(text) && c.phone.includes(normalizeMobile(text))),
     );
+  const details =
+    selected ?? (value.kind === "new" ? value.details : emptyContact);
+  const duplicate =
+    value.kind === "new" && value.details.phone.trim()
+      ? (s.customers ?? []).find(
+          (c) =>
+            c.phone &&
+            normalizeMobile(c.phone) === normalizeMobile(value.details.phone),
+        )
+      : undefined;
+  function draft(next: Contact) {
+    setCached(next);
+    onChange(
+      Object.values(next).some((v) => v.trim())
+        ? { kind: "new", details: next }
+        : { kind: "walkin" },
+    );
+    onPending(false);
+  }
+  function prefill(text: string) {
+    const numeric = /^[+\d\s().-]+$/.test(text);
+    return {
+      ...cached,
+      ...(!numeric && !manual.name ? { name: text } : {}),
+      ...(numeric && !manual.phone ? { phone: text } : {}),
+    };
+  }
   function type(text: string) {
     setQuery(text);
-    if (text.trim() && !matches(text).length) {
-      const numeric = /^[+\d\s().-]+$/.test(text);
-      const details = {
-        ...cached,
-        ...(!numeric && !manual.name ? { name: text } : {}),
-        ...(numeric && !manual.phone ? { phone: text } : {}),
-      };
-      setCached(details);
-      onChange({ kind: "new", details });
-      onPending(false);
-    } else {
-      onChange({ kind: "walkin" });
+    if (text.trim() && !matches(text).length) draft(prefill(text));
+    else {
+      onChange(
+        Object.values(cached).some((v) => v.trim())
+          ? { kind: "new", details: cached }
+          : { kind: "walkin" },
+      );
       onPending(!!text.trim());
     }
   }
@@ -155,11 +188,18 @@ export function CustomerEntry({
       onPending(false);
     }
   }
+  function clear() {
+    setQuery("");
+    setCached(emptyContact);
+    setManual({ name: false, phone: false });
+    onChange({ kind: "walkin" });
+    onPending(false);
+  }
   return (
-    <div className="span-2 stack">
+    <div className="stack checkout-customer">
       <Field
-        label="Customer"
-        hint="Select by name or mobile, type a new contact, or leave blank for a walk-in sale."
+        label="Find an existing customer"
+        hint="Search by name or mobile, or enter a new customer's details below."
       >
         <Combo
           label="Search customer name or mobile"
@@ -173,12 +213,10 @@ export function CustomerEntry({
           filterOption={(option, text) =>
             matches(text).some((c) => c.id === option.value)
           }
-          onCreate={() => {
-            const details = value.kind === "new" ? value.details : cached;
-            onChange({ kind: "new", details });
-            onPending(false);
-          }}
-          createLabel="Enter new customer details"
+          onCreate={
+            matches(query).length ? undefined : () => draft(prefill(query))
+          }
+          createLabel="Use these details for a new customer"
         />
       </Field>
       <div className="head-actions">
@@ -200,70 +238,75 @@ export function CustomerEntry({
           </Button>
         )}
         {(query || value.kind !== "walkin") && (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setQuery("");
-              onChange({ kind: "walkin" });
-              onPending(false);
-            }}
-          >
+          <Button type="button" variant="ghost" onClick={clear}>
             Use walk-in customer
           </Button>
         )}
       </div>
-      {selected && (
-        <div className="notice">
-          {selected.name} · {selected.phone || "No mobile recorded"}
-          {selected.address && <p>{selected.address}</p>}
+      {selected ? (
+        <p className="checkout-contact-status" role="status">
+          Existing customer selected. Use Edit customer to change their contact
+          details.
+        </p>
+      ) : value.kind === "new" ? (
+        <p className="checkout-contact-status" role="status">
+          <strong>New customer</strong> · Saved with this sale
+        </p>
+      ) : (
+        <p className="checkout-contact-status">
+          Walk-in sale · Customer information is optional.
+        </p>
+      )}
+      {duplicate && (
+        <div className="notice warning" role="status">
+          This mobile belongs to {duplicate.name}
+          {duplicate.active
+            ? ". Select the existing customer above."
+            : ", an inactive customer. Update their status in Customers before using this contact."}
         </div>
       )}
-      {value.kind === "new" && (
-        <div className="purchase-line">
-          <div className="line-header">
-            <strong role="status">New customer</strong>
-            <small>Saved with this sale</small>
-          </div>
-          <div className="line-body form-grid">
-            {(
-              [
-                ["name", "Customer name"],
-                ["phone", "Customer mobile"],
-                ["email", "Customer email"],
-                ["address", "Customer address"],
-              ] as const
-            ).map(([key, label]) => (
-              <Field key={key} label={label + (key === "name" ? " *" : "")}>
-                <input
-                  type={
-                    key === "phone" ? "tel" : key === "email" ? "email" : "text"
-                  }
-                  required={key === "name"}
-                  value={value.details[key]}
-                  onChange={(e) => {
-                    const details = { ...value.details, [key]: e.target.value };
-                    setCached(details);
-                    if (key === "name" || key === "phone")
-                      setManual((m) => ({ ...m, [key]: true }));
-                    onChange({ kind: "new", details });
-                  }}
-                />
-              </Field>
-            ))}
-            <Field label="Customer notes" className="span-2">
-              <textarea
-                value={value.details.notes}
-                onChange={(e) => {
-                  const details = { ...value.details, notes: e.target.value };
-                  setCached(details);
-                  onChange({ kind: "new", details });
-                }}
-              />
-            </Field>
-          </div>
-        </div>
-      )}
+      <div className="form-grid">
+        {(
+          [
+            ["name", "Customer name"],
+            ["phone", "Customer mobile"],
+            ["email", "Customer email"],
+            ["address", "Customer address"],
+          ] as const
+        ).map(([key, label]) => (
+          <Field
+            key={key}
+            label={label + (key === "name" && value.kind === "new" ? " *" : "")}
+          >
+            <input
+              type={
+                key === "phone" ? "tel" : key === "email" ? "email" : "text"
+              }
+              required={key === "name" && value.kind === "new"}
+              readOnly={!!selected}
+              value={details[key]}
+              onChange={(e) => {
+                if (key === "name" || key === "phone")
+                  setManual((m) => ({ ...m, [key]: true }));
+                draft({ ...details, [key]: e.target.value });
+              }}
+            />
+          </Field>
+        ))}
+        <Field
+          label="Customer notes"
+          className="span-2"
+          hint="Internal contact notes; excluded from customer invoices."
+        >
+          <textarea
+            aria-label="Customer notes"
+            rows={2}
+            readOnly={!!selected}
+            value={details.notes}
+            onChange={(e) => draft({ ...details, notes: e.target.value })}
+          />
+        </Field>
+      </div>
       {dialog &&
         createPortal(
           <CustomerDialog
@@ -297,6 +340,7 @@ export function CollectionDialog({
   const [amount, setAmount] = useState(0);
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState<Method>(s.settings.paymentMethods[0]);
+  const details = usePaymentDetails();
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -344,6 +388,7 @@ export function CollectionDialog({
               date,
               method,
               reference,
+              paymentDetails: details.forMethod(method),
               notes,
               expectedDues: expected.current.filter(
                 (a) => !target || a.saleId === target,
@@ -370,8 +415,7 @@ export function CollectionDialog({
             />
           </Field>
           <Field label="Collection date *">
-            <input
-              type="date"
+            <DatePicker
               required
               max={today()}
               value={date}
@@ -388,6 +432,7 @@ export function CollectionDialog({
           </Field>
           <Field label="Collection method">
             <Select
+              label="Collection method"
               value={method}
               onChange={(v) => setMethod(v as Method)}
               options={s.settings.paymentMethods.map((value) => ({
@@ -396,12 +441,14 @@ export function CollectionDialog({
               }))}
             />
           </Field>
-          <Field label="Collection reference">
-            <input
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-            />
-          </Field>
+          <PaymentDetailsFields
+            method={method}
+            amount={amount}
+            reference={reference}
+            onReference={setReference}
+            details={details}
+            recipient="shop receiving"
+          />
           <Field label="Collection notes" className="span-2">
             <textarea
               value={notes}
@@ -438,6 +485,15 @@ export default function Customers({
   const [tab, setTab] = useState("Overview");
   const activeTab =
     owner || ["Overview", "Sales"].includes(tab) ? tab : "Overview";
+  const sections = useSectionVisibility(
+    "customer-profile",
+    owner
+      ? sectionGroups.customers
+      : sectionGroups.customers.filter((item) =>
+          ["overview", "sales"].includes(item.id),
+        ),
+    activeTab,
+  );
   const [editing, setEditing] = useState(false);
   const [collectionCustomerId, setCollectionCustomerId] = useState<
     string | null
@@ -483,7 +539,9 @@ export default function Customers({
               total
             />
             <p>
-              {receipt.method} {receipt.reference && `· ${receipt.reference}`}
+              {receipt.method}{" "}
+              {paymentDescription(receipt.paymentDetails, true)}{" "}
+              {receipt.reference && `· ${receipt.reference}`}
             </p>
             <Table
               rows={receipt.customerAllocations ?? []}
@@ -608,221 +666,225 @@ export default function Customers({
               />
             </div>
           )}
-          <Tabs
-            items={
-              owner
-                ? ["Overview", "Sales", "Ledger", "Payments"]
-                : ["Overview", "Sales"]
-            }
-            value={activeTab}
-            onChange={setTab}
-          />
-          {activeTab === "Overview" && (
-            <Section title="Contact details">
-              <div className="card-body form-grid">
-                <div>
-                  <h3>{customer.name}</h3>
-                  <p>{customer.phone || "No mobile recorded"}</p>
-                  <p>{customer.email}</p>
-                  <p>{customer.address}</p>
+          <SectionNavigation sections={sections}>
+            <Tabs
+              items={sections.visibleItems}
+              idPrefix={sections.idPrefix}
+              value={activeTab}
+              onChange={setTab}
+            />
+          </SectionNavigation>
+          <div {...sections.panelProps}>
+            {activeTab === "Overview" && (
+              <Section title="Contact details">
+                <div className="card-body form-grid">
+                  <div>
+                    <h3>{customer.name}</h3>
+                    <p>{customer.phone || "No mobile recorded"}</p>
+                    <p>{customer.email}</p>
+                    <p>{customer.address}</p>
+                  </div>
+                  <div>
+                    <Badge>{customer.active ? "Active" : "Inactive"}</Badge>
+                    <p style={{ whiteSpace: "pre-wrap" }}>{customer.notes}</p>
+                    <p>
+                      {owner ? sales.length : "Your"}{" "}
+                      {owner ? "invoices" : "invoices are available in Sales"}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <Badge>{customer.active ? "Active" : "Inactive"}</Badge>
-                  <p style={{ whiteSpace: "pre-wrap" }}>{customer.notes}</p>
-                  <p>
-                    {owner ? sales.length : "Your"}{" "}
-                    {owner ? "invoices" : "invoices are available in Sales"}
-                  </p>
-                </div>
-              </div>
-            </Section>
-          )}
-          {activeTab === "Sales" && (
-            <Card>
-              <Table
-                rows={sales}
-                rowKey={(sale) => sale.id}
-                columns={[
-                  {
-                    label: "Invoice / date",
-                    render: (sale) => (
-                      <>
-                        <Link className="link" href={`/sales/${sale.id}`}>
-                          {sale.id}
+              </Section>
+            )}
+            {activeTab === "Sales" && (
+              <Card>
+                <Table
+                  rows={sales}
+                  rowKey={(sale) => sale.id}
+                  columns={[
+                    {
+                      label: "Invoice / date",
+                      render: (sale) => (
+                        <>
+                          <Link className="link" href={`/sales/${sale.id}`}>
+                            {sale.id}
+                          </Link>
+                          <small>{dateLabel(sale.date)}</small>
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Devices",
+                      render: (sale) => (
+                        <>
+                          {sale.lines.map((l) => (
+                            <div key={l.deviceId}>
+                              {l.description}
+                              <small className="mono">{l.imei1}</small>
+                            </div>
+                          ))}
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Invoice total",
+                      render: (sale) => money(sale.total),
+                    },
+                    {
+                      label: "Status",
+                      render: (sale) => <Badge>{sale.status}</Badge>,
+                    },
+                    ...(owner
+                      ? [
+                          {
+                            label: "Payment / due",
+                            render: (sale: (typeof sales)[number]) => (
+                              <>
+                                <Badge>{saleSettlement(s, sale).status}</Badge>
+                                <small>
+                                  {money(saleSettlement(s, sale).due)} ·{" "}
+                                  {sale.dueDate
+                                    ? `Due ${dateLabel(sale.dueDate)}`
+                                    : "No repayment date"}
+                                </small>
+                              </>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </Card>
+            )}
+            {owner && activeTab === "Ledger" && (
+              <Section
+                title={`Customer statement · as of ${dateLabel(today())}`}
+              >
+                <Toolbar
+                  search={search}
+                  onSearch={setSearch}
+                  placeholder="Search ledger"
+                  onExport={() =>
+                    csv(
+                      "customer-statement",
+                      [
+                        "Date",
+                        "Type",
+                        "Reference",
+                        "Invoice",
+                        "Debit BDT",
+                        "Credit BDT",
+                        "Balance BDT",
+                      ],
+                      ledgerRows
+                        .filter((l) =>
+                          `${l.type} ${l.reference} ${l.saleId}`
+                            .toLowerCase()
+                            .includes(search.toLowerCase()),
+                        )
+                        .map((l) => [
+                          l.date,
+                          l.type,
+                          l.reference,
+                          l.saleId,
+                          l.debit / 100,
+                          l.credit / 100,
+                          l.balance / 100,
+                        ]),
+                    )
+                  }
+                />
+                <Table
+                  rows={ledgerRows.filter((l) =>
+                    `${l.type} ${l.reference} ${l.saleId}`
+                      .toLowerCase()
+                      .includes(search.toLowerCase()),
+                  )}
+                  rowKey={(l) => l.id}
+                  columns={[
+                    { label: "Date", render: (l) => dateLabel(l.date) },
+                    {
+                      label: "Type / reference",
+                      render: (l) => (
+                        <>
+                          {l.type}
+                          <small>{l.reference}</small>
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Invoice",
+                      render: (l) => (
+                        <Link href={`/sales/${l.saleId}`} className="link">
+                          {l.saleId}
                         </Link>
-                        <small>{dateLabel(sale.date)}</small>
-                      </>
-                    ),
-                  },
-                  {
-                    label: "Devices",
-                    render: (sale) => (
-                      <>
-                        {sale.lines.map((l) => (
-                          <div key={l.deviceId}>
-                            {l.description}
-                            <small className="mono">{l.imei1}</small>
+                      ),
+                    },
+                    { label: "Debit", render: (l) => money(l.debit) },
+                    { label: "Credit", render: (l) => money(l.credit) },
+                    { label: "Balance", render: (l) => money(l.balance) },
+                  ]}
+                />
+              </Section>
+            )}
+            {owner && activeTab === "Payments" && (
+              <Card>
+                <Table
+                  rows={payments}
+                  rowKey={(p) => p.id}
+                  columns={[
+                    {
+                      label: "Receipt",
+                      render: (p) => (
+                        <Link
+                          className="link"
+                          href={
+                            p.kind === "Customer collection"
+                              ? `/customers/payments/${p.id}`
+                              : `/sales/${p.saleId}`
+                          }
+                        >
+                          {p.id}
+                        </Link>
+                      ),
+                    },
+                    { label: "Date", render: (p) => dateLabel(p.date) },
+                    { label: "Type", render: (p) => p.kind },
+                    {
+                      label: "Method / reference",
+                      render: (p) => (
+                        <>
+                          {p.method}
+                          <small>{p.reference}</small>
+                          <small>{paymentDescription(p.paymentDetails)}</small>
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Invoices",
+                      render: (p) =>
+                        (
+                          p.customerAllocations ??
+                          (p.saleId
+                            ? [{ saleId: p.saleId, amount: p.amount }]
+                            : [])
+                        ).map((a) => (
+                          <div key={a.saleId}>
+                            <Link className="link" href={`/sales/${a.saleId}`}>
+                              {a.saleId}
+                            </Link>{" "}
+                            · {money(a.amount)}
                           </div>
-                        ))}
-                      </>
-                    ),
-                  },
-                  {
-                    label: "Invoice total",
-                    render: (sale) => money(sale.total),
-                  },
-                  {
-                    label: "Status",
-                    render: (sale) => <Badge>{sale.status}</Badge>,
-                  },
-                  ...(owner
-                    ? [
-                        {
-                          label: "Payment / due",
-                          render: (sale: (typeof sales)[number]) => (
-                            <>
-                              <Badge>{saleSettlement(s, sale).status}</Badge>
-                              <small>
-                                {money(saleSettlement(s, sale).due)} ·{" "}
-                                {sale.dueDate
-                                  ? `Due ${dateLabel(sale.dueDate)}`
-                                  : "No repayment date"}
-                              </small>
-                            </>
-                          ),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </Card>
-          )}
-          {owner && activeTab === "Ledger" && (
-            <Section title={`Customer statement · as of ${dateLabel(today())}`}>
-              <Toolbar
-                search={search}
-                onSearch={setSearch}
-                placeholder="Search ledger"
-                onExport={() =>
-                  csv(
-                    "customer-statement",
-                    [
-                      "Date",
-                      "Type",
-                      "Reference",
-                      "Invoice",
-                      "Debit BDT",
-                      "Credit BDT",
-                      "Balance BDT",
-                    ],
-                    ledgerRows
-                      .filter((l) =>
-                        `${l.type} ${l.reference} ${l.saleId}`
-                          .toLowerCase()
-                          .includes(search.toLowerCase()),
-                      )
-                      .map((l) => [
-                        l.date,
-                        l.type,
-                        l.reference,
-                        l.saleId,
-                        l.debit / 100,
-                        l.credit / 100,
-                        l.balance / 100,
-                      ]),
-                  )
-                }
-              />
-              <Table
-                rows={ledgerRows.filter((l) =>
-                  `${l.type} ${l.reference} ${l.saleId}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-                )}
-                rowKey={(l) => l.id}
-                columns={[
-                  { label: "Date", render: (l) => dateLabel(l.date) },
-                  {
-                    label: "Type / reference",
-                    render: (l) => (
-                      <>
-                        {l.type}
-                        <small>{l.reference}</small>
-                      </>
-                    ),
-                  },
-                  {
-                    label: "Invoice",
-                    render: (l) => (
-                      <Link href={`/sales/${l.saleId}`} className="link">
-                        {l.saleId}
-                      </Link>
-                    ),
-                  },
-                  { label: "Debit", render: (l) => money(l.debit) },
-                  { label: "Credit", render: (l) => money(l.credit) },
-                  { label: "Balance", render: (l) => money(l.balance) },
-                ]}
-              />
-            </Section>
-          )}
-          {owner && activeTab === "Payments" && (
-            <Card>
-              <Table
-                rows={payments}
-                rowKey={(p) => p.id}
-                columns={[
-                  {
-                    label: "Receipt",
-                    render: (p) => (
-                      <Link
-                        className="link"
-                        href={
-                          p.kind === "Customer collection"
-                            ? `/customers/payments/${p.id}`
-                            : `/sales/${p.saleId}`
-                        }
-                      >
-                        {p.id}
-                      </Link>
-                    ),
-                  },
-                  { label: "Date", render: (p) => dateLabel(p.date) },
-                  { label: "Type", render: (p) => p.kind },
-                  {
-                    label: "Method / reference",
-                    render: (p) => (
-                      <>
-                        {p.method}
-                        <small>{p.reference}</small>
-                      </>
-                    ),
-                  },
-                  {
-                    label: "Invoices",
-                    render: (p) =>
-                      (
-                        p.customerAllocations ??
-                        (p.saleId
-                          ? [{ saleId: p.saleId, amount: p.amount }]
-                          : [])
-                      ).map((a) => (
-                        <div key={a.saleId}>
-                          <Link className="link" href={`/sales/${a.saleId}`}>
-                            {a.saleId}
-                          </Link>{" "}
-                          · {money(a.amount)}
-                        </div>
-                      )),
-                  },
-                  { label: "Amount", render: (p) => money(p.amount) },
-                ]}
-              />
-              <p className="card-body">
-                Payments and refunds remain linked to their original invoices.
-              </p>
-            </Card>
-          )}
+                        )),
+                    },
+                    { label: "Amount", render: (p) => money(p.amount) },
+                  ]}
+                />
+                <p className="card-body">
+                  Payments and refunds remain linked to their original invoices.
+                </p>
+              </Card>
+            )}
+          </div>
         </div>
       ) : (
         <Card>

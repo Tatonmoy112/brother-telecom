@@ -1,4 +1,10 @@
 "use client";
+import {
+  SectionNavigation,
+  SettingsSections,
+  useSectionVisibility,
+} from "@/components/section-visibility";
+import { sectionGroups } from "@/lib/ui-preferences";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { RotateCcw, Save } from "lucide-react";
@@ -75,14 +81,11 @@ export default function Settings() {
     reader.onload = () => update("logo", String(reader.result));
     reader.readAsDataURL(file);
   }
-  const tabs = [
-    "Business details",
-    "Invoice & payments",
-    "Inventory & attributes",
-    "Users & permissions",
-    "Audit history",
-    "Workspace data",
-  ];
+  const sections = useSectionVisibility(
+    "settings",
+    sectionGroups.settings,
+    tab,
+  );
   const audits = [...s.audit]
     .reverse()
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -98,24 +101,19 @@ export default function Settings() {
         description="Make the workspace fit your shop, your invoices and your team."
       />
       <div className="settings-layout">
-        <HorizontalScroll
-          className="settings-nav no-print"
-          label="Settings sections"
-        >
-          <nav aria-label="Settings sections">
-            {tabs.map((t) => (
-              <button
-                className={tab === t ? "active" : ""}
-                key={t}
-                aria-current={tab === t ? "page" : undefined}
-                onClick={() => setTab(t)}
-              >
-                {t}
-              </button>
-            ))}
-          </nav>
-        </HorizontalScroll>
-        <div>
+        <SectionNavigation sections={sections} vertical>
+          <HorizontalScroll
+            className="settings-nav no-print"
+            label="Settings sections"
+          >
+            <SettingsSections
+              sections={sections}
+              value={tab}
+              onChange={setTab}
+            />
+          </HorizontalScroll>
+        </SectionNavigation>
+        <div {...sections.panelProps}>
           {[
             "Business details",
             "Invoice & payments",
@@ -479,11 +477,13 @@ export default function Settings() {
             >
               <div className="card-body stack">
                 <div>
-                  <h3>Restore starting records</h3>
+                  <h3>Clear business records</h3>
                   <p style={{ fontSize: 12, margin: "8px 0 16px" }}>
-                    Replace purchases, sales, stock, suppliers, users and
-                    settings with the starting records. Export any reports you
-                    need before resetting.
+                    Clear suppliers, customers, products, stock, purchases,
+                    sales, payments and their histories from this browser.
+                    Business settings, accounts, permissions and the next
+                    invoice number are retained. Export any reports you need
+                    before resetting.
                   </p>
                   <Button variant="danger" onClick={() => setResetOpen(true)}>
                     <RotateCcw size={15} /> Reset workspace
@@ -505,9 +505,11 @@ export default function Settings() {
             setTab("Business details");
           }}
         >
-          This replaces all purchases, sales, stock, suppliers, users and
-          settings saved in this browser with the starting records. Export any
-          reports you need before continuing. This action cannot be undone.
+          This clears all suppliers, customers, products, stock, purchases,
+          sales, payments and their histories saved in this workspace. Business
+          settings, accounts, permissions and the next invoice number are
+          retained. The previous workspace is untouched. Export any reports you
+          need before continuing. This action cannot be undone.
         </Confirm>
       )}
       {editUser && (

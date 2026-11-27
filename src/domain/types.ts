@@ -2,6 +2,20 @@ export type Role = "Owner" | "Sales Staff";
 export type DeviceStatus =
   "In Stock" | "Sold" | "Quarantined" | "Returned to Supplier" | "Written Off";
 export type Method = "Cash" | "Bank transfer" | "Mobile wallet";
+export type PaymentDetails =
+  | {
+      kind: "bank";
+      bankName: string;
+      accountNumber?: string;
+      accountName?: string;
+      branch?: string;
+    }
+  | {
+      kind: "mobile";
+      providerName: string;
+      walletNumber?: string;
+      accountName?: string;
+    };
 export interface User {
   id: string;
   name: string;
@@ -123,6 +137,7 @@ export interface SaleLine {
   warranty: string;
 }
 export interface Sale {
+  paymentDetails?: PaymentDetails;
   id: string;
   date: string;
   customer: string;
@@ -133,6 +148,8 @@ export interface Sale {
   paymentMode?: "Full payment" | "Credit sale";
   dueDate?: string;
   cancellation?: {
+    paymentDetails?: PaymentDetails;
+    reference?: string;
     date: string;
     reason: string;
     dueCleared: number;
@@ -162,6 +179,8 @@ export interface Allocation {
   amount: number;
 }
 export interface Payment {
+  returnId?: string;
+  paymentDetails?: PaymentDetails;
   id: string;
   date: string;
   kind:
@@ -201,6 +220,8 @@ export interface LedgerEntry {
   credit: number;
 }
 export interface ReturnRecord {
+  paymentDetails?: PaymentDetails;
+  paymentReference?: string;
   id: string;
   kind: "Customer" | "Supplier";
   date: string;
@@ -282,6 +303,7 @@ export interface DeviceInput {
   warranty: string;
 }
 export interface PurchaseInput {
+  paymentDetails?: PaymentDetails;
   supplierId: string;
   date: string;
   bill: string;
@@ -299,6 +321,7 @@ export interface PurchaseInput {
   reference: string;
 }
 export interface SaleInput {
+  paymentDetails?: PaymentDetails;
   date: string;
   customer: string;
   phone: string;
@@ -357,6 +380,7 @@ export type Command =
   | { type: "customer"; record: Customer }
   | {
       type: "collectCustomer";
+      paymentDetails?: PaymentDetails;
       customerId: string;
       saleId?: string;
       date: string;
@@ -368,6 +392,7 @@ export type Command =
     }
   | {
       type: "pay";
+      paymentDetails?: PaymentDetails;
       supplierId: string;
       date: string;
       amount: number;
@@ -378,6 +403,8 @@ export type Command =
     }
   | {
       type: "customerReturn";
+      paymentDetails?: PaymentDetails;
+      paymentReference?: string;
       saleId: string;
       deviceId: string;
       imei: string;
@@ -388,6 +415,8 @@ export type Command =
     }
   | {
       type: "supplierReturn";
+      paymentDetails?: PaymentDetails;
+      paymentReference?: string;
       deviceId: string;
       amount: number;
       reason: string;
@@ -403,7 +432,15 @@ export type Command =
       reason: string;
       date: string;
     }
-  | { type: "cancelSale"; saleId: string; reason: string; date: string }
+  | {
+      type: "cancelSale";
+      saleId: string;
+      reason: string;
+      date: string;
+      method?: Method;
+      reference?: string;
+      paymentDetails?: PaymentDetails;
+    }
   | {
       type: "amendPurchase";
       purchaseId: string;

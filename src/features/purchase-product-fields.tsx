@@ -22,12 +22,16 @@ export function PurchaseProductFields({
   value,
   onChange,
   item,
-  autoFocusBrand = true,
+  autoFocusBrand = false,
+  readOnly = false,
+  active = true,
 }: {
   value: InlineProduct;
   onChange: (value: InlineProduct, modelEdited?: boolean) => void;
   item: number;
   autoFocusBrand?: boolean;
+  readOnly?: boolean;
+  active?: boolean;
 }) {
   const { s } = useDemo();
   const update = <K extends keyof InlineProduct>(
@@ -48,109 +52,137 @@ export function PurchaseProductFields({
     required = true,
   ) => (
     <Field label={`${title}${required ? " *" : ""}`}>
-      <Combo
-        label={label(title)}
-        placeholder={`Select or type ${title.toLowerCase()}`}
-        value={value[field]}
-        freeText={value[field]}
-        required={required}
-        onTextChange={(next) => update(field, next)}
-        onChange={(next) => update(field, next)}
-        options={attributeValues(s, settingsKey).map((name) => ({
-          value: name,
-          label: name,
-        }))}
-      />
+      {readOnly ? (
+        <input aria-label={label(title)} value={value[field]} readOnly />
+      ) : (
+        <Combo
+          label={label(title)}
+          placeholder={`Select or type ${title.toLowerCase()}`}
+          value={value[field]}
+          freeText={value[field]}
+          required={required && active}
+          onTextChange={(next) => update(field, next)}
+          onChange={(next) => update(field, next)}
+          options={attributeValues(s, settingsKey).map((name) => ({
+            value: name,
+            label: name,
+          }))}
+        />
+      )}
     </Field>
   );
   return (
     <div className="inline-entry">
-      <p className="inline-entry-status" role="status">
-        <Badge>New product</Badge> Saved with this purchase
-      </p>
+      {active && !readOnly && (
+        <p className="inline-entry-status" role="status">
+          <Badge>New product</Badge> Saved with this purchase
+        </p>
+      )}
+      {readOnly && (
+        <p className="checkout-contact-status">
+          {value.model.kind === "existing" && value.model.id
+            ? "Existing product details are read-only. Select another variant to change this item."
+            : "Select a product variant above to view its details."}
+        </p>
+      )}
       <div className="inline-entry-grid">
         <Field label="Brand *">
-          <Combo
-            label={label("Brand")}
-            placeholder="Select or type a brand"
-            autoFocus={autoFocusBrand}
-            required
-            value={value.brand.kind === "existing" ? value.brand.id : ""}
-            freeText={text(value.brand, s.brands)}
-            onTextChange={(name) => {
-              const brand = typedEntry(name, s.brands);
-              const same =
-                JSON.stringify(brand) === JSON.stringify(value.brand);
-              onChange({
-                ...value,
-                brand,
-                model:
-                  same || value.model.kind === "new"
-                    ? value.model
-                    : { kind: "new", name: "" },
-              });
-            }}
-            onChange={(id) =>
-              onChange({
-                ...value,
-                brand: { kind: "existing", id },
-                model:
-                  value.model.kind === "new" ||
-                  (value.brand.kind === "existing" && value.brand.id === id)
-                    ? value.model
-                    : { kind: "new", name: "" },
-              })
-            }
-            options={s.brands
-              .filter((brand) => brand.active)
-              .map((brand) => ({ value: brand.id, label: brand.name }))}
-          />
+          {readOnly ? (
+            <input
+              aria-label={label("Brand")}
+              value={text(value.brand, s.brands)}
+              readOnly
+            />
+          ) : (
+            <Combo
+              label={label("Brand")}
+              placeholder="Select or type a brand"
+              autoFocus={autoFocusBrand}
+              required={active}
+              value={value.brand.kind === "existing" ? value.brand.id : ""}
+              freeText={text(value.brand, s.brands)}
+              onTextChange={(name) => {
+                const brand = typedEntry(name, s.brands);
+                const same =
+                  JSON.stringify(brand) === JSON.stringify(value.brand);
+                onChange({
+                  ...value,
+                  brand,
+                  model:
+                    same || value.model.kind === "new"
+                      ? value.model
+                      : { kind: "new", name: "" },
+                });
+              }}
+              onChange={(id) =>
+                onChange({
+                  ...value,
+                  brand: { kind: "existing", id },
+                  model:
+                    value.model.kind === "new" ||
+                    (value.brand.kind === "existing" && value.brand.id === id)
+                      ? value.model
+                      : { kind: "new", name: "" },
+                })
+              }
+              options={s.brands
+                .filter((brand) => brand.active)
+                .map((brand) => ({ value: brand.id, label: brand.name }))}
+            />
+          )}
         </Field>
         <Field label="Model *">
-          <Combo
-            label={label("Model")}
-            placeholder="Select or type a model"
-            required
-            value={value.model.kind === "existing" ? value.model.id : ""}
-            freeText={text(value.model, s.models)}
-            onTextChange={(name) => update("model", typedEntry(name, models))}
-            onChange={(id) => update("model", { kind: "existing", id })}
-            options={models
-              .filter((model) => model.active)
-              .map((model) => ({ value: model.id, label: model.name }))}
-          />
+          {readOnly ? (
+            <input
+              aria-label={label("Model")}
+              value={text(value.model, s.models)}
+              readOnly
+            />
+          ) : (
+            <Combo
+              label={label("Model")}
+              placeholder="Select or type a model"
+              required={active}
+              value={value.model.kind === "existing" ? value.model.id : ""}
+              freeText={text(value.model, s.models)}
+              onTextChange={(name) => update("model", typedEntry(name, models))}
+              onChange={(id) => update("model", { kind: "existing", id })}
+              options={models
+                .filter((model) => model.active)
+                .map((model) => ({ value: model.id, label: model.name }))}
+            />
+          )}
         </Field>
         {attribute("storage", "Storage", "Storage")}
         {attribute("color", "Color", "Color")}
         {attribute("region", "Region", "Region")}
         {attribute("ram", "RAM", "RAM", false)}
+
+        <Field label="Model code">
+          <input
+            aria-label={label("Model code")}
+            readOnly={readOnly}
+            value={value.code}
+            onChange={(e) => update("code", e.target.value)}
+          />
+        </Field>
+        <Field label="Suggested selling price">
+          <MoneyInput
+            aria-label={label("Suggested selling price")}
+            readOnly={readOnly}
+            value={value.suggestedPrice}
+            onChange={(next) => update("suggestedPrice", next)}
+          />
+        </Field>
+        <Field label="Additional attributes">
+          <textarea
+            aria-label={label("Additional attributes")}
+            readOnly={readOnly}
+            value={value.attributes}
+            onChange={(e) => update("attributes", e.target.value)}
+          />
+        </Field>
       </div>
-      <details>
-        <summary>Additional product details</summary>
-        <div className="inline-entry-grid">
-          <Field label="Model code">
-            <input
-              aria-label={label("Model code")}
-              value={value.code}
-              onChange={(e) => update("code", e.target.value)}
-            />
-          </Field>
-          <Field label="Suggested selling price">
-            <MoneyInput
-              aria-label={label("Suggested selling price")}
-              value={value.suggestedPrice}
-              onChange={(next) => update("suggestedPrice", next)}
-            />
-          </Field>
-          <Field label="Additional attributes">
-            <textarea
-              aria-label={label("Additional attributes")}
-              value={value.attributes}
-              onChange={(e) => update("attributes", e.target.value)}
-            />
-          </Field>
-        </div>
-      </details>
     </div>
   );
 }

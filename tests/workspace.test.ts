@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createLegacySeed, createSeed } from "../src/domain/seed";
-import {
-  enrichSeed,
-  LEGACY_SUPPLIER_NOTE,
-  validateWorkspace,
-} from "../src/domain/seed-expansion";
+import { validateWorkspace } from "../src/domain/validation";
+import { createEmptyWorkspace, clearWorkspace } from "../src/domain/workspace";
+import { createLegacySeed, createSeed } from "./fixtures/seed";
+import { enrichSeed, LEGACY_SUPPLIER_NOTE } from "./fixtures/seed-expansion";
 import {
   financialEvents,
   makeImei,
@@ -224,85 +222,169 @@ describe("expanded workspace activity", () => {
   });
 });
 
-describe("one-time browser enrichment", () => {
-  it("persists new workspaces and never duplicates records on refresh", () => {
+describe("clean browser workspace", () => {
+  it("starts empty with generic access and configuration, then remains unchanged on refresh", () => {
     const storage = memory();
     const first = loadWorkspace(storage);
     expect(first.storageError).toBe("");
-    expect(first.data.devices).toHaveLength(250);
+    for (const key of [
+      "suppliers",
+      "customers",
+      "brands",
+      "models",
+      "variants",
+      "devices",
+      "purchases",
+      "sales",
+      "payments",
+      "ledger",
+      "customerLedger",
+      "events",
+      "returns",
+      "adjustments",
+      "audit",
+      "processed",
+    ] as const)
+      expect(first.data[key]).toEqual([]);
+    expect(first.data.users.map((u) => u.name)).toEqual([
+      "Owner",
+      "Sales Staff",
+    ]);
+    expect(first.data.settings).toMatchObject({
+      name: "Brother Telecom",
+      address: "",
+      phone: "",
+      invoiceSequence: 1001,
+    });
+    expect(() => validateWorkspace(first.data)).not.toThrow();
     const saved = storage.getItem();
-    const second = loadWorkspace(storage);
-    expect(second.data).toEqual(first.data);
+    expect(loadWorkspace(storage).data).toEqual(first.data);
     expect(storage.getItem()).toBe(saved);
   });
 
-  it("retains the selected account and user edits through migration and subsequent refreshes", () => {
-    const legacy = createLegacySeed();
-    legacy.settings.name = "Custom shop name";
-    legacy.devices[0].notes = "Shelf B-04; packaging checked.";
-    const storage = memory(JSON.stringify({ data: legacy, userId: "staff" }));
+  it("never reads or changes the previous workspace key", () => {
+    const original = JSON.stringify({ data: createSeed(), userId: "owner" });
+    const records = new Map([["brother-telecom-demo-v1", original]]);
+    const reads: string[] = [];
+    const loaded = loadWorkspace({
+      getItem: (key) => {
+        reads.push(key);
+        return records.get(key) ?? null;
+      },
+      setItem: (key, value) => {
+        records.set(key, value);
+      },
+    });
+    expect(WORKSPACE_STORAGE).toBe("brother-telecom-workspace-v1");
+    expect(loaded.data.devices).toEqual([]);
+    expect(reads).not.toContain("brother-telecom-demo-v1");
+    expect(records.get("brother-telecom-demo-v1")).toBe(original);
+  });
+
+  it("retains real records and selected account through schema migration without adding activity", () => {
+    const original = createLegacySeed();
+    original.settings.name = "Custom shop name";
+    original.devices[0].notes = "Shelf B-04; packaging checked.";
+    const storage = memory(JSON.stringify({ data: original, userId: "staff" }));
     const first = loadWorkspace(storage);
     expect(first.userId).toBe("staff");
-    expect(first.data.settings.name).toBe(legacy.settings.name);
-    expect(first.data.devices[0]).toEqual(legacy.devices[0]);
-    expect(first.data.devices).toHaveLength(250);
+    expect(first.data.settings).toEqual(original.settings);
+    expect(first.data.devices).toEqual(original.devices);
+    expect(first.data.purchases).toEqual(original.purchases);
+    expect(
+      first.data.sales.map((sale) => ({ ...sale, customerId: undefined })),
+    ).toEqual(
+      original.sales.map((sale) => ({ ...sale, customerId: undefined })),
+    );
+    expect(first.data.seedRevision).toBeUndefined();
     expect(loadWorkspace(storage).data).toEqual(first.data);
   });
 
-  it("leaves valid original bytes and in-memory records intact when storage is full", () => {
-    const legacy = createLegacySeed();
-    const raw = JSON.stringify({ data: legacy, userId: "owner" });
-    const storage = {
+  it("retains original saved bytes when a schema write fails", () => {
+    const original = createLegacySeed();
+    const raw = JSON.stringify({ data: original, userId: "owner" });
+    const loaded = loadWorkspace({
       getItem: () => raw,
       setItem: () => {
         throw new Error("Quota exceeded");
       },
-    };
-    const loaded = loadWorkspace(storage);
-    expect(loaded.data).toEqual(legacy);
+    });
+    expect(loaded.data.devices).toEqual(original.devices);
     expect(loaded.data.seedRevision).toBeUndefined();
     expect(loaded.storageError).toMatch(/unchanged/);
-    expect(storage.getItem()).toBe(raw);
   });
 
-  it("rechecks storage and preserves a newer edit made while preparing records", () => {
-    const legacy = createLegacySeed();
-    const newer = structuredClone(legacy);
-    newer.suppliers[0].name = "Newer edit from another tab";
-    let reads = 0,
-      raw = JSON.stringify({ data: legacy, userId: "owner" });
+  it("preserves a newer cross-tab snapshot while opening", () => {
+    const original = createEmptyWorkspace();
+    const newer = structuredClone(original);
+    newer.settings.name = "Newer edit";
+    let reads = 0;
+    let raw = JSON.stringify({ data: original, userId: "owner" });
     const storage = {
       getItem: () => {
         if (++reads === 2)
           raw = JSON.stringify({ data: newer, userId: "staff" });
         return raw;
       },
-      setItem: (_key: string, value: string) => {
-        raw = value;
+      setItem: (_key: string, next: string) => {
+        raw = next;
       },
     };
     const loaded = loadWorkspace(storage);
-    expect(loaded.data.suppliers[0].name).toBe(newer.suppliers[0].name);
+    expect(loaded.data.settings.name).toBe("Newer edit");
     expect(loaded.userId).toBe("staff");
-    expect(loaded.data.devices).toHaveLength(250);
-    expect(JSON.parse(raw).data.seedRevision).toBe(2);
-    expect(WORKSPACE_STORAGE).toBe("brother-telecom-demo-v1");
+    expect(JSON.parse(raw).data).toEqual(newer);
   });
 
-  it("handles denied storage reads without attempting to overwrite anything", () => {
-    let writes = 0;
-    const storage = {
+  it("leaves corrupt or unreadable storage untouched and shows a safe empty workspace", () => {
+    for (const raw of ["not-json", JSON.stringify({ data: { version: 1 } })]) {
+      let writes = 0;
+      const result = loadWorkspace({
+        getItem: () => raw,
+        setItem: () => {
+          writes++;
+        },
+      });
+      expect(result.data.devices).toEqual([]);
+      expect(result.storageError).toMatch(/could not be read/);
+      expect(writes).toBe(0);
+    }
+    const result = loadWorkspace({
       getItem: () => {
-        throw new Error("Access denied");
+        throw new Error("Denied");
       },
       setItem: () => {
-        writes++;
+        throw new Error("Unexpected write");
       },
-    };
-    const loaded = loadWorkspace(storage);
-    expect(loaded.data.devices).toHaveLength(250);
-    expect(loaded.storageError).toMatch(/could not be read/);
-    expect(loaded.storageError).not.toMatch(/demo|fictional/i);
-    expect(writes).toBe(0);
+    });
+    expect(result.data.devices).toEqual([]);
+    expect(result.storageError).toMatch(/could not be read/);
+  });
+
+  it("reports failed first-use persistence without pretending any data was saved", () => {
+    const result = loadWorkspace({
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("Full");
+      },
+    });
+    expect(result.data.devices).toEqual([]);
+    expect(result.storageError).not.toBe("");
+  });
+
+  it("reset clears all linked business records and retains customized accounts and numbering", () => {
+    const original = createSeed();
+    original.settings.name = "Custom shop";
+    original.users[0].name = "Custom Owner";
+    const before = structuredClone(original);
+    const cleared = clearWorkspace(original);
+    expect(cleared.settings).toEqual(original.settings);
+    expect(cleared.users).toEqual(original.users);
+    expect(cleared.customers).toEqual([]);
+    expect(cleared.devices).toEqual([]);
+    expect(cleared.audit).toEqual([]);
+    expect(cleared.processed).toEqual([]);
+    expect(original).toEqual(before);
+    expect(() => validateWorkspace(cleared)).not.toThrow();
   });
 });

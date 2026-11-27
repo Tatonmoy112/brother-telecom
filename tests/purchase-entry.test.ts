@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLegacySeed } from "../src/domain/seed";
+import { createLegacySeed } from "./fixtures/seed";
 import {
   attributeValues,
   makeImei,

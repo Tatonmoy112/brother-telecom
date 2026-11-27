@@ -1,10 +1,10 @@
-# Brother Telecom — interactive frontend demo
+﻿# Brother Telecom — shop management frontend
 
-A browser-local mobile shop management demo built from the functional specification in `docs/` and the design language of `s1/`. The reference project is preserved and excluded from application checks.
+A browser-local frontend built from the functional specification in `docs/` and the design language of `s1/`. The reference project remains unchanged and is excluded from application checks.
 
 ## Run locally
 
-Use Node.js 22.12 or newer and npm. From this directory:
+Use Node.js 22.12 or newer and npm:
 
 ```sh
 npm install
@@ -13,51 +13,55 @@ npm run dev
 
 Open **http://localhost:3000**. On Windows PowerShell, use `npm.cmd` if your execution policy blocks `npm.ps1`.
 
-For a production build:
-
 ```sh
 npm run build
 npm start
 ```
 
-There are no environment variables, backend credentials or database setup steps. The Outfit fonts are bundled locally. Runtime transactions, reports, Excel exports and PDFs do not call a business backend.
+No environment variables, backend credentials or database setup are required. Outfit fonts are bundled locally.
 
-## Accounts and reset
+## Clean workspace and browser storage
 
-- **Owner — Arif Rahman:** all eight modules, costs, supplier balances, profit, corrections, returns and settings.
-- **Sales Staff — Nadia Akter:** inventory, checkout, their sales and customer invoices. Costs, supplier dues, profit reports and sensitive actions are restricted.
-- Switch accounts using the role selector in the topbar. Additional users and purchase access can be configured in Settings.
-- **Settings → Workspace data → Reset workspace** restores the starting records, settings and relative dates.
-- Changes persist in this browser under `brother-telecom-demo-v1`. A different browser or device has an independent dataset. Clearing site data removes demo changes.
+Every new browser starts with **no suppliers, customers, brands, models, variants, stock, purchases, sales, payments or histories**. Brother Telecom branding, payment methods, product attribute choices, invoice defaults and Owner/Staff access remain available. Set your shop address and contact number in Settings; no fictional contact details are prefilled.
 
-## Client walkthrough
+Records are saved in `localStorage` under **`brother-telecom-workspace-v1`**, with state version 1. They survive refreshes, browser closure and project/server restarts. Each browser profile and site origin has its own workspace; `localhost` and `127.0.0.1` do not share records. Clearing site data removes local records.
 
-1. Choose **Continue as Owner**. Show the six dashboard cards and four daily shortcuts. Date filters change activity metrics; stock and supplier balances show the current position.
-2. Open **Inventory → iPhone 17 Pro**. The 256 GB Silver Global variant has ten available devices from five suppliers, two each. Filter a supplier and open an IMEI timeline.
-3. Open **New purchase**. Choose Dhaka Mobile House and the 256 GB iPhone variant. Enter quantity **2**, purchase rate **100,000**, and paid amount **120,000**. Use **Fill IMEI fields** to fill valid fictional identifiers. Save. The invoice total is **BDT 200,000** and this purchase's due is **BDT 80,000**.
-4. Open **Suppliers → Payment history**. Choose that supplier, enter **BDT 30,000**, and explicitly allocate it to the new purchase. Open the receipt, then the purchase: its due is **BDT 50,000**. The default allocation otherwise pays the oldest unpaid balance first.
-5. Open **New sale**. Add one of the original ten iPhones using its IMEI and sell it for **BDT 110,000**. Its cost is **BDT 100,000**, giving **BDT 10,000 gross profit**. Full-payment checkout blocks underpayment; the Owner can instead use Credit sale for a registered customer. Save & Print opens the A4 customer invoice; download its PDF. Reprinting does not post another sale.
-6. Check stock: the original ten-device group becomes nine; the selling supplier's group becomes one. Use the **256 GB Silver Global** variant filter if you added other iPhone variants during the presentation.
-7. Open the sale detail (remove `/invoice` from its URL), then **Return / exchange**. Verify the physical IMEI and authorize the refund. The device becomes Quarantined. From its device page, choose **Stock action → Release after inspection** with a reason. It becomes saleable again. For an exchange, select the replacement-sale checkbox during the return; the replacement invoice links to that return.
-8. Show all eight Reports. Use date/product/supplier/method filters where relevant and download CSV or Excel. Gross profit includes return and cancellation movements on their event dates.
-9. Switch to Sales Staff. Show stock and checkout, then demonstrate denied access to `/reports/gross-profit`, `/suppliers` and `/settings`.
-10. Return to Owner and use **Settings → Workspace data → Reset workspace** to restore the starting records for the next presentation.
+The previous **`brother-telecom-demo-v1`** key is neither read nor modified. Its former sample activity and any previous edits remain untouched. No automatic import or enrichment runs when opening or refreshing the application. New workspace records arise only from user actions.
 
-The established-shop seed contains **12 suppliers, 7 brands, 18 models, 40 variants, 250 devices, 60 purchases and 100 sales**. Most added activity spans the last 90 days, with the original older stock retained for aging reports. It includes partial supplier settlements, opening balances, cash/bank/mobile-wallet sales, refunds, inspections, supplier credits and refunds, an exchange, cancellations, a purchase correction, write-offs and recovery. Names, contacts and devices are fictional. The original ten-device walkthrough and first five invoice references are preserved.
+**Settings → Workspace data → Reset workspace** clears suppliers, customers, products, stock, transactions, payments, ledgers and histories after confirmation. Business settings, users, permissions and the next invoice number are retained. Export needed reports first; this clears the current workspace's records permanently. It does not clear the previous storage key.
 
-Client-facing screens use neutral business wording. This does not change the technical boundaries below: account selection, transactions and persistence remain a local frontend simulation.
+If storage is full, denied or unreadable, the app reports the problem and does not claim changes were saved. Failed transactions do not create partial suppliers, products, customers, devices or payments. Invalid saved snapshots are not automatically overwritten.
 
-## Faster purchase entry
+## Accounts and permissions
 
-Owners can select an existing supplier or type a new business name directly in **New purchase**. New suppliers have optional contact details and a zero opening balance; use **Create supplier** for opening balances and full setup. Typing a product with no matching active variant opens its details immediately, keeps focus in the search field, and prefills Model. Brand, model, storage, color and region support selecting or typing; RAM and additional product details are optional. **Enter new product details** and the existing dialogs remain available. Unfinished details are retained when switching back to search, and editing Model separately stops the search text from overwriting it.
+- **Continue as Owner:** all eight modules, purchase costs, supplier balances, customer credit/collections, profits, corrections, returns and settings.
+- **Continue as Sales Staff:** stock, checkout, their own sales and basic customer contacts. Costs, dues, financial exports and Owner actions remain restricted.
+- Open the profile menu in the topbar to **Switch account** or **Sign out**. Account choices display both name and role. Configure account names, permissions and additional users in Settings.
 
-Inline records are saved together with the purchase. Failed validation or unavailable browser storage creates no partial supplier, catalog, stock or payment records, and the entered form values remain editable. Leaving the page without saving discards inline drafts. The retained Supplier, Model and Variant dialogs save their records immediately when explicitly submitted; a new variant selects the purchase item that opened its dialog. Staff with purchase permission can select existing records but cannot create inline records.
+Account switching is local simulation, not production authentication.
 
-## Existing workspace enrichment
+## Client walkthrough from an empty shop
 
-Existing version-1 browser snapshots are enriched once, using optional `seedRevision: 2` metadata and a separate record-ID namespace. Saved records, user edits, accounts, business settings, archived products and historical invoice snapshots are retained. Only the exact old application-generated supplier note is replaced. New invoice numbers advance the configured sequence without overwriting existing invoices. New historical invoices use text branding to avoid copying a large uploaded logo into dozens of seeded snapshots; existing invoice logos and the business logo setting remain unchanged.
+1. Continue as Owner. Show zero dashboard totals, empty lists and the available actions. Configure business contact information if needed.
+2. Open **Inventory → New purchase**. Follow **Supplier & purchase → Phones being received → Payment details**. Search/select an existing supplier or enter business and contact details in the visible fields. Each numbered product item has its own select-or-type search, visible product details, and device cards for IMEIs, condition, serial and warranty. Existing supplier/product details are read-only; use **Edit supplier** or **Enter new product details** explicitly. RAM, model code, suggested selling price and additional attributes stay visible. Bulk IMEIs apply only when **Apply IMEIs** is clicked.
+3. Enter quantity **2**, **Purchase rate 100,000**, and **Paid at purchase 120,000** in Payment details. Discount, incidental costs, payment reference and payment-method radio choices are visible there; the summary shows calculated totals only. Enter valid unique IMEIs, or explicitly choose **Fill IMEI fields** to generate valid fictional identifiers for the presentation. Nothing is generated automatically. Save: total **BDT 200,000**, supplier due **BDT 80,000**, stock **2 devices**.
+4. Open **Suppliers → Payment history**, select that supplier and record **BDT 30,000**. The receipt, supplier ledger and purchase show **BDT 50,000 due**.
+5. Open **New sale**. Use the single stock search to find a received phone by brand, model, variant or either IMEI. Choose Add phone from the visible list, or scan an exact IMEI and press Enter. Enter selling price **BDT 110,000**. A fully paid walk-in sale is supported, or select/type a customer with a valid mobile, choose **Credit sale**, enter a repayment date and receive **BDT 60,000**.
+6. Choose **Preview invoice** to review the customer document without changing stock, balances or numbering. **Back to edit** preserves the draft; **Confirm sale** saves once and opens the posted invoice. For the credit example, stock becomes **1**, gross profit is **BDT 10,000**, and customer due is **BDT 50,000**. Print or download the PDF; reprinting creates no transaction.
+7. In **Customers** or **Sales history**, choose **Collect payment** and enter **BDT 30,000**. Customer rows default to oldest unpaid invoices; invoice rows target the clicked invoice. The receipt, invoice, profile, dashboard and Customer Dues / Aging report show **BDT 20,000 remaining**.
+8. Open the sale detail and **Return / exchange**. Verify the device IMEI and reason. A full return in this example reduces due by **BDT 20,000** and refunds the **BDT 90,000** actually collected. The device becomes **Quarantined**, pending inspection before release.
+9. Review reports and filtered CSV/Excel exports. Later collections affect payments and receivables without adding revenue. Switch to Staff to demonstrate role restrictions.
+10. Refresh or reopen the browser to show that entered records persist. Use the confirmed **Reset workspace** action when you want to clear business records for another presentation.
 
-The entire enrichment is validated before persistence. Storage is rechecked before committing to retain a newer edit from another tab. If generation or persistence fails, the previous workspace stays available and the original saved bytes are not replaced. Reloading after a successful upgrade does not duplicate activity. **Reset workspace** remains a separate, confirmed action that replaces records, users and settings with the expanded starting dataset.
+Supplier and product inline entries save atomically with purchases; typed customers save atomically with sales. Explicit creation dialogs save independently when submitted. Credit requires a registered customer, valid mobile and repayment date. Collections reject overpayments and invalid dates. Returns offset the same invoice's due before refunding eligible net collections. Cancellation and exchanges retain linked history and settlement rules.
+
+## New sale layout
+
+Checkout follows four sections: **Customer details**, **Phones & invoice**, **Payment details**, and **Checkout**. One search replaces the separate model, variant, device and scanner controls. The stock list shows five phones per page with product details, IMEIs, condition, suggested price and an Add phone action. Selected phones appear directly below with price, discount, line total and Remove. Partial text searches never add a phone automatically.
+
+Name, mobile, email, address and notes stay visible. Leave all blank for a walk-in, enter details directly for a new contact, or search/select an existing customer. Existing contact fields are read-only; Edit customer opens explicit profile maintenance. New customer drafts save atomically with the sale. Internal customer notes remain excluded from invoices.
+
+Payment terms and configured payment methods use radio choices. Sale date, received amount, repayment date, cash tendered and payment reference stay visible. Repayment date is disabled outside credit mode; cash tendered is disabled for non-cash methods. Inactive values are excluded from settlement. Only Owners can post credit. Checkout follows Payment details at every width and contains totals plus Preview invoice. The preview offers Back to edit and Confirm sale; saving opens the posted invoice with explicit print/download actions.
 
 ## Verification
 
@@ -69,43 +73,44 @@ npm run build
 npm run test:e2e
 ```
 
-Browser tests use installed Google Chrome by default and start a local Next.js server when needed. If running against a server you already started, set `PLAYWRIGHT_EXTERNAL_SERVER=1`. Browser automation stubs the print dialog; A4 print styles and PDF generation remain active in the application. They verify navigation, the purchase/payment/sale workflow, invoice privacy, downloads, persistence, restricted routes, returns/exchanges, inspection, prefilled editing, settings, reset, all-row printing and mobile overflow. Domain tests verify IMEIs, exact-device transitions, integer money, allocations, refunds, ledger reconciliation, one-time enrichment, preservation of edits, storage failure and changes from another tab. Browser checks also cover neutral wording, the migration path, first-use loading time and serialized workspace size.
+Browser tests use installed Google Chrome. Set `PLAYWRIGHT_EXTERNAL_SERVER=1` to use an already running server. Print dialogs are stubbed in automation; print layouts and PDF downloads remain tested.
 
-The responsive suite checks all eight modules and detail views at 320, 360, 390, 480, 768, 820, 1024, 1280 and 1440 pixels. It measures the internal workspace and cards, not just the document, and exercises open dropdowns, populated forms, long text, short dialogs, drawer navigation, invoice scrolling and resized forms. Review images are written to the ignored `artifacts/` directory.
+Populated fixtures live under **`tests/fixtures`** and are loaded explicitly by populated workflow/browser tests. They are never imported by application initialization or shipped through the runtime source dependency graph. Existing reference screenshot baselines remain populated regression checks; clean-start tests separately cover empty modules at 320, 360, 390, 480, 768, 820, 1024, 1280 and 1440px. Review screenshots are written to ignored `artifacts/`.
 
-The reference suite also verifies linked record breadcrumbs, role-safe ancestors, consolidated page searches, focus containment/restoration, all settings sections, and the selected `s1` theme dimensions. Reviewed Chrome/Windows screenshot baselines for all eight modules at 390px and 1280px live alongside the browser tests. The screenshot tests fix the demo date and request reduced motion so chart animations do not affect comparisons. Regenerate baselines only after reviewing an intentional visual change: `npx playwright test reference.spec.ts --grep "reviewed reference" --update-snapshots`.
+Domain and browser coverage includes empty initialization, old-key isolation, schema compatibility without sample enrichment, persistence, reset preservation, storage failure, cross-tab updates, financial reconciliation, atomic inline creation, permissions, lifecycle transitions, invoices, exports and responsive layouts. Update visual baselines only after reviewing intentional changes.
 
-## Architecture
+## Architecture and technical boundaries
 
-- `src/domain`: typed records, seed fixtures, pure transaction engine and financial selectors. Commands validate on a cloned snapshot before committing any change. Money uses integer poisha; IMEIs use strings.
-- `src/store`: Redux state and browser persistence adapter. Feature components submit typed commands through `useDemo().run()`; they do not modify fixtures.
-- `src/components`: shared layout, forms, dialogs, tables, searchable selectors, filters and feedback states.
-- `src/features`: the eight modules and their connected workflows.
-- `src/lib/export.ts`: customer-only PDF snapshots, CSV exports and real `.xlsx` workbooks.
+- `src/domain`: typed records, empty workspace defaults, validations and transaction engine. Money uses integer poisha; IMEIs use strings.
+- `src/store`: Redux state, browser persistence, schema compatibility and atomic saves.
+- `src/components` and `src/features`: shared UI and eight connected modules.
+- `tests/fixtures`: deterministic sample activity used exclusively for verification.
 
-For a backend phase, replace the browser command/persistence adapter with a typed API service. Retain domain interfaces, UI, scenario tests and invoice contracts. Revalidate all business rules and permissions on the server; browser checks are only a demo of intended behavior.
-
-Responsive layouts use the remaining workspace width: transactions have a side summary from 960 pixels of available space, while paired form fields collapse below approximately 600 pixels. The sidebar becomes a drawer below 1024 pixels. Summaries stick only when they fit the scrolling workspace. Search results render through `FloatingPanel` to escape card clipping while retaining dialog boundaries; tables scroll within their own containers on screen and remain complete when printed.
-
-The shared page toolbar uses `s1`'s white card, 20px title and linked breadcrumbs. `PageToolbarProvider` lets a feature's existing `Toolbar` render its controls in that header without moving its filtering state or changing exports. Breadcrumb labels resolve current mock records; restricted ancestors are omitted for staff. The sidebar measures 288px expanded and 64px collapsed. On phones, use the search icon in the topbar to open IMEI search.
-
-## Boundaries
-
-This is a single-shop, single-location, BDT/Asia-Dhaka frontend demonstration. It has no real authentication, payment processing, encrypted backup, shared database or guaranteed cross-tab/concurrent-user locking. It rereads stored state before posting to catch stale selections, but this does not replace database transactions and row locking.
-
-Supplier advances are optional, explicitly enabled by the owner, and separately identified. Supplier credits are limited to the original purchase's unpaid amount; supplier refunds apply to settled purchases. Opening balances cannot be silently overwritten, referenced catalog records are deactivated instead of deleted, and posted transactions retain their references and history.
-
-Expenses, split payments, thermal printing, trade-ins, tax calculation, bulk migration tooling and purchase-document storage are deferred as agreed. A future production delivery must include secure accounts, server authorization, relational constraints, concurrency controls, backup/restore verification and the client's final warranty, return and tax policies.
+This remains a frontend simulation with browser-local storage. It has no shared database, real authentication, server authorization, remote payments or multi-user transaction guarantees. Role restrictions are interface/domain demonstrations; anyone controlling browser storage can edit it. Production requires server authorization, database transactions, concurrency controls and verified backup/recovery. Tax, expenses, split payments, thermal printing, trade-ins, customer advances, credit limits, interest, installments and automated reminders remain outside this phase. Hosting is a separate task.
 
 
-## Customers and credit sales
+## Personal page sections and dropdowns
 
-Customers is the eighth module. Search by name/mobile in New sale, select an existing contact, or type an unmatched contact to enter details inline. These contacts are committed atomically with the sale. Explicit New customer / Edit customer dialogs save independently. Bangladesh mobile formats normalize to `01XXXXXXXXX`; a mobile identifies one registration, while names never merge identities. Anonymous walk-ins remain available for fully paid sales.
+Use **Manage tabs** beside the section tabs (in the section-navigation area on Settings) on Products, Inventory, supplier/customer profiles, Reports and Settings to choose visible sections. Choices save per account and page type in this browser. The current section stays visible; switch sections before hiding it. **Show all tabs** restores the current group. Direct links can still open hidden sections within your account permissions.
 
-For the credit walkthrough, use an original BDT 100,000 iPhone and set its selling price to BDT 110,000. Select a registered customer with a valid mobile, choose **Credit sale**, enter a repayment date and BDT 60,000 received. The invoice immediately records BDT 10,000 gross profit and BDT 50,000 due. Use **Collect payment** directly on the customer row in **Customers**, or on the unpaid invoice row in **Sales history**, and record BDT 30,000. Customer rows default to oldest-unpaid allocation; sales rows preselect that invoice. The same action remains available inside customer profiles and unpaid invoices, including settlement of inactive customers' existing dues. The receipt, invoice, profile, dashboard and Customer Dues / Aging report now show BDT 20,000 remaining. Later collections add no revenue.
+These preferences use `brother-telecom-ui-preferences-v1`, separately from business records. **Reset workspace** retains them. Before a client walkthrough, use **Show all tabs** wherever you want every permitted section available. If browser storage is unavailable, choices apply for the current visit and a message explains that they were not saved.
 
-Customer profiles provide Overview, Sales, Ledger and Payments. Collections default to oldest unpaid invoices; a specific invoice can be selected. Overpayments, future dates and dates earlier than an affected invoice's latest settlement are rejected. Receipts preserve the contact, business and balance snapshots at collection time. Returns first credit the same invoice's unpaid balance, then refund eligible net collections. Cancellation clears due and refunds actual collections, including later receipts. Exchanges preserve independent linked settlements.
+Standard selects use the same styled option panels as searchable fields. Lists with more than eight options include search. Arrow keys, Home/End, Enter and Escape work with standard menus; searchable and select-or-type fields retain editable text. Escape closes the open menu before closing a parent dialog. Payment and condition choices remain radio controls.
 
-Staff can maintain customer contacts and see only their own customer sales and invoices. Customer balances, ledgers, collection receipts, financial exports and credit posting are Owner-only. These are frontend permission demonstrations; real authorization still belongs on the server.
 
-The independent customer migration retains storage version 1 and the existing storage key. It links historical sales by normalized mobile where identifiable, keeps name-only contacts separate and leaves anonymous walk-ins unlinked. Original customer/business invoice text, money and references remain unchanged; historical fully paid invoices acquire no debt. Migration validates before saving, rechecks for newer storage and retries, and leaves the original workspace intact on write failure. Refreshes never duplicate customers or ledger entries. No customer advances, opening balances, credit limits, interest or installment schedules are included.
+Inventory opens on **All devices** with other sections hidden initially. This default is applied once per account, including accounts with older tab choices. Use **Manage tabs** to show individual sections or **Show all tabs** to reveal all permitted sections. Later choices persist independently of workspace resets; direct section links remain accessible.
+
+Invoice previews, A4 printing and **Download PDF** use the same customer-document fields, settlement date, BDT amounts, and visual design. PDFs retain searchable/selectable text, embedded Outfit fonts and proportional logos; long item/payment tables continue onto additional pages with repeated headers. Generating or reprinting an invoice never changes stock or balances. PDF.js is a test-only dependency for document text and rendered-page verification. The bundled Outfit TrueType fonts are distributed under the license in `public/fonts/OFL.txt`.
+
+
+### Shared dates, tooltips, and payment tracking
+
+New Sale follows Customer details, Phones & invoice, Payment details, then Checkout. Previewing validates an isolated transaction without persisting it. Confirmation checks the workspace snapshot again; changed stock, business settings or account data requires a refreshed preview. Printing is explicit after posting.
+
+Dates use the shared calendar or manual DD/MM/YYYY entry, with ISO date-only storage. Arrow keys move days/weeks; Home/End move within the week; Page Up/Down change month. Month/year controls, Today and optional Clear are available. Escape closes the calendar before a containing dialog. Tooltips support hover, focus and Escape.
+
+Bank transfers require bank name and transaction ID; mobile-wallet payments require MFS/provider name and transaction ID whenever money actually changes hands. Receiving account numbers, holders and bank branches are optional. Purchases and supplier payments describe the supplier receiving account; sales and collections describe the shop account; customer refunds describe the customer account. Details are captured on individual transactions, with account numbers masked in customer invoices/receipts. No online payment is processed. Existing records without tracking metadata remain valid.
+
+New Purchase omits visible required-field stars, including its creation dialogs; required inputs and domain validation remain enforced.
+
+The sidebar retains the reference 288px/64px desktop widths and becomes a drawer below 1024px. Its navigation scrolls independently on short screens. The header keeps IMEI search and account actions reachable on phones; the footer sits at the bottom of short pages and scrolls naturally on long pages.

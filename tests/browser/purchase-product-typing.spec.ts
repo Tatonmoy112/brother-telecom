@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { test, expect } from "../fixtures/browser";
+import type { Page } from "@playwright/test";
 
-const storageKey = "brother-telecom-demo-v1";
+const storageKey = "brother-telecom-workspace-v1";
 const productLabel = "Search model, storage, color or region";
 async function enter(page: Page) {
   await page.goto("/");
@@ -53,7 +54,9 @@ test("unmatched typing immediately opens details, preserves focus and saves only
     page.getByLabel("Model for item 1", { exact: true }),
   ).toHaveValue("Fairphone 7 Plus");
   await search.press("Escape");
-  await page.getByLabel("Purchase rate for item 1", { exact: true }).fill("100000");
+  await page
+    .getByLabel("Purchase rate for item 1", { exact: true })
+    .fill("100000");
   await expect(search).toHaveValue("Fairphone 7 Plus");
   await search.click();
   await search.press("Escape");
@@ -108,7 +111,9 @@ test("matching, clearing and explicit selection preserve cached details without 
   await search.fill("Fairphone 7");
   await search.press("Escape");
   await fillDetails(page);
-  await page.getByLabel("Purchase rate for item 1", { exact: true }).fill("100000");
+  await page
+    .getByLabel("Purchase rate for item 1", { exact: true })
+    .fill("100000");
   await page
     .getByRole("button", { name: "Fill IMEI fields", exact: true })
     .click();
@@ -118,7 +123,8 @@ test("matching, clearing and explicit selection preserve cached details without 
   await search.fill("  iPHONE   17 ");
   await expect(
     page.getByLabel("Brand for item 1", { exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
+  await expect(page.getByText("New product", { exact: true })).toHaveCount(0);
   const existing = page
     .getByRole("option")
     .filter({ hasText: "256 GB / Silver / Global" })
@@ -138,7 +144,8 @@ test("matching, clearing and explicit selection preserve cached details without 
   await search.fill("");
   await expect(
     page.getByLabel("Brand for item 1", { exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
+  await expect(page.getByText("New product", { exact: true })).toHaveCount(0);
   await search.press("Escape");
   await page
     .getByRole("button", { name: "Enter new product details", exact: true })
@@ -160,7 +167,7 @@ test("matching, clearing and explicit selection preserve cached details without 
   await expect(search).toHaveValue(fullLabel);
   await expect(
     page.getByLabel("Brand for item 1", { exact: true }),
-  ).toHaveCount(0);
+  ).toHaveAttribute("readonly", "");
   await expect(
     page.getByLabel("Purchase rate for item 1", { exact: true }),
   ).toHaveValue("100000");
@@ -191,7 +198,9 @@ test("automatic drafts stay attached to their item and remain usable at all supp
   await search.pressSequentially("Fairphone 7", { delay: 10 });
   await fillDetails(page, 2);
   await page.getByLabel("Quantity for item 2", { exact: true }).fill("2");
-  await page.getByLabel("Purchase rate for item 2", { exact: true }).fill("100000");
+  await page
+    .getByLabel("Purchase rate for item 2", { exact: true })
+    .fill("100000");
   await page
     .getByRole("button", { name: "Fill IMEI fields", exact: true })
     .click();

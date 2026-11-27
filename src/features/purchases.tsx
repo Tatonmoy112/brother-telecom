@@ -1,4 +1,10 @@
 "use client";
+import { paymentDescription } from "@/domain/payment-details";
+import {
+  PaymentDetailsFields,
+  usePaymentDetails,
+} from "@/components/payment-details-fields";
+import { DatePicker } from "@/components/date-picker";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,13 +33,17 @@ import {
 } from "@/domain/engine";
 import type {
   DeviceInput,
-  Method,
   PurchaseInput,
   PurchaseEntryInput,
 } from "@/domain/types";
 import { entryName } from "@/domain/purchase-entry";
-import { PurchaseProductFields, typedEntry } from "./purchase-product-fields";
+import { PurchaseProductFields } from "./purchase-product-fields";
 import {
+  PurchaseSupplierEntry,
+  blankSupplier,
+} from "./purchase-supplier-entry";
+import {
+  blankProduct,
   closeProductEntry,
   emptyProductEntry,
   openProductEntry,
@@ -57,7 +67,6 @@ import {
   Toolbar,
   TransactionLayout,
 } from "@/components/ui";
-import { SupplierDialog } from "./suppliers";
 import { ModelDialog, VariantDialog } from "./products";
 import { csv } from "@/lib/export";
 
@@ -72,10 +81,12 @@ type PurchaseForm = Omit<PurchaseInput, "lines"> & {
   lines: (PurchaseInput["lines"][number] &
     PurchaseProductEntry & {
       key: string;
+      bulkImeis: string;
     })[];
 };
 const emptyLine = (): PurchaseForm["lines"][number] => ({
   key: uid("LINE"),
+  bulkImeis: "",
   ...emptyProductEntry(),
   quantity: 1,
   rate: 0,
@@ -85,14 +96,14 @@ export function NewPurchase() {
   const { s, user, run } = useDemo();
   const router = useRouter();
   const key = useRef(uid("REQ"));
+  const details = usePaymentDetails();
   const [busy, setBusy] = useState(false);
-  const [showSupplier, setShowSupplier] = useState(false);
   const [showModel, setShowModel] = useState<string | null>(null);
   const [showVariant, setShowVariant] = useState<string | null>(null);
   const [dialogModelId, setDialogModelId] = useState("");
   const [supplierEntry, setSupplierEntry] = useState<
     PurchaseEntryInput["supplier"]
-  >({ kind: "existing", id: "" });
+  >(user?.role === "Owner" ? blankSupplier() : { kind: "existing", id: "" });
   const [form, setForm] = useState<PurchaseForm>({
     supplierId: "",
     date: today(),
@@ -157,26 +168,6 @@ export function NewPurchase() {
     Math.max(0, total),
     supplierAdvance(s, form.supplierId, form.date),
   );
-  function selectSupplier(id: string) {
-    setSupplierEntry({ kind: "existing", id });
-    update("supplierId", id);
-  }
-  function typeSupplier(name: string) {
-    const entry = typedEntry(name, s.suppliers);
-    setSupplierEntry((previous) =>
-      entry.kind === "existing"
-        ? entry
-        : {
-            kind: "new",
-            name,
-            contact: previous.kind === "new" ? previous.contact : "",
-            phone: previous.kind === "new" ? previous.phone : "",
-            address: previous.kind === "new" ? previous.address : "",
-            notes: previous.kind === "new" ? previous.notes : "",
-          },
-    );
-    update("supplierId", entry.kind === "existing" ? entry.id : "");
-  }
   const supplierWarning =
     supplierEntry.kind === "new" &&
     (s.suppliers.filter(
@@ -226,6 +217,7 @@ export function NewPurchase() {
     void _supplierId;
     const input: PurchaseEntryInput = {
       ...purchase,
+      paymentDetails: details.forMethod(form.method),
       supplier: supplierEntry,
       lines: lines.map((line) => ({
         quantity: line.quantity,
@@ -241,174 +233,146 @@ export function NewPurchase() {
     if (id) router.push(`/inventory/purchases/${id}`);
     else setBusy(false);
   }
+  function applyImeis(index: number) {
+    const line = form.lines[index];
+    const values = line.bulkImeis
+      .trim()
+      .split(/[\s,;]+/)
+      .filter(Boolean);
+    if (!values.length) {
+      toast.error("Enter at least one IMEI to apply.");
+      return;
+    }
+    if (values.length > 50) {
+      toast.error("Add at most 50 devices per line.");
+      return;
+    }
+    updateLine(index, {
+      quantity: values.length,
+      devices: values.map((imei1, j) => ({
+        ...(line.devices[j] ?? emptyDevice()),
+        imei1,
+      })),
+    });
+    toast.success(`${values.length} IMEI fields updated`);
+  }
   return (
     <>
       <PageHead
         title="New purchase"
-        description="Receive phones, register each IMEI, and update supplier credit in one entry."
+        description="Confirm the supplier, register the phones, then record payment."
         action={
           <Link className="btn btn-secondary" href="/inventory/purchases">
             Purchase history
           </Link>
         }
       />
-      <form onSubmit={save}>
+      <form onSubmit={save} className="purchase-checkout">
         <TransactionLayout>
-          <div className="stack">
+          <div className="stack checkout-main purchase-main">
             <Section
-              title="Purchase information"
-              subtitle="One supplier per purchase"
+              title="1. Supplier & purchase"
+              subtitle="Select an existing supplier or enter a new business. New details save with this purchase."
             >
-              <div className="card-body form-grid">
-                <div className="supplier-entry">
-                  <Field label="Supplier *">
-                    <Combo
-                      label="Search active suppliers"
-                      placeholder={
-                        user?.role === "Owner"
-                          ? "Search or type supplier name"
-                          : "Search active suppliers"
-                      }
-                      value={form.supplierId}
-                      onChange={selectSupplier}
+              <div className="card-body stack">
+                <PurchaseSupplierEntry
+                  value={supplierEntry}
+                  warning={supplierWarning || ""}
+                  onChange={(entry) => {
+                    setSupplierEntry(entry);
+                    update(
+                      "supplierId",
+                      entry.kind === "existing" ? entry.id : "",
+                    );
+                  }}
+                />
+                <div className="purchase-subheading">
+                  <h3>Purchase information</h3>
+                </div>
+                <div className="form-grid">
+                  <Field label="Purchase date *">
+                    <DatePicker
+                      aria-label="Purchase date"
+
                       required
-                      freeText={
-                        supplierEntry.kind === "new"
-                          ? supplierEntry.name
-                          : (s.suppliers.find(
-                              (supplier) => supplier.id === supplierEntry.id,
-                            )?.name ?? "")
-                      }
-                      onTextChange={
-                        user?.role === "Owner" ? typeSupplier : undefined
-                      }
-                      options={s.suppliers
-                        .filter((x) => x.active)
-                        .map((x) => ({
-                          value: x.id,
-                          label:
-                            s.suppliers.filter(
-                              (supplier) =>
-                                supplier.active &&
-                                entryName(supplier.name).toLowerCase() ===
-                                  entryName(x.name).toLowerCase(),
-                            ).length > 1
-                              ? `${x.name} · ${x.phone || x.contact || x.id}`
-                              : x.name,
-                        }))}
+                      max={today()}
+                      value={form.date}
+                      onChange={(e) => update("date", e.target.value)}
                     />
                   </Field>
-                  {supplierEntry.kind === "new" &&
-                    supplierEntry.name.trim() && (
-                      <div className="inline-entry">
-                        <p className="inline-entry-status" role="status">
-                          <Badge>New supplier</Badge> Saved with this purchase
-                        </p>
-                        {supplierWarning && (
-                          <p className="inline-entry-warning" role="alert">
-                            {supplierWarning}
-                          </p>
-                        )}
-                        <details>
-                          <summary>Additional details</summary>
-                          <div className="stack">
-                            {(
-                              [
-                                ["contact", "Contact person"],
-                                ["phone", "Mobile number"],
-                                ["address", "Address"],
-                                ["notes", "Supplier notes"],
-                              ] as const
-                            ).map(([field, label]) => (
-                              <Field key={field} label={label}>
-                                <input
-                                  aria-label={label}
-                                  value={supplierEntry[field]}
-                                  onChange={(e) =>
-                                    setSupplierEntry({
-                                      ...supplierEntry,
-                                      [field]: e.target.value,
-                                    })
-                                  }
-                                />
-                              </Field>
-                            ))}
-                          </div>
-                        </details>
-                      </div>
-                    )}
-                  {user?.role === "Owner" && (
-                    <button
-                      type="button"
-                      className="link"
-                      style={{ fontSize: 10 }}
-                      onClick={() => setShowSupplier(true)}
-                    >
-                      + Create supplier
-                    </button>
-                  )}
+                  <Field label="Supplier bill number">
+                    <input
+                      aria-label="Supplier bill number"
+                      value={form.bill}
+                      onChange={(e) => update("bill", e.target.value)}
+                      placeholder="Supplier invoice reference"
+                    />
+                  </Field>
+                  <Field label="Purchase notes" className="purchase-full-width">
+                    <textarea
+                      aria-label="Purchase notes"
+                      value={form.notes}
+                      onChange={(e) => update("notes", e.target.value)}
+                      placeholder="Notes for this purchase"
+                    />
+                  </Field>
                 </div>
-                <Field label="Purchase date *">
-                  <input
-                    type="date"
-                    required
-                    max={today()}
-                    value={form.date}
-                    onChange={(e) => update("date", e.target.value)}
-                  />
-                </Field>
-                <Field label="Supplier bill number">
-                  <input
-                    value={form.bill}
-                    onChange={(e) => update("bill", e.target.value)}
-                    placeholder="Optional supplier invoice reference"
-                  />
-                </Field>
-                <Field label="Notes">
-                  <input
-                    value={form.notes}
-                    onChange={(e) => update("notes", e.target.value)}
-                    placeholder="Optional purchase notes"
-                  />
-                </Field>
               </div>
             </Section>
             <Section
-              title="Phones being received"
-              subtitle="The quantity must match the number of registered devices"
+              title="2. Phones being received"
+              subtitle="Choose a product for each item, confirm the purchase rate, and register every phone."
             >
               <div className="card-body">
-                {form.lines.map((line, i) => (
-                  <div key={line.key} className="purchase-line">
-                    <div className="line-header">
-                      <h3>Item {String(i + 1).padStart(2, "0")}</h3>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={form.lines.length === 1}
-                        aria-label={`Remove purchase item ${i + 1}`}
-                        onClick={() =>
-                          update(
-                            "lines",
-                            form.lines.filter((_, n) => n !== i),
-                          )
+                {form.lines.map((line, i) => {
+                  const variant = s.variants.find(
+                    (v) => v.id === line.variantId,
+                  );
+                  const model = s.models.find((m) => m.id === variant?.modelId);
+                  const existing = !!variant;
+                  const active = line.productMode !== "search";
+                  const details =
+                    variant && model
+                      ? {
+                          ...variant,
+                          brand: {
+                            kind: "existing" as const,
+                            id: model.brandId,
+                          },
+                          model: { kind: "existing" as const, id: model.id },
                         }
-                      >
-                        <Trash2 size={14} />
-                      </Button>
-                    </div>
-                    <div className="line-body">
-                      <div
-                        className={`line-fields ${line.productMode !== "search" ? "with-inline" : ""}`}
-                      >
-                        <div className="field">
-                          <span>Product / variant *</span>
+                      : (line.inline ?? blankProduct());
+                  return (
+                    <div
+                      key={line.key}
+                      className="purchase-line"
+                      data-item-key={line.key}
+                    >
+                      <div className="line-header">
+                        <h3>Item {String(i + 1).padStart(2, "0")}</h3>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={form.lines.length === 1}
+                          aria-label={`Remove purchase item ${i + 1}`}
+                          onClick={() =>
+                            update(
+                              "lines",
+                              form.lines.filter((l) => l.key !== line.key),
+                            )
+                          }
+                        >
+                          <Trash2 size={14} /> Remove
+                        </Button>
+                      </div>
+                      <div className="line-body stack">
+                        <Field label="Find product / variant">
                           <Combo
                             value={line.variantId}
                             freeText={
                               line.productQuery ||
                               productOptions.find(
-                                (option) => option.value === line.variantId,
+                                (o) => o.value === line.variantId,
                               )?.label ||
                               ""
                             }
@@ -429,7 +393,7 @@ export function NewPurchase() {
                                 selectProductEntry(
                                   entry,
                                   productOptions.find(
-                                    (option) => option.value === id,
+                                    (o) => o.value === id,
                                   ) ?? { value: id, label: "" },
                                 ),
                               )
@@ -452,207 +416,249 @@ export function NewPurchase() {
                             label="Search model, storage, color or region"
                             options={productOptions}
                           />
-                          {user?.role === "Owner" && (
-                            <div className="row-actions purchase-product-actions">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() =>
-                                  updateProduct(line.key, (entry) =>
-                                    entry.productMode === "search"
-                                      ? openProductEntry(entry)
-                                      : closeProductEntry(entry),
-                                  )
-                                }
-                              >
-                                {line.productMode !== "search"
-                                  ? "Select an existing product"
-                                  : "Enter new product details"}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => setShowModel(line.key)}
-                              >
-                                + Model
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => {
-                                  setDialogModelId("");
-                                  setShowVariant(line.key);
-                                }}
-                              >
-                                + Variant
-                              </Button>
-                            </div>
-                          )}
-                        </div>
-                        {line.productMode !== "search" && line.inline && (
-                          <PurchaseProductFields
-                            item={i + 1}
-                            value={line.inline}
-                            autoFocusBrand={line.productMode === "manual"}
-                            onChange={(inline, modelEdited) =>
-                              updateProduct(line.key, (entry) => ({
-                                ...entry,
-                                inline,
-                                modelEdited: entry.modelEdited || !!modelEdited,
-                              }))
-                            }
-                          />
-                        )}
-                        <Field label="Quantity *">
-                          <input
-                            aria-label={`Quantity for item ${i + 1}`}
-                            type="number"
-                            min={1}
-                            max={50}
-                            value={line.quantity}
-                            required
-                            onChange={(e) => {
-                              const qty = Math.min(
-                                50,
-                                Math.max(1, Math.floor(Number(e.target.value))),
-                              );
-                              updateLine(i, {
-                                quantity: qty,
-                                devices: Array.from(
-                                  { length: qty },
-                                  (_, j) => line.devices[j] ?? emptyDevice(),
-                                ),
-                              });
-                            }}
-                          />
                         </Field>
-                        <Field
-                          label="Purchase rate *"
-                          hint="Purchase price per phone before discounts and additional costs."
-                        >
-                          <MoneyInput
-                            aria-label={`Purchase rate for item ${i + 1}`}
-                            required
-                            value={line.rate}
-                            onChange={(v) => updateLine(i, { rate: v })}
-                          />
-                        </Field>
-                      </div>
-                      <details>
-                        <summary>Paste multiple IMEIs / scanner input</summary>
-                        <textarea
-                          placeholder="Paste IMEI 1 values separated by lines, commas or spaces"
-                          onBlur={(e) => {
-                            const values = e.target.value
-                              .trim()
-                              .split(/[\s,;]+/)
-                              .filter(Boolean);
-                            if (!values.length) return;
-                            if (values.length > 50) {
-                              toast.error("Add at most 50 devices per line.");
-                              return;
-                            }
-                            updateLine(i, {
-                              quantity: values.length,
-                              devices: values.map((imei1, j) => ({
-                                ...(line.devices[j] ?? emptyDevice()),
-                                imei1,
-                              })),
-                            });
-                          }}
-                        />
-                      </details>
-                      {line.devices.map((d, j) => (
-                        <div key={j} className="device-input">
-                          <span>{String(j + 1).padStart(2, "0")}</span>
-                          <Field
-                            label="IMEI 1 *"
-                            error={
-                              d.imei1 && !validImei(d.imei1)
-                                ? "15 digits with a valid checksum required"
-                                : undefined
-                            }
-                          >
-                            <input
-                              aria-label={`Item ${i + 1} device ${j + 1} IMEI 1`}
-                              required
-                              inputMode="numeric"
-                              maxLength={15}
-                              value={d.imei1}
-                              onChange={(e) =>
-                                updateDevice(i, j, {
-                                  imei1: e.target.value.trim(),
-                                })
+                        {user?.role === "Owner" && (
+                          <div className="row-actions purchase-product-actions">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() =>
+                                updateProduct(line.key, (entry) =>
+                                  entry.productMode === "search"
+                                    ? openProductEntry(entry)
+                                    : closeProductEntry(entry),
+                                )
                               }
-                              placeholder="Scan or enter 15-digit IMEI"
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") e.preventDefault();
+                            >
+                              {active
+                                ? "Select an existing product"
+                                : "Enter new product details"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => setShowModel(line.key)}
+                            >
+                              + Model
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => {
+                                setDialogModelId("");
+                                setShowVariant(line.key);
+                              }}
+                            >
+                              + Variant
+                            </Button>
+                          </div>
+                        )}
+                        {!active && !existing && line.productQuery.trim() && (
+                          <p className="checkout-contact-status">
+                            Select a matching variant, or enter new product
+                            details below.
+                          </p>
+                        )}
+                        <PurchaseProductFields
+                          item={i + 1}
+                          value={details}
+                          active={active}
+                          readOnly={existing || user?.role !== "Owner"}
+                          autoFocusBrand={false}
+                          onChange={(inline, modelEdited) =>
+                            updateProduct(line.key, (entry) => ({
+                              ...entry,
+                              variantId: "",
+                              productMode:
+                                entry.productMode === "search"
+                                  ? "manual"
+                                  : entry.productMode,
+                              inline,
+                              modelEdited: entry.modelEdited || !!modelEdited,
+                            }))
+                          }
+                        />
+                        <div className="form-grid purchase-amounts">
+                          <Field label="Quantity *">
+                            <input
+                              aria-label={`Quantity for item ${i + 1}`}
+                              type="number"
+                              min={1}
+                              max={50}
+                              value={line.quantity}
+                              required
+                              onChange={(e) => {
+                                const quantity = Math.min(
+                                  50,
+                                  Math.max(
+                                    1,
+                                    Math.floor(Number(e.target.value)),
+                                  ),
+                                );
+                                updateLine(i, {
+                                  quantity,
+                                  devices: Array.from(
+                                    { length: quantity },
+                                    (_, j) => line.devices[j] ?? emptyDevice(),
+                                  ),
+                                });
                               }}
                             />
-                            <details>
-                              <summary>Condition, serial & warranty</summary>
-                              <div className="stack" style={{ gap: 9 }}>
-                                <input
-                                  placeholder="Serial number (optional)"
-                                  value={d.serial}
-                                  onChange={(e) =>
-                                    updateDevice(i, j, {
-                                      serial: e.target.value,
-                                    })
-                                  }
-                                />
-                                <Select
-                                  label="Condition"
-                                  value={d.condition}
-                                  options={["New", "Open Box", "Used"].map(
-                                    (value) => ({ value, label: value }),
-                                  )}
-                                  onChange={(v) =>
-                                    updateDevice(i, j, { condition: v })
-                                  }
-                                />
-                                <input
-                                  placeholder="Warranty type and duration"
-                                  value={d.warranty}
-                                  onChange={(e) =>
-                                    updateDevice(i, j, {
-                                      warranty: e.target.value,
-                                    })
-                                  }
-                                />
-                              </div>
-                            </details>
                           </Field>
-                          <Field label="IMEI 2 (optional)">
-                            <input
-                              aria-label={`Item ${i + 1} device ${j + 1} IMEI 2`}
-                              inputMode="numeric"
-                              maxLength={15}
-                              value={d.imei2}
-                              onChange={(e) =>
-                                updateDevice(i, j, {
-                                  imei2: e.target.value.trim(),
-                                })
-                              }
-                              placeholder="Second SIM IMEI"
+                          <Field
+                            label="Purchase rate *"
+                            hint="Purchase price per phone before discounts and additional costs."
+                          >
+                            <MoneyInput
+                              aria-label={`Purchase rate for item ${i + 1}`}
+                              required
+                              value={line.rate}
+                              onChange={(v) => updateLine(i, { rate: v })}
                             />
                           </Field>
                         </div>
-                      ))}
-                      <div className="summary-line">
-                        <span>{line.quantity} physical devices</span>
-                        <strong>{money(line.quantity * line.rate)}</strong>
+                        <div className="summary-line purchase-item-total">
+                          <span>
+                            {line.quantity}{" "}
+                            {line.quantity === 1 ? "phone" : "phones"} / Item
+                            subtotal
+                          </span>
+                          <strong>{money(line.quantity * line.rate)}</strong>
+                        </div>
+                        <div className="purchase-bulk stack">
+                          <Field
+                            label="Paste multiple IMEIs / scanner input"
+                            hint="Separate IMEI 1 values with lines, commas, or spaces. Apply updates the quantity and IMEI 1 fields; other device details are kept by row."
+                          >
+                            <textarea
+                              aria-label={`Bulk IMEIs for item ${i + 1}`}
+                              value={line.bulkImeis}
+                              onChange={(e) =>
+                                updateLine(i, { bulkImeis: e.target.value })
+                              }
+                              placeholder="Paste IMEI 1 values"
+                            />
+                          </Field>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            aria-label={`Apply IMEIs for item ${i + 1}`}
+                            onClick={() => applyImeis(i)}
+                          >
+                            Apply IMEIs
+                          </Button>
+                        </div>
+                        <div className="purchase-devices">
+                          {line.devices.map((d, j) => (
+                            <div key={j} className="purchase-device-card">
+                              <h4>Phone {String(j + 1).padStart(2, "0")}</h4>
+                              <div className="form-grid">
+                                <Field
+                                  label="IMEI 1 *"
+                                  error={
+                                    d.imei1 && !validImei(d.imei1)
+                                      ? "15 digits with a valid checksum required"
+                                      : undefined
+                                  }
+                                >
+                                  <input
+                                    aria-label={`Item ${i + 1} device ${j + 1} IMEI 1`}
+                                    required
+                                    inputMode="numeric"
+                                    maxLength={15}
+                                    value={d.imei1}
+                                    onChange={(e) =>
+                                      updateDevice(i, j, {
+                                        imei1: e.target.value.trim(),
+                                      })
+                                    }
+                                    placeholder="Scan or enter 15-digit IMEI"
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") e.preventDefault();
+                                    }}
+                                  />
+                                </Field>
+                                <Field
+                                  label="IMEI 2 (optional)"
+                                  error={
+                                    d.imei2 && !validImei(d.imei2)
+                                      ? "15 digits with a valid checksum required"
+                                      : undefined
+                                  }
+                                >
+                                  <input
+                                    aria-label={`Item ${i + 1} device ${j + 1} IMEI 2`}
+                                    inputMode="numeric"
+                                    maxLength={15}
+                                    value={d.imei2}
+                                    onChange={(e) =>
+                                      updateDevice(i, j, {
+                                        imei2: e.target.value.trim(),
+                                      })
+                                    }
+                                    placeholder="Second SIM IMEI"
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") e.preventDefault();
+                                    }}
+                                  />
+                                </Field>
+                                <fieldset className="checkout-choices purchase-full-width">
+                                  <legend>Condition</legend>
+                                  <div className="checkout-choice-options">
+                                    {["New", "Open Box", "Used"].map(
+                                      (condition) => (
+                                        <label
+                                          className="checkout-choice"
+                                          key={condition}
+                                        >
+                                          <input
+                                            type="radio"
+                                            name={`condition-${line.key}-${j}`}
+                                            aria-label={`Item ${i + 1} device ${j + 1} condition ${condition}`}
+                                            checked={d.condition === condition}
+                                            onChange={() =>
+                                              updateDevice(i, j, { condition })
+                                            }
+                                          />
+                                          <span>{condition}</span>
+                                        </label>
+                                      ),
+                                    )}
+                                  </div>
+                                </fieldset>
+                                <Field label="Serial number">
+                                  <input
+                                    aria-label={`Item ${i + 1} device ${j + 1} serial number`}
+                                    value={d.serial}
+                                    onChange={(e) =>
+                                      updateDevice(i, j, {
+                                        serial: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Optional serial number"
+                                  />
+                                </Field>
+                                <Field label="Warranty">
+                                  <input
+                                    aria-label={`Item ${i + 1} device ${j + 1} warranty`}
+                                    value={d.warranty}
+                                    onChange={(e) =>
+                                      updateDevice(i, j, {
+                                        warranty: e.target.value,
+                                      })
+                                    }
+                                    placeholder="Type and duration"
+                                  />
+                                </Field>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 10,
-                  }}
-                >
+                  );
+                })}
+                <div className="row-actions purchase-footer-actions">
                   <Button
                     type="button"
                     variant="secondary"
@@ -660,13 +666,70 @@ export function NewPurchase() {
                       update("lines", [...form.lines, emptyLine()])
                     }
                   >
-                    <Plus size={15} />
-                    Add product line
+                    <Plus size={15} /> Add product line
                   </Button>
                   <Button type="button" variant="ghost" onClick={sampleImeis}>
                     Fill IMEI fields
                   </Button>
                 </div>
+              </div>
+            </Section>
+            <Section
+              title="3. Payment details"
+              subtitle="Record invoice adjustments and any payment made to the supplier."
+            >
+              <div className="card-body stack">
+                <div className="form-grid">
+                  <Field label="Purchase discount">
+                    <MoneyInput
+                      aria-label="Purchase discount"
+                      value={form.discount}
+                      onChange={(v) => update("discount", v)}
+                    />
+                  </Field>
+                  <Field
+                    label="Incidental costs"
+                    hint="Included in the supplier invoice and device acquisition costs."
+                  >
+                    <MoneyInput
+                      aria-label="Incidental costs"
+                      value={form.incidental}
+                      onChange={(v) => update("incidental", v)}
+                    />
+                  </Field>
+                  <Field label="Paid at purchase">
+                    <MoneyInput
+                      aria-label="Paid at purchase"
+                      value={form.paid}
+                      onChange={(v) => update("paid", v)}
+                    />
+                  </Field>
+                </div>
+                <fieldset className="checkout-choices">
+                  <legend>Payment method</legend>
+                  <div className="checkout-choice-options">
+                    {s.settings.paymentMethods.map((method) => (
+                      <label key={method} className="checkout-choice">
+                        <input
+                          type="radio"
+                          name="purchase-payment-method"
+                          value={method}
+                          checked={form.method === method}
+                          onChange={() => update("method", method)}
+                        />
+                        <span>{method}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <PaymentDetailsFields
+                  method={form.method}
+                  amount={form.paid}
+                  reference={form.reference}
+                  onReference={(value) => update("reference", value)}
+                  details={details}
+                  recipient="supplier receiving"
+                />
               </div>
             </Section>
           </div>
@@ -677,57 +740,26 @@ export function NewPurchase() {
             </div>
             <div className="card-body">
               <div className="summary-line">
+                <span>Product lines</span>
+                <strong>{form.lines.length}</strong>
+              </div>
+              <div className="summary-line">
                 <span>Total devices</span>
                 <strong>
                   {form.lines.reduce((a, l) => a + l.quantity, 0)}
                 </strong>
               </div>
               <SummaryLine label="Subtotal" value={subtotal} />
-              <Field label="Purchase discount">
-                <MoneyInput
-                  value={form.discount}
-                  onChange={(v) => update("discount", v)}
-                />
-              </Field>
-              <Field
-                label="Incidental costs"
-                hint="Included in supplier invoice and device acquisition costs."
-              >
-                <MoneyInput
-                  value={form.incidental}
-                  onChange={(v) => update("incidental", v)}
-                />
-              </Field>
+              <SummaryLine label="Purchase discount" value={form.discount} />
+              <SummaryLine label="Incidental costs" value={form.incidental} />
               <SummaryLine label="Invoice total" value={total} total />
-              <Field label="Paid at purchase">
-                <MoneyInput
-                  value={form.paid}
-                  onChange={(v) => update("paid", v)}
-                />
-              </Field>
-              <Field label="Payment method">
-                <Select
-                  value={form.method}
-                  label="Payment method"
-                  onChange={(v) => update("method", v as Method)}
-                  options={s.settings.paymentMethods.map((value) => ({
-                    value,
-                    label: value,
-                  }))}
-                />
-              </Field>
-              <Field label="Payment reference">
-                <input
-                  value={form.reference}
-                  onChange={(e) => update("reference", e.target.value)}
-                />
-              </Field>
               {advanceApplied > 0 && (
                 <SummaryLine
                   label="Supplier advance applied"
                   value={advanceApplied}
                 />
               )}
+              <SummaryLine label="Paid at purchase" value={form.paid} />
               <SummaryLine
                 label="Supplier due"
                 value={total - advanceApplied - form.paid}
@@ -742,21 +774,15 @@ export function NewPurchase() {
                 }
               >
                 <Save size={15} />
-                {busy ? "Saving…" : "Save purchase"}
+                {busy ? "Saving..." : "Save purchase"}
               </Button>
-              <p style={{ fontSize: 10, textAlign: "center", marginTop: 12 }}>
+              <p className="checkout-submit-hint">
                 Stock and supplier ledger update together.
               </p>
             </div>
           </Card>
         </TransactionLayout>
       </form>
-      {showSupplier && (
-        <SupplierDialog
-          onClose={() => setShowSupplier(false)}
-          onSaved={selectSupplier}
-        />
-      )}
       {showModel && (
         <ModelDialog
           onClose={() => setShowModel(null)}
@@ -781,8 +807,8 @@ export function NewPurchase() {
                       ...selectProductEntry(line, {
                         value: id,
                         label:
-                          productOptions.find((option) => option.value === id)
-                            ?.label ?? "",
+                          productOptions.find((o) => o.value === id)?.label ??
+                          "",
                       }),
                     }
                   : line,
@@ -938,7 +964,16 @@ export default function Purchases({ id }: { id?: string }) {
                           .reduce((a, x) => a + x.amount, 0),
                       ),
                   },
-                  { label: "Method", render: (p) => p.method },
+                  {
+                    label: "Method / reference",
+                    render: (p) => (
+                      <>
+                        {p.method}
+                        <small>{p.reference}</small>
+                        <small>{paymentDescription(p.paymentDetails)}</small>
+                      </>
+                    ),
+                  },
                 ]}
               />
             </Section>
@@ -1003,15 +1038,15 @@ export default function Purchases({ id }: { id?: string }) {
                 label: value,
               }))}
             />
-            <input
+            <DatePicker
               aria-label="Purchases from date"
-              type="date"
+
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
-            <input
+            <DatePicker
               aria-label="Purchases to date"
-              type="date"
+
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />

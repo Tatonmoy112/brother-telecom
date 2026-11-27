@@ -1,4 +1,9 @@
 "use client";
+import {
+  SectionNavigation,
+  useSectionVisibility,
+} from "@/components/section-visibility";
+import { sectionGroups } from "@/lib/ui-preferences";
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
@@ -12,6 +17,7 @@ import {
   Button,
   Card,
   FormDialog,
+  EmptyState,
   PageHead,
   Section,
   Select,
@@ -209,6 +215,11 @@ export default function Products({ id }: { id?: string }) {
   const { s, user } = useDemo();
   const owner = user?.role === "Owner";
   const [tab, setTab] = useState("Product models");
+  const sections = useSectionVisibility(
+    "products",
+    sectionGroups.products,
+    tab,
+  );
   const [search, setSearch] = useState("");
   const [brand, setBrand] = useState("");
   const [showInactive, setShowInactive] = useState(false);
@@ -380,213 +391,274 @@ export default function Products({ id }: { id?: string }) {
         </div>
       ) : (
         <>
-          <Tabs
-            items={["Product models", "Brands", "Variants"]}
-            value={tab}
-            onChange={(v) => {
-              setTab(v);
-              setSearch("");
-            }}
-          />
-          <Toolbar
-            search={search}
-            onSearch={setSearch}
-            placeholder="Search catalog..."
-          >
-            <Select
-              label="All brands"
-              value={brand}
-              onChange={setBrand}
-              options={s.brands.map((b) => ({ value: b.id, label: b.name }))}
-            />
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                fontSize: 11,
-                color: "#8b96a8",
+          <SectionNavigation sections={sections}>
+            <Tabs
+              items={sections.visibleItems}
+              idPrefix={sections.idPrefix}
+              value={tab}
+              onChange={(v) => {
+                setTab(v);
+                setSearch("");
               }}
+            />
+          </SectionNavigation>
+          <div {...sections.panelProps}>
+            <Toolbar
+              search={search}
+              onSearch={setSearch}
+              placeholder="Search catalog..."
             >
-              <input
-                type="checkbox"
-                checked={showInactive}
-                onChange={(e) => setShowInactive(e.target.checked)}
+              <Select
+                label="All brands"
+                value={brand}
+                onChange={setBrand}
+                options={s.brands.map((b) => ({ value: b.id, label: b.name }))}
               />
-              Show inactive
-            </label>
-          </Toolbar>
-          {tab === "Product models" && (
-            <div className="product-grid" style={{ marginTop: 20 }}>
-              {list.map((m) => (
-                <Card className="product-card" key={m.id}>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "start",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <div className="device-mark">
-                      {m.image ? (
-                        <Image
-                          src={m.image}
-                          alt={m.name}
-                          width={52}
-                          height={63}
-                          unoptimized
-                          style={{ objectFit: "contain" }}
-                        />
-                      ) : (
-                        <Smartphone size={32} strokeWidth={1.3} />
-                      )}
-                    </div>
-                    <Badge>{m.active ? "Active" : "Inactive"}</Badge>
-                  </div>
-                  <h3>
-                    <Link href={`/products/${m.id}`} className="link">
-                      {m.name}
-                    </Link>
-                  </h3>
-                  <p>
-                    {s.brands.find((b) => b.id === m.brandId)?.name} ·{" "}
-                    {s.variants.filter((v) => v.modelId === m.id).length}{" "}
-                    variants
-                  </p>
-                  <div className="product-footer">
-                    <div>
-                      <strong>{available(m.id).length}</strong>
-                      <span
-                        style={{
-                          color: "#9aa6b7",
-                          fontSize: 10,
-                          marginLeft: 6,
-                        }}
-                      >
-                        available
-                      </span>
-                    </div>
-                    <Link
-                      href={`/products/${m.id}`}
-                      className="btn btn-secondary"
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontSize: 11,
+                  color: "#8b96a8",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={showInactive}
+                  onChange={(e) => setShowInactive(e.target.checked)}
+                />
+                Show inactive
+              </label>
+            </Toolbar>
+            {tab === "Product models" && (
+              <div className="product-grid" style={{ marginTop: 20 }}>
+                {list.map((m) => (
+                  <Card className="product-card" key={m.id}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "start",
+                        justifyContent: "space-between",
+                      }}
                     >
-                      View product
-                    </Link>
-                  </div>
-                </Card>
-              ))}
-              {!list.length && (
-                <div className="empty">No matching products.</div>
-              )}
-            </div>
-          )}
-          {tab === "Brands" && (
-            <Card>
-              <Table
-                rows={s.brands.filter(
-                  (b) =>
-                    (showInactive || b.active) &&
-                    b.name.toLowerCase().includes(search.toLowerCase()),
-                )}
-                rowKey={(b) => b.id}
-                columns={[
-                  {
-                    label: "Brand name",
-                    sort: (b) => b.name,
-                    render: (b) => <strong>{b.name}</strong>,
-                  },
-                  {
-                    label: "Product models",
-                    render: (b) => (
-                      <button
-                        className="link"
-                        onClick={() => {
-                          setBrand(b.id);
-                          setTab("Product models");
-                        }}
-                      >
-                        {s.models.filter((m) => m.brandId === b.id).length}{" "}
-                        models
-                      </button>
-                    ),
-                  },
-                  {
-                    label: "Status",
-                    render: (b) => (
-                      <Badge>{b.active ? "Active" : "Inactive"}</Badge>
-                    ),
-                  },
-                  {
-                    label: "Actions",
-                    render: (b) =>
-                      owner ? (
-                        <Button variant="ghost" onClick={() => setBrandEdit(b)}>
-                          <Pencil size={14} />
-                          Edit
-                        </Button>
-                      ) : (
-                        "—"
-                      ),
-                  },
-                ]}
-              />
-            </Card>
-          )}
-          {tab === "Variants" && (
-            <Card>
-              <Table
-                rows={s.variants.filter(
-                  (v) =>
-                    (showInactive || v.active) &&
-                    (!brand ||
-                      s.models.find((m) => m.id === v.modelId)?.brandId ===
-                        brand) &&
-                    `${s.models.find((m) => m.id === v.modelId)?.name} ${variantLabel(s, v.id)}`
-                      .toLowerCase()
-                      .includes(search.toLowerCase()),
-                )}
-                rowKey={(v) => v.id}
-                columns={[
-                  {
-                    label: "Model / variant",
-                    render: (v) => (
-                      <>
-                        <Link href={`/products/${v.modelId}`} className="link">
-                          {s.models.find((m) => m.id === v.modelId)?.name}
-                        </Link>
-                        <small>{variantLabel(s, v.id)}</small>
-                      </>
-                    ),
-                  },
-                  {
-                    label: "Suggested selling price",
-                    render: (v) => money(v.suggestedPrice),
-                  },
-                  {
-                    label: "Status",
-                    render: (v) => (
-                      <Badge>{v.active ? "Active" : "Inactive"}</Badge>
-                    ),
-                  },
-                  {
-                    label: "Actions",
-                    render: (v) =>
-                      owner ? (
-                        <Button
-                          variant="ghost"
-                          onClick={() => setVariantEdit(v)}
+                      <div className="device-mark">
+                        {m.image ? (
+                          <Image
+                            src={m.image}
+                            alt={m.name}
+                            width={52}
+                            height={63}
+                            unoptimized
+                            style={{ objectFit: "contain" }}
+                          />
+                        ) : (
+                          <Smartphone size={32} strokeWidth={1.3} />
+                        )}
+                      </div>
+                      <Badge>{m.active ? "Active" : "Inactive"}</Badge>
+                    </div>
+                    <h3>
+                      <Link href={`/products/${m.id}`} className="link">
+                        {m.name}
+                      </Link>
+                    </h3>
+                    <p>
+                      {s.brands.find((b) => b.id === m.brandId)?.name} ·{" "}
+                      {s.variants.filter((v) => v.modelId === m.id).length}{" "}
+                      variants
+                    </p>
+                    <div className="product-footer">
+                      <div>
+                        <strong>{available(m.id).length}</strong>
+                        <span
+                          style={{
+                            color: "#9aa6b7",
+                            fontSize: 10,
+                            marginLeft: 6,
+                          }}
                         >
-                          <Pencil size={14} />
-                          Edit
-                        </Button>
-                      ) : (
-                        "—"
+                          available
+                        </span>
+                      </div>
+                      <Link
+                        href={`/products/${m.id}`}
+                        className="btn btn-secondary"
+                      >
+                        View product
+                      </Link>
+                    </div>
+                  </Card>
+                ))}
+                {!list.length && (
+                  <Card className="catalog-empty">
+                    <EmptyState
+                      title={
+                        s.models.length
+                          ? "No matching products"
+                          : "No products yet"
+                      }
+                      description={
+                        s.models.length
+                          ? "Try another search or change your filters."
+                          : owner
+                            ? "Create your catalog or enter product details with your first purchase."
+                            : "Products will appear here after the catalog is created or stock is received."
+                      }
+                      action={
+                        s.models.length ? (
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              setSearch("");
+                              setBrand("");
+                              setShowInactive(true);
+                            }}
+                          >
+                            Clear filters
+                          </Button>
+                        ) : owner ? (
+                          <>
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                s.brands.some((b) => b.active)
+                                  ? setModelEdit("new")
+                                  : setBrandEdit("new")
+                              }
+                            >
+                              {s.brands.some((b) => b.active)
+                                ? "New model"
+                                : "New brand"}
+                            </Button>
+                            <Link
+                              className="btn btn-primary"
+                              href="/inventory/purchases/new"
+                            >
+                              New purchase
+                            </Link>
+                          </>
+                        ) : undefined
+                      }
+                    />
+                  </Card>
+                )}
+              </div>
+            )}
+            {tab === "Brands" && (
+              <Card>
+                <Table
+                  rows={s.brands.filter(
+                    (b) =>
+                      (showInactive || b.active) &&
+                      b.name.toLowerCase().includes(search.toLowerCase()),
+                  )}
+                  rowKey={(b) => b.id}
+                  columns={[
+                    {
+                      label: "Brand name",
+                      sort: (b) => b.name,
+                      render: (b) => <strong>{b.name}</strong>,
+                    },
+                    {
+                      label: "Product models",
+                      render: (b) => (
+                        <button
+                          className="link"
+                          onClick={() => {
+                            setBrand(b.id);
+                            setTab("Product models");
+                          }}
+                        >
+                          {s.models.filter((m) => m.brandId === b.id).length}{" "}
+                          models
+                        </button>
                       ),
-                  },
-                ]}
-              />
-            </Card>
-          )}
+                    },
+                    {
+                      label: "Status",
+                      render: (b) => (
+                        <Badge>{b.active ? "Active" : "Inactive"}</Badge>
+                      ),
+                    },
+                    {
+                      label: "Actions",
+                      render: (b) =>
+                        owner ? (
+                          <Button
+                            variant="ghost"
+                            onClick={() => setBrandEdit(b)}
+                          >
+                            <Pencil size={14} />
+                            Edit
+                          </Button>
+                        ) : (
+                          "—"
+                        ),
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+            {tab === "Variants" && (
+              <Card>
+                <Table
+                  rows={s.variants.filter(
+                    (v) =>
+                      (showInactive || v.active) &&
+                      (!brand ||
+                        s.models.find((m) => m.id === v.modelId)?.brandId ===
+                          brand) &&
+                      `${s.models.find((m) => m.id === v.modelId)?.name} ${variantLabel(s, v.id)}`
+                        .toLowerCase()
+                        .includes(search.toLowerCase()),
+                  )}
+                  rowKey={(v) => v.id}
+                  columns={[
+                    {
+                      label: "Model / variant",
+                      render: (v) => (
+                        <>
+                          <Link
+                            href={`/products/${v.modelId}`}
+                            className="link"
+                          >
+                            {s.models.find((m) => m.id === v.modelId)?.name}
+                          </Link>
+                          <small>{variantLabel(s, v.id)}</small>
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Suggested selling price",
+                      render: (v) => money(v.suggestedPrice),
+                    },
+                    {
+                      label: "Status",
+                      render: (v) => (
+                        <Badge>{v.active ? "Active" : "Inactive"}</Badge>
+                      ),
+                    },
+                    {
+                      label: "Actions",
+                      render: (v) =>
+                        owner ? (
+                          <Button
+                            variant="ghost"
+                            onClick={() => setVariantEdit(v)}
+                          >
+                            <Pencil size={14} />
+                            Edit
+                          </Button>
+                        ) : (
+                          "—"
+                        ),
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+          </div>
         </>
       )}
       {modelEdit && (

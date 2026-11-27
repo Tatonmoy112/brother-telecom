@@ -33,7 +33,7 @@ Source: `Brother_Telecom_Functional_Specification.md`. Status describes frontend
 | §8.1–8.3 Integrity | Typed entities; staged transactions; IMEI/cost/ledger/audit rules | Focused domain acceptance suite |
 | §9.2 Simultaneous sale | Stale-state rejection and duplicate request keys locally | Domain tests; true concurrency requires backend locking |
 | §9.2 Backup recovery | Deferred to production backend | Browser reset is a presentation convenience, not encrypted backup |
-| §9.3 Initial data | Reconciled seed with stock, acquisition costs and separate supplier opening balance | Seed reconciliation tests; production migration deferred |
+| Initial data | Empty business workspace; records entered through normal actions | Clean-start and persistence tests; previous storage key untouched |
 | §7.11, §9.4–9.5 Optional/excluded work | Agreed optional modules and integrations deferred | README boundaries |
 
 ## Manual presentation checks
@@ -42,13 +42,13 @@ Source: `Brother_Telecom_Functional_Specification.md`. Status describes frontend
 - Review A4 output and a downloaded PDF with the client's eventual logo and shop address.
 - Test one cash sale with change, one bank payment and one mobile-wallet transaction.
 - Review the exact warranty, return, exchange and tax policies with the client before production development.
-- Start each presentation by using **Settings → Workspace data → Reset workspace**; verify the ten original iPhones before adding purchases.
+- Start each presentation by using **Settings → Workspace data → Reset workspace**; verify all business lists are empty before adding purchases.
 
 ## Client presentation data update
 
 - Client screens use neutral account, workspace and transaction wording; technical simulation boundaries remain documented in README.
-- The expanded seed includes 12 suppliers, 18 models, 40 variants, 250 devices, 60 purchases and 100 sales, with linked financial and lifecycle records.
-- Existing browser workspaces receive one atomic, non-duplicating enrichment while preserving saved edits and settings. Storage failure retains the existing snapshot.
+- Populated test fixtures include 12 suppliers, 18 models, 40 variants, 250 devices, 60 purchases and 100 sales for regression checks. Application startup never loads them.
+- Runtime starts empty under brother-telecom-workspace-v1; the previous browser workspace remains untouched. Schema upgrades validate and retain saved snapshots on storage failure without enriching activity.
 
 
 ## Customers and customer credit revision
@@ -74,3 +74,45 @@ Source: `Brother_Telecom_Functional_Specification.md`. Status describes frontend
 - Customer rows default to oldest-unpaid allocation; sales rows preselect the chosen invoice. Inactive customers may settle existing dues.
 - Paid/cancelled invoices and zero-balance customers show no collection action; Staff have no collection controls.
 - New Purchase uses Purchase rate for the price per phone before discounts and additional costs. Financial calculations and storage remain unchanged.
+
+## Clean presentation workspace revision
+
+- New browsers start with no business records; branding, configuration, attribute choices and generic Owner/Staff access remain available.
+- Records persist in `brother-telecom-workspace-v1` until reset. The previous storage key is never read, imported or changed.
+- Reset clears business records and linked histories, retaining settings, users, permissions and the next invoice number.
+- Clean-start browser tests cover all nine widths and the first purchase, supplier payment, credit sale, collection, return and reset. Populated fixtures remain separate regression checks.
+- Production validation is independent of sample generation. Storage errors and cross-tab changes preserve saved records.
+
+## Simplified checkout revision
+
+- Four ordered sections organize customer details, phone selection/invoice, payment details, and checkout. Preview invoice validates without saving; Confirm sale posts atomically.
+- One stock search covers brand/model/variant and both IMEIs; five visible rows per page, exact-device Add actions, and exact-IMEI Enter support replace multiple selectors.
+- Existing customer fields remain visible and read-only with explicit Edit customer. New contacts can be typed directly and save atomically.
+- Payment terms/methods use radio choices; inactive repayment/cash controls remain visible and disabled. Existing financial rules, permissions, invoice snapshots and storage are preserved.
+- Coverage includes zero/partial credit, cash change, duplicates, storage failures, read-only contacts, scanner entry and all nine responsive widths.
+
+
+## Reorganized purchase entry
+
+- Three visible sections: Supplier & purchase, Phones being received, and Payment details; compact calculated summary.
+- Supplier contact fields, product attributes, condition, serial and warranty require no expansion. Existing supplier/product selections are read-only.
+- Per-item product search retains select-or-type entry and stable cached drafts. Bulk IMEIs require Apply IMEIs; method and condition use radio choices.
+- PurchaseEntryInput, atomic saves, permissions, acquisition-cost allocation, and persisted records remain compatible.
+
+
+## Presentation consistency revision
+
+- Products uses a full-width shared empty-state card with first-record actions and separate no-results/filter recovery.
+- Manage tabs sits beside section navigation across all six groups, outside the scrolling tabs and their ARIA tablists.
+- Inventory opens on All devices only, applied once per account through UI preferences; later choices, direct links, permissions and resets remain compatible.
+- Invoice preview/print and vector PDF use a shared customer-safe document model, A4 layout tokens, embedded Outfit typography, complete tables, current settlement metadata and pagination.
+- PDF extraction/rendering checks cover paid, credit, returned, cancelled and multi-page invoices without exposing acquisition details or changing business records.
+
+
+## Shared controls and transaction review revision
+
+- Shared date picker replaces native calendars in transaction forms, filters and dialogs; values remain ISO date-only strings.
+- Accessible tooltips, labels, radio choices, form spacing and dialog actions follow the reference design.
+- New Sale previews the shared customer invoice before guarded atomic confirmation; no stock, numbering, customer or balance writes occur while reviewing.
+- Structured bank/MFS tracking is validated for new positive payments and refunds; historical metadata remains optional. Account details are masked in customer documents and retained in authorized financial reports.
+- Purchase labels omit visual stars while required validation, inline entry, IMEI checks and all financial rules remain unchanged.

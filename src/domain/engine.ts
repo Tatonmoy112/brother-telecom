@@ -4,6 +4,7 @@ import type {
   Device,
   DeviceStatus,
   Method,
+  PaymentDetails,
   Sale,
   User,
 } from "./types";
@@ -17,6 +18,7 @@ import {
   settlementDate,
 } from "./customers";
 import { resolvePurchaseEntry } from "./purchase-entry";
+import { cleanPaymentDetails, validatePaymentDetails } from "./payment-details";
 
 export function today() {
   return settlementDate();
@@ -410,9 +412,16 @@ export function transact(
     paymentReference: string,
     notes: string,
     preferred?: string,
+    paymentDetails?: PaymentDetails,
   ) {
     amount(value, "Payment", true);
     method(paymentMethod);
+    validatePaymentDetails(
+      paymentMethod,
+      value,
+      paymentReference,
+      paymentDetails,
+    );
     validDate(date);
     ensure(
       s.suppliers.some((x) => x.id === supplierId),
@@ -476,6 +485,7 @@ export function transact(
       amount: value,
       method: paymentMethod,
       reference: paymentReference,
+      paymentDetails: cleanPaymentDetails(paymentMethod, value, paymentDetails),
       notes,
       allocations,
       openingAllocation,
@@ -520,6 +530,7 @@ export function transact(
     }
     case "collectCustomer": {
       const p = command;
+      validatePaymentDetails(p.method, p.amount, p.reference, p.paymentDetails);
       validDate(p.date);
       method(p.method);
       amount(p.amount, "Collection", true);
@@ -589,6 +600,11 @@ export function transact(
         amount: p.amount,
         method: p.method,
         reference: p.reference,
+        paymentDetails: cleanPaymentDetails(
+          p.method,
+          p.amount,
+          p.paymentDetails,
+        ),
         notes: p.notes,
         allocations: [],
         openingAllocation: 0,
@@ -742,6 +758,7 @@ export function transact(
           p.reference,
           `Payment at purchase ${reference}`,
           user.role === "Owner" ? reference : undefined,
+          p.paymentDetails,
         );
       break;
     }
@@ -754,10 +771,17 @@ export function transact(
         command.reference,
         command.notes,
         command.purchaseId,
+        command.paymentDetails,
       );
       break;
     case "sale": {
       const p = command.input;
+      validatePaymentDetails(
+        p.method,
+        p.received,
+        p.reference,
+        p.paymentDetails,
+      );
       validDate(p.date);
       method(p.method);
       ensure(p.lines.length, "Add at least one device.");
@@ -837,6 +861,11 @@ export function transact(
       s.sales.push({
         ...p,
         id: reference,
+        paymentDetails: cleanPaymentDetails(
+          p.method,
+          p.received,
+          p.paymentDetails,
+        ),
         customer: customer?.name ?? p.customer,
         phone: customer?.phone ?? p.phone,
         customerAddress: customer?.address ?? "",
@@ -861,6 +890,11 @@ export function transact(
           customerId: customer?.id,
           method: p.method,
           reference: p.reference,
+          paymentDetails: cleanPaymentDetails(
+            p.method,
+            p.received,
+            p.paymentDetails,
+          ),
           notes: "",
           allocations: [],
           openingAllocation: 0,
@@ -904,6 +938,12 @@ export function transact(
       const before = saleSettlement(s, sale);
       const dueReduction = Math.min(before.due, p.amount);
       const cashRefund = p.amount - dueReduction;
+      validatePaymentDetails(
+        p.method,
+        cashRefund,
+        p.paymentReference ?? "",
+        p.paymentDetails,
+      );
       ensure(
         cashRefund <= before.netCollected,
         "Refund exceeds the invoice's remaining net collections.",
@@ -918,6 +958,12 @@ export function transact(
         amount: p.amount,
         dueReduction,
         cashRefund,
+        paymentDetails: cleanPaymentDetails(
+          p.method,
+          cashRefund,
+          p.paymentDetails,
+        ),
+        paymentReference: p.paymentReference,
         reason: p.reason,
         method: p.method,
         actor: user.id,
@@ -933,9 +979,15 @@ export function transact(
           kind: "Customer refund",
           saleId: sale.id,
           amount: cashRefund,
+          returnId: reference,
+          paymentDetails: cleanPaymentDetails(
+            p.method,
+            cashRefund,
+            p.paymentDetails,
+          ),
           customerId: sale.customerId,
           method: p.method,
-          reference,
+          reference: p.paymentReference || reference,
           notes: p.reason,
           allocations: [],
           openingAllocation: 0,
@@ -946,6 +998,12 @@ export function transact(
     }
     case "supplierReturn": {
       const p = command;
+      validatePaymentDetails(
+        p.method,
+        p.settlement === "Refund" ? p.amount : 0,
+        p.paymentReference ?? "",
+        p.paymentDetails,
+      );
       validDate(p.date);
       method(p.method);
       const d = findDevice(p.deviceId);
@@ -988,6 +1046,12 @@ export function transact(
         reason: p.reason,
         method: p.method,
         settlement: p.settlement,
+        paymentDetails: cleanPaymentDetails(
+          p.method,
+          p.settlement === "Refund" ? p.amount : 0,
+          p.paymentDetails,
+        ),
+        paymentReference: p.paymentReference,
         actor: user.id,
       });
       if (p.settlement === "Credit")
@@ -1004,10 +1068,16 @@ export function transact(
           id: createId("REF"),
           date: p.date,
           kind: "Supplier refund",
+          returnId: reference,
+          paymentDetails: cleanPaymentDetails(
+            p.method,
+            p.settlement === "Refund" ? p.amount : 0,
+            p.paymentDetails,
+          ),
           supplierId: d.supplierId,
           amount: p.amount,
           method: p.method,
-          reference,
+          reference: p.paymentReference || reference,
           notes: p.reason,
           allocations: [],
           openingAllocation: 0,
@@ -1078,12 +1148,26 @@ export function transact(
       );
       for (const l of sale.lines) checkDeviceDate(l.deviceId, p.date);
       const settlement = saleSettlement(s, sale);
+      const refundMethod = p.method ?? sale.method;
+      method(refundMethod);
+      validatePaymentDetails(
+        refundMethod,
+        settlement.netCollected,
+        p.reference ?? "",
+        p.paymentDetails,
+      );
       sale.cancellation = {
         date: p.date,
         reason: p.reason,
         dueCleared: settlement.due,
         refunded: settlement.netCollected,
-        method: sale.method,
+        method: refundMethod,
+        reference: p.reference,
+        paymentDetails: cleanPaymentDetails(
+          refundMethod,
+          settlement.netCollected,
+          p.paymentDetails,
+        ),
       };
       reference = sale.id;
       sale.status = "Cancelled";
@@ -1105,8 +1189,13 @@ export function transact(
           saleId: sale.id,
           amount: settlement.netCollected,
           customerId: sale.customerId,
-          method: sale.method,
-          reference,
+          method: refundMethod,
+          reference: p.reference || reference,
+          paymentDetails: cleanPaymentDetails(
+            refundMethod,
+            settlement.netCollected,
+            p.paymentDetails,
+          ),
           notes: p.reason,
           allocations: [],
           openingAllocation: 0,

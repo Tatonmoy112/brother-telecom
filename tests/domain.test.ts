@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSeed } from "../src/domain/seed";
+import { createSeed } from "./fixtures/seed";
 import {
   distribute,
   financialEvents,

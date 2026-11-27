@@ -1,14 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { DatePicker } from "@/components/date-picker";
+import { useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Download,
   FileText,
+  Eye,
   Plus,
   Printer,
-  ScanLine,
   ShoppingBag,
   Trash2,
   Undo2,
@@ -17,7 +17,6 @@ import toast from "react-hot-toast";
 import { useDemo } from "@/store/provider";
 import {
   dateLabel,
-  deviceLabel,
   modelFor,
   money,
   permittedSale,
@@ -32,27 +31,32 @@ import {
   Badge,
   Button,
   Card,
-  Combo,
   Confirm,
   Field,
   Modal,
   MoneyInput,
   PageHead,
-  HorizontalScroll,
   Section,
   Select,
   SummaryLine,
   Table,
   Toolbar,
-  TransactionLayout,
 } from "@/components/ui";
 import { csv, invoicePdf } from "@/lib/export";
+import { invoiceDocument } from "@/lib/invoice-document";
+import { InvoiceView } from "@/components/invoice";
 import {
   CollectionDialog,
   CustomerEntry,
   type CustomerChoice,
 } from "./customers";
 import { invoicePayments, saleSettlement } from "@/domain/customers";
+import {
+  PaymentDetailsFields,
+  usePaymentDetails,
+} from "@/components/payment-details-fields";
+import { WORKSPACE_STORAGE } from "@/store/workspace";
+import { SalePhonePicker } from "./sale-phone-picker";
 import { AccessDenied } from "@/components/shell";
 
 export function NewSale({
@@ -62,10 +66,15 @@ export function NewSale({
   deviceId?: string;
   exchangeId?: string;
 }) {
-  const { s, user, run } = useDemo();
+  const { s, user, run, prepare } = useDemo();
   const router = useRouter();
   const key = useRef(uid("REQ"));
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const details = usePaymentDetails();
+  const [preview, setPreview] = useState<NonNullable<
+    ReturnType<typeof prepare>
+  > | null>(null);
   const initialDevice = s.devices.find(
     (d) => d.id === deviceId && d.status === "In Stock",
   );
@@ -82,9 +91,6 @@ export function NewSale({
         ]
       : [],
   );
-  const [modelId, setModelId] = useState("");
-  const [variantId, setVariantId] = useState("");
-  const [scan, setScan] = useState("");
   const [customerChoice, setCustomerChoice] = useState<CustomerChoice>({
     kind: "walkin",
   });
@@ -101,13 +107,6 @@ export function NewSale({
   const total = lines.reduce((a, l) => a + l.price - l.discount, 0);
   const subtotal = lines.reduce((a, l) => a + l.price, 0);
   const discount = lines.reduce((a, l) => a + l.discount, 0);
-  const available = s.devices.filter(
-    (d) =>
-      d.status === "In Stock" &&
-      !lines.some((l) => l.deviceId === d.id) &&
-      (!modelId || modelFor(s, d.variantId)?.id === modelId) &&
-      (!variantId || d.variantId === variantId),
-  );
   const exchangeReturn = s.returns.find(
     (r) => r.id === exchangeId && r.kind === "Customer",
   );
@@ -115,11 +114,11 @@ export function NewSale({
     const d = s.devices.find((d) => d.id === id);
     if (!d || d.status !== "In Stock") {
       toast.error("This device is not available for sale.");
-      return;
+      return false;
     }
     if (lines.some((l) => l.deviceId === id)) {
       toast.error("This device is already on the invoice.");
-      return;
+      return false;
     }
     setLines([
       ...lines,
@@ -130,14 +129,7 @@ export function NewSale({
         discount: 0,
       },
     ]);
-    setScan("");
-  }
-  function scanDevice() {
-    const d = s.devices.find(
-      (d) => d.imei1 === scan.trim() || (d.imei2 && d.imei2 === scan.trim()),
-    );
-    if (d) add(d.id);
-    else toast.error("No registered device matches this IMEI.");
+    return true;
   }
   function complete(e: React.FormEvent) {
     e.preventDefault();
@@ -146,8 +138,7 @@ export function NewSale({
       toast.error("Select a matching customer or enter new customer details.");
       return;
     }
-    setBusy(true);
-    const id = run(
+    const result = prepare(
       {
         type: "saleEntry",
         newCustomer:
@@ -168,16 +159,36 @@ export function NewSale({
               : (received ?? total),
           method,
           reference,
+          paymentDetails: details.forMethod(method),
           exchangeReturnId: exchangeId,
         },
       },
       key.current,
     );
-    if (id) {
-      sessionStorage.setItem("print-invoice", id);
-      router.push(`/sales/${id}/invoice`);
-    } else setBusy(false);
+    if (result) setPreview(result);
   }
+  function confirmSale() {
+    if (!preview || pending.current) return;
+    if (
+      preview.userId !== user?.id ||
+      localStorage.getItem(WORKSPACE_STORAGE) !== preview.raw
+    ) {
+      toast.error(
+        "Workspace changed. Review a refreshed invoice preview before confirming.",
+      );
+      setPreview(null);
+      return;
+    }
+    pending.current = true;
+    setBusy(true);
+    const id = run(preview.command, key.current, preview.raw);
+    if (id) router.push(`/sales/${id}/invoice`);
+    else {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
   if (
     exchangeId &&
     (!exchangeReturn || exchangeReturn.exchangeSaleId || user?.role !== "Owner")
@@ -192,7 +203,7 @@ export function NewSale({
     <>
       <PageHead
         title={exchangeId ? "Complete an exchange" : "New sale"}
-        description="Choose the exact phones, confirm customer and payment details, then print the invoice."
+        description="Enter the customer, choose phones and payment details, then preview and confirm the invoice."
         action={
           <Link href="/sales" className="btn btn-secondary">
             Sales history
@@ -208,302 +219,349 @@ export function NewSale({
           {money(Math.max(0, total - (received ?? total)))}.
         </div>
       )}
-      <form onSubmit={complete}>
-        <TransactionLayout>
-          <div className="stack">
+      {!s.devices.some((device) => device.status === "In Stock") && (
+        <div className="notice" style={{ marginBottom: 20 }}>
+          <span>
+            No phones available for sale.{" "}
+            {user?.role === "Owner" ? (
+              <Link href="/inventory/purchases/new" className="link">
+                Record a purchase to receive stock.
+              </Link>
+            ) : (
+              "Ask the Owner to receive stock first."
+            )}
+          </span>
+        </div>
+      )}
+      <form onSubmit={complete} className="sale-checkout">
+        <div className="sale-review-layout">
+          <div className="stack checkout-main">
             <Section
-              title="Find a phone"
-              subtitle="Scan either IMEI, or choose an available model and variant"
+              title="1. Customer details"
+              subtitle="Leave these fields blank for a walk-in sale, or select or enter a customer."
             >
               <div className="card-body">
-                <div className="scan-entry">
-                  <div className="search-input">
-                    <ScanLine size={17} />
-                    <input
-                      aria-label="Checkout IMEI"
-                      inputMode="numeric"
-                      placeholder="Scan or enter an IMEI…"
-                      value={scan}
-                      onChange={(e) => setScan(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          scanDevice();
-                        }
-                      }}
-                    />
-                  </div>
-                  <Button type="button" onClick={scanDevice} disabled={!scan}>
-                    Add device
-                  </Button>
-                </div>
-                <div className="form-grid" style={{ marginTop: 17 }}>
-                  <Field label="Product model">
-                    <Select
-                      label="All available models"
-                      value={modelId}
-                      onChange={(v) => {
-                        setModelId(v);
-                        setVariantId("");
-                      }}
-                      options={s.models
-                        .filter((m) =>
-                          s.devices.some(
-                            (d) =>
-                              d.status === "In Stock" &&
-                              modelFor(s, d.variantId)?.id === m.id,
-                          ),
-                        )
-                        .map((m) => ({ value: m.id, label: m.name }))}
-                    />
-                  </Field>
-                  <Field label="Variant">
-                    <Select
-                      label="All variants"
-                      value={variantId}
-                      onChange={setVariantId}
-                      options={s.variants
-                        .filter((v) => !modelId || v.modelId === modelId)
-                        .map((v) => ({
-                          value: v.id,
-                          label: variantLabel(s, v.id),
-                        }))}
-                    />
-                  </Field>
-                  <Field label="Available physical device" className="span-2">
-                    <Combo
-                      label="Search available device / IMEI"
-                      value=""
-                      onChange={add}
-                      options={available.map((d) => ({
-                        value: d.id,
-                        label: `${deviceLabel(s, d)} · ${d.imei1}`,
-                      }))}
-                    />
-                  </Field>
-                </div>
+                <CustomerEntry
+                  value={customerChoice}
+                  onChange={setCustomerChoice}
+                  onPending={setPendingCustomer}
+                />
               </div>
             </Section>
             <Section
-              title="Invoice items"
-              subtitle={`${lines.length} individual devices selected`}
+              title="2. Phones & invoice"
+              subtitle="Choose each phone from stock, then confirm its selling price."
             >
-              {lines.length ? (
-                <div className="card-body">
-                  {lines.map((l, i) => {
-                    const d = s.devices.find((d) => d.id === l.deviceId)!;
-                    return (
-                      <div className="purchase-line" key={l.deviceId}>
-                        <div className="line-header">
-                          <div>
-                            <h3>{modelFor(s, d.variantId)?.name}</h3>
-                            <p style={{ fontSize: 10, marginTop: 4 }}>
-                              {variantLabel(s, d.variantId)}
-                            </p>
+              <div className="card-body">
+                <SalePhonePicker
+                  selectedIds={lines.map((l) => l.deviceId)}
+                  onAdd={add}
+                />
+                <div className="sale-items-heading">
+                  <h3>Invoice items</h3>
+                  <span role="status">
+                    {lines.length} individual{" "}
+                    {lines.length === 1 ? "device" : "devices"} selected
+                  </span>
+                </div>
+                {lines.length ? (
+                  <div className="sale-items">
+                    {lines.map((l, i) => {
+                      const d = s.devices.find((d) => d.id === l.deviceId);
+                      return (
+                        <div className="sale-invoice-row" key={l.deviceId}>
+                          <div className="sale-item-identity">
+                            <strong>
+                              {d
+                                ? modelFor(s, d.variantId)?.name
+                                : "Device unavailable"}
+                            </strong>
+                            <p>{d && variantLabel(s, d.variantId)}</p>
+                            <span className="mono">
+                              IMEI: {d?.imei1 ?? l.deviceId}
+                            </span>
+                            {d?.status !== "In Stock" && (
+                              <Badge>Unavailable</Badge>
+                            )}
+                          </div>
+                          <Field label="Selling price *">
+                            <MoneyInput
+                              required
+                              aria-label={`Selling price ${i + 1}`}
+                              value={l.price}
+                              onChange={(v) =>
+                                setLines(
+                                  lines.map((x) =>
+                                    x.deviceId === l.deviceId
+                                      ? { ...x, price: v }
+                                      : x,
+                                  ),
+                                )
+                              }
+                            />
+                          </Field>
+                          <Field label="Device discount">
+                            <MoneyInput
+                              aria-label={`Discount ${i + 1}`}
+                              value={l.discount}
+                              onChange={(v) =>
+                                setLines(
+                                  lines.map((x) =>
+                                    x.deviceId === l.deviceId
+                                      ? { ...x, discount: v }
+                                      : x,
+                                  ),
+                                )
+                              }
+                            />
+                          </Field>
+                          <div className="sale-line-total">
+                            <small>Line total</small>
+                            <strong>{money(l.price - l.discount)}</strong>
                           </div>
                           <Button
                             type="button"
                             variant="ghost"
-                            aria-label="Remove invoice item"
+                            aria-label={`Remove invoice item ${i + 1}`}
                             onClick={() =>
                               setLines(
                                 lines.filter((x) => x.deviceId !== l.deviceId),
                               )
                             }
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={15} />
+                            Remove
                           </Button>
                         </div>
-                        <div className="line-body">
-                          <div className="summary-line">
-                            <span className="mono">IMEI: {d.imei1}</span>
-                            <Badge>{d.status}</Badge>
-                          </div>
-                          <div className="form-grid">
-                            <Field label="Selling price *">
-                              <MoneyInput
-                                required
-                                aria-label={`Selling price ${i + 1}`}
-                                value={l.price}
-                                onChange={(v) =>
-                                  setLines(
-                                    lines.map((x) =>
-                                      x.deviceId === l.deviceId
-                                        ? { ...x, price: v }
-                                        : x,
-                                    ),
-                                  )
-                                }
-                              />
-                            </Field>
-                            <Field label="Device discount">
-                              <MoneyInput
-                                aria-label={`Discount ${i + 1}`}
-                                value={l.discount}
-                                onChange={(v) =>
-                                  setLines(
-                                    lines.map((x) =>
-                                      x.deviceId === l.deviceId
-                                        ? { ...x, discount: v }
-                                        : x,
-                                    ),
-                                  )
-                                }
-                              />
-                            </Field>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="empty">
-                  <ShoppingBag size={32} />
-                  <h3>Your invoice is ready for its first phone</h3>
-                  <p>Scan an IMEI or select an available device above.</p>
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="empty sale-items-empty">
+                    <ShoppingBag size={25} />
+                    <h3>Your invoice is ready for its first phone</h3>
+                    <p>Choose Add phone above or scan an exact IMEI.</p>
+                  </div>
+                )}
+              </div>
             </Section>
             <Section
-              title="Customer & sale details"
-              subtitle="Customer information is optional for walk-in sales"
+              title="3. Payment details"
+              subtitle="Confirm how much is collected now and how the customer pays."
             >
               <div className="card-body form-grid">
-                <CustomerEntry
-                  value={customerChoice}
-                  onChange={setCustomerChoice}
-                  onPending={setPendingCustomer}
-                />
                 <Field label="Sale date">
-                  <input
-                    type="date"
+                  <DatePicker
                     max={today()}
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                   />
                 </Field>
-                <Field label="Payment reference">
-                  <input
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                    placeholder="Transaction ID (optional)"
+                <fieldset className="checkout-choices">
+                  <legend>Payment terms</legend>
+                  <div className="checkout-choice-options">
+                    {(
+                      [
+                        "Full payment",
+                        ...(user?.role === "Owner" ? ["Credit sale"] : []),
+                      ] as const
+                    ).map((value) => (
+                      <label className="checkout-choice" key={value}>
+                        <input
+                          type="radio"
+                          name="sale-payment-terms"
+                          value={value}
+                          checked={paymentMode === value}
+                          onChange={() => {
+                            setPaymentMode(value as typeof paymentMode);
+                            if (value === "Full payment") setReceived(null);
+                            setTendered(null);
+                          }}
+                        />
+                        <span>{value}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset className="checkout-choices span-2">
+                  <legend>Payment method</legend>
+                  <div className="checkout-choice-options">
+                    {s.settings.paymentMethods.map((value) => (
+                      <label className="checkout-choice" key={value}>
+                        <input
+                          type="radio"
+                          name="sale-payment-method"
+                          value={value}
+                          checked={method === value}
+                          onChange={() => setMethod(value)}
+                        />
+                        <span>{value}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <Field
+                  label="Received amount"
+                  hint={
+                    paymentMode === "Credit sale"
+                      ? "Amount collected now; the remainder stays due."
+                      : "Must equal the full invoice total."
+                  }
+                >
+                  <MoneyInput
+                    aria-label="Received amount"
+                    value={received ?? total}
+                    onChange={setReceived}
                   />
                 </Field>
+                <Field
+                  label="Repayment date"
+                  hint={
+                    paymentMode === "Credit sale"
+                      ? "Required when an outstanding balance remains."
+                      : "Applies only to credit sales."
+                  }
+                >
+                  <DatePicker
+                    aria-label="Repayment date"
+
+                    min={date}
+                    disabled={paymentMode !== "Credit sale"}
+                    required={
+                      paymentMode === "Credit sale" &&
+                      (received ?? total) < total
+                    }
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Cash tendered"
+                  hint={
+                    method === "Cash"
+                      ? "Cash handed over, including any change to return."
+                      : "Applies only to Cash payments."
+                  }
+                >
+                  <MoneyInput
+                    aria-label="Cash tendered"
+                    disabled={method !== "Cash"}
+                    value={
+                      method === "Cash" ? (tendered ?? received ?? total) : 0
+                    }
+                    onChange={setTendered}
+                  />
+                </Field>
+                <PaymentDetailsFields
+                  method={method}
+                  amount={received ?? total}
+                  reference={reference}
+                  onReference={setReference}
+                  details={details}
+                  recipient="shop receiving"
+                />
+                {paymentMode === "Full payment" &&
+                  (received ?? total) !== total && (
+                    <div className="notice warning span-2" role="alert">
+                      Full payment is required. The Owner can select Credit sale
+                      to leave an outstanding balance.
+                    </div>
+                  )}
               </div>
             </Section>
           </div>
           <Card className="summary-card">
             <div className="section-heading">
-              <h2>Checkout summary</h2>
+              <h2>4. Checkout</h2>
               <FileText size={17} color="#94a3b8" />
             </div>
             <div className="card-body">
               <div className="summary-line">
                 <span>Quantity</span>
-                <strong>{lines.length} devices</strong>
+                <strong>
+                  {lines.length} {lines.length === 1 ? "device" : "devices"}
+                </strong>
               </div>
               <SummaryLine label="Subtotal" value={subtotal} />
               <SummaryLine label="Discounts" value={discount} />
-              <SummaryLine label="Customer payable" value={total} total />
-              {user?.role === "Owner" && (
-                <Field label="Payment terms">
-                  <Select
-                    label="Payment terms"
-                    value={paymentMode}
-                    onChange={(v) => {
-                      setPaymentMode(v as typeof paymentMode);
-                      if (v === "Full payment") setReceived(null);
-                      setTendered(null);
-                    }}
-                    options={[
-                      { value: "Full payment", label: "Full payment" },
-                      { value: "Credit sale", label: "Credit sale" },
-                    ]}
-                  />
-                </Field>
-              )}
-              {paymentMode === "Credit sale" && (
-                <Field
-                  label="Repayment date *"
-                  hint="Required whenever an invoice balance remains."
-                >
-                  <input
-                    aria-label="Repayment date"
-                    type="date"
-                    min={date}
-                    required={(received ?? total) < total}
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                  />
-                </Field>
-              )}
-              <Field label="Payment method">
-                <Select
-                  value={method}
-                  onChange={(v) => setMethod(v as Method)}
-                  label="Payment method"
-                  options={s.settings.paymentMethods.map((value) => ({
-                    value,
-                    label: value,
-                  }))}
-                />
-              </Field>
-              <Field
-                label="Received amount"
-                hint={
-                  paymentMode === "Credit sale"
-                    ? "Enter the amount collected now; the remainder stays due."
-                    : "Must equal the full invoice total."
+              <SummaryLine label="Invoice total" value={total} total />
+              <SummaryLine label="Received amount" value={received ?? total} />
+              <SummaryLine
+                label="Change to customer"
+                value={
+                  method === "Cash"
+                    ? Math.max(
+                        0,
+                        (tendered ?? received ?? total) - (received ?? total),
+                      )
+                    : 0
                 }
-              >
-                <MoneyInput
-                  aria-label="Received amount"
-                  value={received ?? total}
-                  onChange={setReceived}
-                />
-              </Field>
-              {method === "Cash" && (
-                <>
-                  <Field label="Cash tendered">
-                    <MoneyInput
-                      value={tendered ?? received ?? total}
-                      onChange={setTendered}
-                    />
-                  </Field>
-                  <SummaryLine
-                    label="Change to customer"
-                    value={Math.max(
-                      0,
-                      (tendered ?? received ?? total) - (received ?? total),
-                    )}
-                  />
-                </>
-              )}
+              />
               <SummaryLine
                 label="Outstanding balance"
                 value={Math.max(0, total - (received ?? total))}
                 total
               />
-              {paymentMode === "Full payment" &&
-                (received ?? total) !== total && (
-                  <div className="notice warning" style={{ marginTop: 15 }}>
-                    Full payment is required. The Owner can select Credit sale
-                    to leave an outstanding balance.
-                  </div>
-                )}
               <Button disabled={busy || !lines.length}>
-                <Printer size={15} />
-                {busy ? "Completing…" : "Save & Print"}
+                <Eye size={15} />
+                Preview invoice
               </Button>
-              <p style={{ fontSize: 10, marginTop: 12, textAlign: "center" }}>
-                Each IMEI is checked again before checkout.
+              <p className="checkout-submit-hint">
+                Review the phones, customer and payment details before saving.
               </p>
             </div>
           </Card>
-        </TransactionLayout>
+        </div>
       </form>
+      {preview && (
+        <Modal
+          title="Invoice preview - not yet saved"
+          subtitle="Review this invoice. Stock and balances change only after you confirm the sale."
+          wide
+          onClose={() => {
+            if (!busy) setPreview(null);
+          }}
+        >
+          <InvoiceView
+            document={invoiceDocument(
+              preview.state.sales.find(
+                (sale) => sale.id === preview.reference,
+              )!,
+              saleSettlement(
+                preview.state,
+                preview.state.sales.find(
+                  (sale) => sale.id === preview.reference,
+                )!,
+              ),
+              invoicePayments(
+                preview.state,
+                preview.state.sales.find(
+                  (sale) => sale.id === preview.reference,
+                )!,
+              ),
+            )}
+          />
+          <div className="form-footer preview-footer">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setPreview(null)}
+            >
+              Back to edit
+            </Button>
+            <Button
+              type="button"
+              disabled={busy}
+              aria-busy={busy}
+              onClick={confirmSale}
+            >
+              {busy ? "Saving sale..." : "Confirm sale"}
+            </Button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -526,6 +584,8 @@ export function CustomerReturn({
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState<Method>(sale.method);
   const [exchange, setExchange] = useState(false);
+  const details = usePaymentDetails();
+  const [refundReference, setRefundReference] = useState("");
   return (
     <Modal
       title="Return a sold device"
@@ -537,6 +597,8 @@ export function CustomerReturn({
           e.preventDefault();
           const id = run({
             type: "customerReturn",
+            paymentDetails: details.forMethod(method),
+            paymentReference: refundReference,
             saleId: sale.id,
             deviceId,
             imei,
@@ -585,8 +647,7 @@ export function CustomerReturn({
             <MoneyInput required value={amount} onChange={setAmount} />
           </Field>
           <Field label="Return date">
-            <input
-              type="date"
+            <DatePicker
               max={today()}
               required
               value={date}
@@ -611,6 +672,14 @@ export function CustomerReturn({
               onChange={(e) => setReason(e.target.value)}
             />
           </Field>
+          <PaymentDetailsFields
+            method={method}
+            amount={Math.max(0, amount - saleSettlement(s, sale).due)}
+            reference={refundReference}
+            onReference={setRefundReference}
+            details={details}
+            recipient="customer receiving"
+          />
         </div>
         <div className="notice warning" style={{ marginTop: 18 }}>
           Returned phones are quarantined until the owner records an inspection.
@@ -654,162 +723,6 @@ export function CustomerReturn({
   );
 }
 
-export function Invoice({ sale }: { sale: Sale }) {
-  const { s } = useDemo();
-  const settlement = saleSettlement(s, sale);
-  return (
-    <article className="invoice">
-      <div className="invoice-header">
-        <div>
-          {sale.invoice.logo && (
-            <Image
-              width={130}
-              height={65}
-              unoptimized
-              className="invoice-logo"
-              src={sale.invoice.logo}
-              alt={`${sale.invoice.name} logo`}
-            />
-          )}
-          <h1>{sale.invoice.name}</h1>
-          <p>{sale.invoice.address}</p>
-          <p>{sale.invoice.phone}</p>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <h2 style={{ letterSpacing: 2, fontWeight: 500 }}>INVOICE</h2>
-          <p style={{ fontSize: 13, color: "#486ab8", marginTop: 10 }}>
-            {sale.id}
-          </p>
-          <p>{dateLabel(sale.date)}</p>
-          <div style={{ marginTop: 8 }}>
-            <Badge>{sale.status}</Badge>
-          </div>
-        </div>
-      </div>
-      <div className="invoice-info">
-        <div>
-          <p>BILL TO</p>
-          <h3 style={{ marginTop: 7 }}>
-            {sale.customer || "Walk-in customer"}
-          </h3>
-          {sale.phone && <p>{sale.phone}</p>}
-          {sale.customerAddress && <p>{sale.customerAddress}</p>}
-          {sale.customerEmail && <p>{sale.customerEmail}</p>}
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <p>Payment: {sale.method}</p>
-          {sale.reference && <p>Reference: {sale.reference}</p>}
-          <p>
-            {sale.lines.length} device{sale.lines.length !== 1 ? "s" : ""}
-          </p>
-        </div>
-      </div>
-      <HorizontalScroll
-        className="table-scroll invoice-table"
-        label="Invoice items"
-      >
-        <table>
-          <thead>
-            <tr>
-              <th>Product / specifications</th>
-              <th>Qty</th>
-              <th className="text-right">Price</th>
-              <th className="text-right">Discount</th>
-              <th className="text-right">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sale.lines.map((l) => (
-              <tr key={l.deviceId}>
-                <td>
-                  <strong>{l.description}</strong>
-                  <small className="mono">IMEI: {l.imei1}</small>
-                  {l.warranty && <small>Warranty: {l.warranty}</small>}
-                </td>
-                <td>1</td>
-                <td className="text-right">{money(l.price)}</td>
-                <td className="text-right">{money(l.discount)}</td>
-                <td className="text-right">{money(l.price - l.discount)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </HorizontalScroll>
-      <div className="invoice-total">
-        <SummaryLine
-          label="Subtotal"
-          value={sale.lines.reduce((a, l) => a + l.price, 0)}
-        />
-        <SummaryLine
-          label="Discount"
-          value={sale.lines.reduce((a, l) => a + l.discount, 0)}
-        />
-        <SummaryLine label="Grand total" value={sale.total} total />
-        <SummaryLine label="Original payment" value={sale.received} />
-        {sale.method === "Cash" && (
-          <>
-            <SummaryLine label="Cash tendered" value={sale.tendered} />
-            <SummaryLine
-              label="Original change"
-              value={sale.tendered - sale.received}
-            />
-          </>
-        )}
-        <SummaryLine label="Later collections" value={settlement.later} />
-        <SummaryLine label="Return value" value={settlement.returnValue} />
-        <SummaryLine
-          label="Return due reduction"
-          value={settlement.dueReduction}
-        />
-        <SummaryLine label="Cash refunded" value={settlement.refunds} />
-        {sale.cancellation && (
-          <SummaryLine
-            label="Cancellation due cleared"
-            value={sale.cancellation.dueCleared}
-          />
-        )}
-        <SummaryLine label="Current outstanding" value={settlement.due} total />
-        <p>
-          Payment status: <strong>{settlement.status}</strong>
-        </p>
-        {sale.dueDate && <p>Repayment date: {dateLabel(sale.dueDate)}</p>}
-        <p>Settlement as of {dateLabel(settlement.asOf)}</p>
-      </div>
-      <div className="invoice-terms">
-        {(settlement.later > 0 ||
-          settlement.returnValue > 0 ||
-          settlement.cancelled) && (
-          <>
-            <h3>Payment history</h3>
-            <Table
-              rows={invoicePayments(s, sale)}
-              rowKey={(p) => p.id}
-              columns={[
-                { label: "Date", render: (p) => dateLabel(p.date) },
-                { label: "Type", render: (p) => p.type },
-                {
-                  label: "Method / reference",
-                  render: (p) => (
-                    <>
-                      {p.method}
-                      <small>{p.reference}</small>
-                    </>
-                  ),
-                },
-                { label: "Amount", render: (p) => money(p.amount) },
-              ]}
-            />
-          </>
-        )}
-        <p>{sale.invoice.warranty}</p>
-        <p>{sale.invoice.terms}</p>
-        <h3 style={{ color: "#486ab8", marginTop: 22, fontSize: 12 }}>
-          Thank you for choosing {sale.invoice.name}.
-        </h3>
-      </div>
-    </article>
-  );
-}
 export default function Sales({
   id,
   invoiceOnly = false,
@@ -824,19 +737,33 @@ export default function Sales({
   const [method, setMethod] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdfPending = useRef(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelMethod, setCancelMethod] = useState<Method>("Cash");
+  const [cancelReference, setCancelReference] = useState("");
+  const cancelDetails = usePaymentDetails();
   const [collectionSaleId, setCollectionSaleId] = useState<string | null>(null);
   const collectionSale = s.sales.find((x) => x.id === collectionSaleId);
   const sale = s.sales.find((x) => x.id === id);
   const owner = user?.role === "Owner";
-  useEffect(() => {
-    if (invoiceOnly && id && sessionStorage.getItem("print-invoice") === id) {
-      sessionStorage.removeItem("print-invoice");
-      const timer = setTimeout(() => window.print(), 700);
-      return () => clearTimeout(timer);
+  const document = sale
+    ? invoiceDocument(sale, saleSettlement(s, sale), invoicePayments(s, sale))
+    : null;
+  async function downloadInvoice() {
+    if (!document || pdfPending.current) return;
+    pdfPending.current = true;
+    setPdfBusy(true);
+    try {
+      await invoicePdf(document);
+    } catch {
+      toast.error("PDF could not be generated. Please try again.");
+    } finally {
+      pdfPending.current = false;
+      setPdfBusy(false);
     }
-  }, [invoiceOnly, id]);
+  }
   if (id && !sale) return <PageHead title="Invoice not found" />;
   if (sale && user && !permittedSale(user, sale)) return <AccessDenied />;
   const rows = s.sales
@@ -873,20 +800,12 @@ export default function Sales({
             <>
               <Button
                 variant="secondary"
-                onClick={() =>
-                  invoicePdf(
-                    sale,
-                    saleSettlement(s, sale),
-                    invoicePayments(s, sale),
-                  ).catch(() =>
-                    toast.error(
-                      "PDF could not be generated. Please try again.",
-                    ),
-                  )
-                }
+                onClick={downloadInvoice}
+                disabled={pdfBusy}
+                aria-busy={pdfBusy}
               >
                 <Download size={14} />
-                Download PDF
+                {pdfBusy ? "Preparing PDF..." : "Download PDF"}
               </Button>
               {invoiceOnly ? (
                 <Button onClick={() => window.print()}>
@@ -924,7 +843,10 @@ export default function Sales({
                 !sale.exchangeReturnId && (
                   <Button
                     variant="secondary"
-                    onClick={() => setCancelOpen(true)}
+                    onClick={() => {
+                      setCancelMethod(sale.method);
+                      setCancelOpen(true);
+                    }}
                   >
                     Cancel sale
                   </Button>
@@ -967,9 +889,7 @@ export default function Sales({
               )}
             </div>
           )}
-          <Card>
-            <Invoice sale={sale} />
-          </Card>
+          <Card>{document && <InvoiceView document={document} />}</Card>
           {!invoiceOnly &&
             s.returns.some((r) => r.transactionId === sale.id) && (
               <div style={{ marginTop: 22 }}>
@@ -1100,15 +1020,15 @@ export default function Sales({
                 (value) => ({ value, label: value }),
               )}
             />
-            <input
+            <DatePicker
               aria-label="Sales from date"
-              type="date"
+
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
-            <input
+            <DatePicker
               aria-label="Sales to date"
-              type="date"
+
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
@@ -1217,6 +1137,9 @@ export default function Sales({
           onConfirm={(reason) =>
             !!run({
               type: "cancelSale",
+              method: cancelMethod,
+              reference: cancelReference,
+              paymentDetails: cancelDetails.forMethod(cancelMethod),
               saleId: sale.id,
               reason,
               date: today(),
@@ -1226,6 +1149,27 @@ export default function Sales({
           This clears the invoice due, refunds actual net collections and
           restores the exact devices to available stock. The original invoice
           and cancellation history remain available.
+          <div className="form-grid" style={{ marginTop: 16 }}>
+            <Field label="Refund method">
+              <Select
+                label="Refund method"
+                value={cancelMethod}
+                onChange={(value) => setCancelMethod(value as Method)}
+                options={s.settings.paymentMethods.map((value) => ({
+                  value,
+                  label: value,
+                }))}
+              />
+            </Field>
+            <PaymentDetailsFields
+              method={cancelMethod}
+              amount={saleSettlement(s, sale).netCollected}
+              reference={cancelReference}
+              onReference={setCancelReference}
+              details={cancelDetails}
+              recipient="customer receiving"
+            />
+          </div>
         </Confirm>
       )}
     </>

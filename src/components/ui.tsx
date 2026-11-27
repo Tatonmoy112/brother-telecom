@@ -16,6 +16,7 @@ import { usePathname } from "next/navigation";
 import { useDemo } from "@/store/provider";
 import { pageBreadcrumbs, type BreadcrumbItem } from "./breadcrumbs";
 import {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -31,6 +32,13 @@ import {
 import { money } from "@/domain/engine";
 import { FloatingPanel } from "./floating-panel";
 import { useFocusBoundary } from "./use-focus-boundary";
+import { sectionKey, type SectionItem } from "@/lib/ui-preferences";
+export { Select } from "./dropdown-select";
+import { Select } from "./dropdown-select";
+import { DatePicker } from "./date-picker";
+import { Tooltip } from "./tooltip";
+export { DatePicker } from "./date-picker";
+export { Tooltip } from "./tooltip";
 
 const PageControlsContext = createContext<{
   host: HTMLDivElement | null;
@@ -192,11 +200,13 @@ export function PageHead({
   description,
   action,
   breadcrumbs,
+  utilities,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
   breadcrumbs?: BreadcrumbItem[];
+  utilities?: ReactNode;
 }) {
   const pathname = usePathname();
   const { s, user } = useDemo();
@@ -230,6 +240,7 @@ export function PageHead({
       </div>
       <div className="page-controls">
         <div className="page-search-controls" ref={controls?.setHost} />
+        {utilities && <div className="page-utilities">{utilities}</div>}
         {action && <div className="head-actions">{action}</div>}
       </div>
     </section>
@@ -270,26 +281,28 @@ export function Toolbar({
       <div className="toolbar-actions">
         {children}
         {onExport && (
-          <Button
-            variant="secondary"
-            className="toolbar-utility"
-            aria-label="Export"
-            title="Export"
-            onClick={onExport}
-          >
-            <Download size={15} />
-          </Button>
+          <Tooltip content="Export records">
+            <Button
+              variant="secondary"
+              className="toolbar-utility"
+              aria-label="Export"
+              onClick={onExport}
+            >
+              <Download size={15} />
+            </Button>
+          </Tooltip>
         )}
         {onPrint && (
-          <Button
-            variant="secondary"
-            className="toolbar-utility"
-            aria-label="Print"
-            title="Print"
-            onClick={onPrint}
-          >
-            <Printer size={15} />
-          </Button>
+          <Tooltip content="Print records">
+            <Button
+              variant="secondary"
+              className="toolbar-utility"
+              aria-label="Print"
+              onClick={onPrint}
+            >
+              <Printer size={15} />
+            </Button>
+          </Tooltip>
         )}
       </div>
     </div>
@@ -304,46 +317,56 @@ export function Tabs({
   items,
   value,
   onChange,
+  idPrefix,
 }: {
-  items: string[];
+  items: (string | SectionItem)[];
   value: string;
-  onChange: (s: string) => void;
+  onChange: (value: string) => void;
+  idPrefix?: string;
 }) {
+  const options = items.map((item) =>
+    typeof item === "string" ? { id: sectionKey(item), label: item } : item,
+  );
   return (
     <HorizontalScroll className="tabs" label="Page sections">
       <div className="tab-items" role="tablist" aria-label="Page sections">
-        {items.map((item) => (
-          <button
-            key={item}
-            role="tab"
-            aria-selected={value === item}
-            tabIndex={value === item ? 0 : -1}
-            onKeyDown={(event) => {
-              const index = items.indexOf(item);
-              const next =
-                event.key === "ArrowRight"
-                  ? (index + 1) % items.length
-                  : event.key === "ArrowLeft"
-                    ? (index + items.length - 1) % items.length
-                    : event.key === "Home"
-                      ? 0
-                      : event.key === "End"
-                        ? items.length - 1
-                        : -1;
-              if (next >= 0) {
-                event.preventDefault();
-                onChange(items[next]);
-                event.currentTarget.parentElement
-                  ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-                  [next]?.focus();
-              }
-            }}
-            onClick={() => onChange(item)}
-            className={value === item ? "active" : ""}
-          >
-            {item}
-          </button>
-        ))}
+        {options.map((item, index) => {
+          const selected = value === item.label || value === item.id;
+          return (
+            <button
+              type="button"
+              key={item.id}
+              id={idPrefix ? `${idPrefix}-${item.id}` : undefined}
+              aria-controls={idPrefix ? `${idPrefix}-panel` : undefined}
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
+              onKeyDown={(event) => {
+                const next =
+                  event.key === "ArrowRight"
+                    ? (index + 1) % options.length
+                    : event.key === "ArrowLeft"
+                      ? (index + options.length - 1) % options.length
+                      : event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? options.length - 1
+                          : -1;
+                if (next >= 0) {
+                  event.preventDefault();
+                  onChange(options[next].label);
+                  event.currentTarget.parentElement
+                    ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+                    [next]?.focus();
+                }
+              }}
+              onClick={() => onChange(item.label)}
+              className={selected ? "active" : ""}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </div>
     </HorizontalScroll>
   );
@@ -354,6 +377,24 @@ export type Column<T> = {
   sort?: (row: T) => string | number;
   align?: "right";
 };
+export function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="empty">
+      <Inbox size={32} aria-hidden="true" />
+      <h3>{title}</h3>
+      <p>{description}</p>
+      {action && <div className="empty-actions">{action}</div>}
+    </div>
+  );
+}
 export function Table<T>({
   rows,
   columns,
@@ -447,11 +488,10 @@ export function Table<T>({
           </tbody>
         </table>
         {!rows.length && (
-          <div className="empty">
-            <Inbox size={32} />
-            <h3>{empty}</h3>
-            <p>Try another search or change your filters.</p>
-          </div>
+          <EmptyState
+            title={empty}
+            description="Try another search or change your filters."
+          />
         )}
       </HorizontalScroll>
       <div className="pagination">
@@ -562,17 +602,36 @@ export function Field({
   className?: string;
 }) {
   const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const path = usePathname();
+  useLayoutEffect(() => {
+    const control = root.current?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]),textarea,button[role="combobox"],button[aria-haspopup="listbox"]',
+    );
+    if (!control) return;
+    if (!control.id) control.id = `${id}-input`;
+    const labelElement = root.current?.querySelector("label");
+    labelElement?.setAttribute("for", control.id);
+    if (hint || error)
+      control.setAttribute("aria-describedby", `${id}-description`);
+    else control.removeAttribute("aria-describedby");
+    if (error) control.setAttribute("aria-invalid", "true");
+  });
   return (
-    <label className={`field ${className}`}>
-      <span>{label}</span>
+    <div ref={root} className={`field ${className}`}>
+      <label className="field-label">
+        {path.startsWith("/inventory/purchases/new")
+          ? label.replace(/\s*\*/g, "")
+          : label}
+      </label>
       {children}
-      {hint && <small id={id}>{hint}</small>}
+      {hint && !error && <small id={`${id}-description`}>{hint}</small>}
       {error && (
-        <small className="error" role="alert">
+        <small id={`${id}-description`} className="error" role="alert">
           {error}
         </small>
       )}
-    </label>
+    </div>
   );
 }
 export function MoneyInput({
@@ -600,38 +659,7 @@ export function MoneyInput({
 export interface Option {
   value: string;
   label: string;
-}
-export function Select({
-  value,
-  onChange,
-  options,
-  label = "Select an option",
-  disabled = false,
-}: {
-  value: string;
-  onChange: (s: string) => void;
-  options: Option[];
-  label?: string;
   disabled?: boolean;
-}) {
-  return (
-    <div className="select-wrap">
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-      >
-        <option value="">{label}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown size={14} />
-    </div>
-  );
 }
 export function Combo({
   value,
@@ -690,6 +718,7 @@ export function Combo({
     );
   const optionCount = filtered.length + (canCreate ? 1 : 0);
   function choose(index: number) {
+    if (filtered[index]?.disabled) return;
     if (filtered[index]) onChange(filtered[index].value);
     else if (canCreate) onCreate?.(query.trim());
     setOpen(false);
@@ -701,14 +730,19 @@ export function Combo({
         ?.scrollIntoView({ block: "nearest" });
   }, [active, open, id]);
   return (
-    <div className="combo" ref={anchor}>
+    <div
+      className="combo"
+      ref={anchor}
+      data-escape-boundary={open || undefined}
+    >
       <div className="search-input">
         <Search size={14} />
         <input
           aria-label={label}
           role="combobox"
           aria-expanded={open}
-          aria-controls={id}
+          aria-autocomplete="list"
+          aria-controls={open ? id : undefined}
           aria-activedescendant={
             open && active < optionCount ? `${id}-${active}` : undefined
           }
@@ -749,7 +783,9 @@ export function Combo({
             if (e.key === "ArrowDown") {
               e.preventDefault();
               setOpen(true);
-              setActive((n) => Math.max(0, Math.min(n + 1, optionCount - 1)));
+              setActive((n) =>
+                open ? Math.max(0, Math.min(n + 1, optionCount - 1)) : 0,
+              );
             }
             if (e.key === "ArrowUp") {
               e.preventDefault();
@@ -771,7 +807,7 @@ export function Combo({
       {open && (
         <FloatingPanel
           anchor={anchor}
-          className="combo-options"
+          className="combo-options dropdown-panel"
           id={id}
           role="listbox"
           onDismiss={() => setOpen(false)}
@@ -782,7 +818,9 @@ export function Combo({
               tabIndex={-1}
               key={o.value}
               id={`${id}-${i}`}
-              className={i === active ? "combo-active" : ""}
+              className={`dropdown-option ${i === active ? "combo-active" : ""}`}
+              disabled={o.disabled}
+              aria-disabled={o.disabled || undefined}
               role="option"
               aria-selected={o.value === value}
               onMouseDown={(e) => e.preventDefault()}
@@ -790,7 +828,8 @@ export function Combo({
                 choose(i);
               }}
             >
-              {o.label}
+              <span>{o.label}</span>
+              {o.value === value && <Check size={14} aria-hidden="true" />}
             </button>
           ))}
           {canCreate && (
@@ -837,6 +876,7 @@ export function FormDialog({
   onClose,
   children,
   submitLabel = "Save changes",
+  renderFields,
 }: {
   title: string;
   fields: FormSpec[];
@@ -845,6 +885,10 @@ export function FormDialog({
   onClose: () => void;
   children?: ReactNode;
   submitLabel?: string;
+  renderFields?: (
+    values: Record<string, string>,
+    onChange: (key: string, value: string) => void,
+  ) => ReactNode;
 }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(initial).map(([k, v]) => [k, String(v)])),
@@ -887,6 +931,7 @@ export function FormDialog({
                   options={f.options ?? []}
                   label={`Select ${f.label.toLowerCase()}`}
                   disabled={f.disabled}
+                  required={f.required}
                 />
               ) : f.type === "checkbox" ? (
                 <input
@@ -905,6 +950,15 @@ export function FormDialog({
                     setValues({ ...values, [f.name]: String(v) })
                   }
                 />
+              ) : f.type === "date" ? (
+                <DatePicker
+                  required={f.required}
+                  disabled={f.disabled}
+                  value={values[f.name] ?? ""}
+                  onChange={(e) =>
+                    setValues({ ...values, [f.name]: e.target.value })
+                  }
+                />
               ) : (
                 <input
                   required={f.required}
@@ -919,6 +973,9 @@ export function FormDialog({
             </Field>
           ))}
         </div>
+        {renderFields?.(values, (key, value) =>
+          setValues({ ...values, [key]: value }),
+        )}
         {children}
         <div className="form-footer">
           <Button type="button" variant="secondary" onClick={onClose}>

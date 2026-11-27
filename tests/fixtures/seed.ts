@@ -1,7 +1,8 @@
-import { migrateCustomers } from "./customers";
+import { withPaymentTracking } from "./payment-tracking";
+import { migrateCustomers } from "../../src/domain/customers";
 import { enrichSeed } from "./seed-expansion";
-import { makeImei, today, transact } from "./engine";
-import type { Command, DemoState, Method } from "./types";
+import { makeImei, today, transact } from "../../src/domain/engine";
+import type { Command, DemoState, Method } from "../../src/domain/types";
 
 export function createLegacySeed(anchor = today()): DemoState {
   const day = (offset: number) =>
@@ -72,7 +73,12 @@ export function createLegacySeed(anchor = today()): DemoState {
     const result = transact(
       s,
       actor,
-      command,
+      withPaymentTracking(
+        command,
+        command.type === "cancelSale"
+          ? s.sales.find((sale) => sale.id === command.saleId)?.method
+          : undefined,
+      ),
       `seed-${count++}`,
       (prefix) => `${prefix}-${String(idCount++).padStart(5, "0")}`,
     );

@@ -1,4 +1,5 @@
 import type { CustomerLedgerEntry, DemoState, Sale } from "./types";
+import { paymentDescription } from "./payment-details";
 
 export const CUSTOMER_REVISION = 1;
 const dhakaDate = new Intl.DateTimeFormat("en-CA", {
@@ -54,6 +55,7 @@ export function invoicePayments(s: DemoState, sale: Sale) {
               amount: collected || refunded,
               method: p.method,
               reference: p.reference || p.id,
+              details: paymentDescription(p.paymentDetails, true),
             },
           ]
         : [];
@@ -322,7 +324,7 @@ export function validateCustomers(s: DemoState) {
       .filter(
         (p) =>
           p.kind === "Customer refund" &&
-          p.reference === r.id &&
+          (p.returnId ?? p.reference) === r.id &&
           p.saleId === r.transactionId,
       )
       .reduce((sum, p) => sum + p.amount, 0) ===

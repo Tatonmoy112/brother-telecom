@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createLegacySeed, createSeed } from "../src/domain/seed";
-import { enrichSeed } from "../src/domain/seed-expansion";
+import { createLegacySeed, createSeed } from "./fixtures/seed";
+import { enrichSeed } from "./fixtures/seed-expansion";
 import {
   financialEvents,
   saleFinancials,
@@ -235,6 +235,7 @@ describe("credit settlements and lifecycle", () => {
       amount: 3000000,
       method: "Bank transfer",
       reference: "BANK-1",
+      paymentDetails: {kind:"bank",bankName:"Test Bank"},
       notes: "",
     });
     expect(customerBalance(result.state, first.sale.customerId!)).toBe(2000000);

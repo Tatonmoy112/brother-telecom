@@ -37,6 +37,13 @@ export function useFocusBoundary(
     const key = (event: KeyboardEvent) => {
       if (!isTop()) return;
       if (event.key === "Escape") {
+        // A child menu consumes the first Escape; the parent closes on the next.
+        if (
+          event.defaultPrevented ||
+          (event.target instanceof Element &&
+            event.target.closest('[data-escape-boundary="true"]'))
+        )
+          return;
         event.preventDefault();
         close.current();
       } else if (event.key === "Tab") {

@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "../fixtures/browser";
+import type { Page } from "@playwright/test";
 
 async function enter(page: Page, role = "Owner") {
   await page.clock.setFixedTime(new Date("2026-11-27T06:00:00Z"));
@@ -33,7 +34,7 @@ test("linked breadcrumbs resolve records and page searches share the reference t
   await enter(page);
   const records = await page.evaluate(() => {
     const { data } = JSON.parse(
-      localStorage.getItem("brother-telecom-demo-v1")!,
+      localStorage.getItem("brother-telecom-workspace-v1")!,
     );
     return {
       purchase: data.purchases[0].id,
@@ -118,7 +119,9 @@ test("drawer and dialog focus stays contained and returns to the invoking contro
     drawer.getByRole("button", { name: "Close navigation" }),
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(drawer.getByRole("button", { name: "Sign out" })).toBeFocused();
+  await expect(
+    drawer.getByRole("link", { name: "Settings", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     drawer.getByRole("button", { name: "Close navigation" }),
@@ -180,10 +183,10 @@ test("every report and settings section remains reachable at phone, tablet and d
       "Workspace data",
     ]) {
       const button = page
-        .getByRole("navigation", { name: "Settings sections", exact: true })
-        .getByRole("button", { name: section, exact: true });
+        .getByRole("tablist", { name: "Settings sections", exact: true })
+        .getByRole("tab", { name: section, exact: true });
       await button.click();
-      await expect(button).toHaveAttribute("aria-current", "page");
+      await expect(button).toHaveAttribute("aria-selected", "true");
       await fits(page);
     }
   }
@@ -235,13 +238,12 @@ for (const width of [390, 1280]) {
         await expect(page.locator(".recharts-area-curve")).toHaveCount(2);
         await expect(page.locator(".recharts-area clipPath")).toHaveCount(0);
       }
-      await expect(page).toHaveScreenshot(
-        `s1-${route.replaceAll("/", "-")}-${width}.png`,
-        {
+      await expect
+        .soft(page)
+        .toHaveScreenshot(`s1-${route.replaceAll("/", "-")}-${width}.png`, {
           animations: "disabled",
           maxDiffPixels: 100,
-        },
-      );
+        });
     }
   });
 }

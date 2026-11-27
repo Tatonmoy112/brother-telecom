@@ -1,4 +1,14 @@
 "use client";
+import {
+  PaymentDetailsFields,
+  usePaymentDetails,
+} from "@/components/payment-details-fields";
+import { DatePicker } from "@/components/date-picker";
+import {
+  SectionNavigation,
+  useSectionVisibility,
+} from "@/components/section-visibility";
+import { inventoryDefaults, sectionGroups } from "@/lib/ui-preferences";
 import { useState } from "react";
 import Link from "next/link";
 import { Download, Package, Plus, ShieldCheck, Smartphone } from "lucide-react";
@@ -43,10 +53,21 @@ export function DeviceActions({
 }) {
   const { s, run } = useDemo();
   const [mode, setMode] = useState("adjust");
+  const details = usePaymentDetails();
   if (mode === "supplier")
     return (
       <FormDialog
         title="Return device to supplier"
+        renderFields={(values, change) => (
+          <PaymentDetailsFields
+            method={values.method as Method}
+            amount={values.settlement === "Refund" ? Number(values.amount) : 0}
+            reference={values.paymentReference ?? ""}
+            onReference={(value) => change("paymentReference", value)}
+            details={details}
+            recipient="shop receiving"
+          />
+        )}
         onClose={onClose}
         fields={[
           {
@@ -95,6 +116,8 @@ export function DeviceActions({
             settlement: v.settlement as "Credit" | "Refund",
             reason: v.reason,
             method: v.method as Method,
+            paymentDetails: details.forMethod(v.method as Method),
+            paymentReference: v.paymentReference,
             date: v.date,
           }) || false
         }
@@ -387,7 +410,21 @@ export default function Inventory({
       ? "Stock verification"
       : mode === "adjustments"
         ? "Adjustments"
-        : "Stock overview",
+        : "All devices",
+  );
+  const activeTab =
+    owner || ["Stock overview", "All devices"].includes(tab)
+      ? tab
+      : "All devices";
+  const sections = useSectionVisibility(
+    "inventory",
+    owner
+      ? sectionGroups.inventory
+      : sectionGroups.inventory.filter((item) =>
+          ["stock-overview", "all-devices"].includes(item.id),
+        ),
+    activeTab,
+    inventoryDefaults,
   );
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("In Stock");
@@ -578,323 +615,357 @@ export default function Inventory({
         />
       </div>
       {!model && (
-        <Tabs
-          items={
-            owner
-              ? [
-                  "Stock overview",
-                  "All devices",
-                  "Stock verification",
-                  "Adjustments",
-                ]
-              : ["Stock overview", "All devices"]
-          }
-          value={tab}
-          onChange={setTab}
-        />
+        <SectionNavigation sections={sections}>
+          <Tabs
+            items={sections.visibleItems}
+            idPrefix={sections.idPrefix}
+            value={activeTab}
+            onChange={setTab}
+          />
+        </SectionNavigation>
       )}
-      {tab === "Stock verification" && owner ? (
-        <div className="stack">
-          <Section
-            title="Physical stock verification"
-            subtitle="Scan or paste IMEIs. This check never changes inventory."
-          >
-            <div className="card-body">
-              <Field
-                label="Scanned IMEIs"
-                hint="One IMEI per line. Keyboard barcode scanners are supported."
-              >
-                <textarea
-                  rows={6}
-                  value={scanned}
-                  onChange={(e) => setScanned(e.target.value)}
-                  placeholder="Scan IMEIs here…"
-                />
-              </Field>
-              <div className="grid-3" style={{ marginTop: 20 }}>
-                <div className="notice">{expected.length} expected devices</div>
-                <div className="notice">{matched.length} devices matched</div>
-                <div className="notice warning">
-                  {missing.length} missing · {unexpected.length} unexpected
-                  scans
+      <div {...(!model ? sections.panelProps : {})}>
+        {activeTab === "Stock verification" && owner ? (
+          <div className="stack">
+            <Section
+              title="Physical stock verification"
+              subtitle="Scan or paste IMEIs. This check never changes inventory."
+            >
+              <div className="card-body">
+                <Field
+                  label="Scanned IMEIs"
+                  hint="One IMEI per line. Keyboard barcode scanners are supported."
+                >
+                  <textarea
+                    rows={6}
+                    value={scanned}
+                    onChange={(e) => setScanned(e.target.value)}
+                    placeholder="Scan IMEIs here…"
+                  />
+                </Field>
+                <div className="grid-3" style={{ marginTop: 20 }}>
+                  <div className="notice">
+                    {expected.length} expected devices
+                  </div>
+                  <div className="notice">{matched.length} devices matched</div>
+                  <div className="notice warning">
+                    {missing.length} missing · {unexpected.length} unexpected
+                    scans
+                  </div>
                 </div>
               </div>
-            </div>
+            </Section>
+            {tokens.length > 0 && (
+              <div className="grid-2">
+                <Section title="Missing devices">
+                  <Table
+                    rows={missing}
+                    rowKey={(d) => d.id}
+                    columns={[
+                      {
+                        label: "IMEI",
+                        render: (d) => (
+                          <Link
+                            className="link mono"
+                            href={`/inventory/devices/${d.id}`}
+                          >
+                            {d.imei1}
+                          </Link>
+                        ),
+                      },
+                      {
+                        label: "Product",
+                        render: (d) => modelFor(s, d.variantId)?.name,
+                      },
+                    ]}
+                  />
+                </Section>
+                <Section title="Unexpected scans">
+                  {unexpected.length ? (
+                    unexpected.map((t) => (
+                      <div className="list-row" key={t}>
+                        <strong className="mono">{t}</strong>
+                        <span>
+                          {s.devices.find((d) => d.imei1 === t || d.imei2 === t)
+                            ?.status ?? "Not registered"}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="empty">No unexpected scans</div>
+                  )}
+                </Section>
+              </div>
+            )}
+          </div>
+        ) : activeTab === "Adjustments" && owner ? (
+          <Section
+            title="Adjustment history"
+            subtitle="Open a device to quarantine, inspect, release, recover or write off stock"
+          >
+            <Table
+              rows={[...s.adjustments].reverse()}
+              rowKey={(a) => a.id}
+              columns={[
+                { label: "Reference", render: (a) => a.id },
+                {
+                  label: "Device",
+                  render: (a) => (
+                    <Link
+                      className="link"
+                      href={`/inventory/devices/${a.deviceId}`}
+                    >
+                      {s.devices.find((d) => d.id === a.deviceId)?.imei1}
+                    </Link>
+                  ),
+                },
+                { label: "Action", render: (a) => a.type },
+                { label: "Date", render: (a) => dateLabel(a.date) },
+                { label: "Reason", render: (a) => a.reason },
+                { label: "From → to", render: (a) => `${a.from} → ${a.to}` },
+              ]}
+            />
           </Section>
-          {tokens.length > 0 && (
-            <div className="grid-2">
-              <Section title="Missing devices">
+        ) : (
+          <>
+            <Card>
+              <Toolbar
+                search={search}
+                onSearch={setSearch}
+                placeholder="Search model, brand, variant or IMEI..."
+                onExport={() =>
+                  csv(
+                    "inventory",
+                    [
+                      "Device",
+                      "Model",
+                      "Variant",
+                      "IMEI 1",
+                      "IMEI 2",
+                      "Status",
+                      ...(owner ? ["Supplier", "Cost BDT"] : []),
+                    ],
+                    devices.map((d) => [
+                      d.id,
+                      modelFor(s, d.variantId)?.name ?? "",
+                      variantLabel(s, d.variantId),
+                      d.imei1,
+                      d.imei2,
+                      d.status,
+                      ...(owner
+                        ? [
+                            s.suppliers.find((x) => x.id === d.supplierId)
+                              ?.name ?? "",
+                            d.cost / 100,
+                          ]
+                        : []),
+                    ]),
+                  )
+                }
+              />
+              <div className="filter-bar">
+                <FilterLabel />
+                <Select
+                  label="All statuses"
+                  value={status}
+                  onChange={setStatus}
+                  options={(owner
+                    ? [
+                        "In Stock",
+                        "Sold",
+                        "Quarantined",
+                        "Returned to Supplier",
+                        "Written Off",
+                      ]
+                    : ["In Stock", "Sold", "Quarantined"]
+                  ).map((value) => ({ value, label: value }))}
+                />
+                {owner && (
+                  <Select
+                    label="All suppliers"
+                    value={supplier}
+                    onChange={setSupplier}
+                    options={s.suppliers.map((x) => ({
+                      value: x.id,
+                      label: x.name,
+                    }))}
+                  />
+                )}
+                <Select
+                  label="All brands"
+                  value={brand}
+                  onChange={setBrand}
+                  options={s.brands.map((b) => ({
+                    value: b.id,
+                    label: b.name,
+                  }))}
+                />
+                {(["Region", "Storage", "Color"] as const).map((label, i) => (
+                  <Select
+                    key={label}
+                    label={`All ${label.toLowerCase()}s`}
+                    value={[region, storage, color][i]}
+                    onChange={[setRegion, setStorage, setColor][i]}
+                    options={attributeValues(s, label).map((value) => ({
+                      value,
+                      label: value,
+                    }))}
+                  />
+                ))}
+                {model && (
+                  <Select
+                    label="All variants"
+                    value={variant}
+                    onChange={setVariant}
+                    options={s.variants
+                      .filter((v) => v.modelId === model.id)
+                      .map((v) => ({
+                        value: v.id,
+                        label: variantLabel(s, v.id),
+                      }))}
+                  />
+                )}
+                <DatePicker
+                  aria-label="Stock received from"
+
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                />
+                <DatePicker
+                  aria-label="Stock received to"
+
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                />
+              </div>
+              {model || activeTab === "All devices" ? (
+                <Table rows={devices} columns={columns} rowKey={(d) => d.id} />
+              ) : (
                 <Table
-                  rows={missing}
-                  rowKey={(d) => d.id}
+                  rows={counts}
+                  rowKey={(m) => m.id}
                   columns={[
                     {
-                      label: "IMEI",
-                      render: (d) => (
-                        <Link
-                          className="link mono"
-                          href={`/inventory/devices/${d.id}`}
-                        >
-                          {d.imei1}
-                        </Link>
+                      label: "Product model",
+                      sort: (m) => m.name,
+                      render: (m) => (
+                        <div className="product-cell">
+                          <div className="device-mark">
+                            <Smartphone size={24} strokeWidth={1.3} />
+                          </div>
+                          <div>
+                            <Link
+                              className="link"
+                              href={`/inventory/models/${m.id}`}
+                            >
+                              {m.name}
+                            </Link>
+                            <small>
+                              {s.brands.find((b) => b.id === m.brandId)?.name}
+                            </small>
+                          </div>
+                        </div>
                       ),
                     },
                     {
-                      label: "Product",
-                      render: (d) => modelFor(s, d.variantId)?.name,
+                      label: "Matching units",
+                      sort: (m) => m.devices.length,
+                      render: (m) => (
+                        <strong>{m.devices.length} devices</strong>
+                      ),
+                    },
+                    ...(owner
+                      ? [
+                          {
+                            label: "Suppliers",
+                            render: (m: (typeof counts)[number]) =>
+                              `${new Set(m.devices.map((d) => d.supplierId)).size} suppliers`,
+                          },
+                        ]
+                      : []),
+                    {
+                      label: "Variants",
+                      render: (m) =>
+                        `${new Set(m.devices.map((d) => d.variantId)).size} variants`,
+                    },
+                    ...(owner
+                      ? [
+                          {
+                            label: "Stock value",
+                            render: (m: (typeof counts)[number]) =>
+                              money(m.devices.reduce((a, d) => a + d.cost, 0)),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: "Status",
+                      render: (m) => (
+                        <Badge>
+                          {m.devices.length <= s.settings.lowStock
+                            ? "Low stock"
+                            : "Available"}
+                        </Badge>
+                      ),
+                    },
+                    {
+                      label: "Action",
+                      render: (m) => (
+                        <Link
+                          href={`/inventory/models/${m.id}`}
+                          className="btn btn-secondary"
+                        >
+                          View devices
+                        </Link>
+                      ),
                     },
                   ]}
                 />
-              </Section>
-              <Section title="Unexpected scans">
-                {unexpected.length ? (
-                  unexpected.map((t) => (
-                    <div className="list-row" key={t}>
-                      <strong className="mono">{t}</strong>
-                      <span>
-                        {s.devices.find((d) => d.imei1 === t || d.imei2 === t)
-                          ?.status ?? "Not registered"}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="empty">No unexpected scans</div>
-                )}
-              </Section>
-            </div>
-          )}
-        </div>
-      ) : tab === "Adjustments" && owner ? (
-        <Section
-          title="Adjustment history"
-          subtitle="Open a device to quarantine, inspect, release, recover or write off stock"
-        >
-          <Table
-            rows={[...s.adjustments].reverse()}
-            rowKey={(a) => a.id}
-            columns={[
-              { label: "Reference", render: (a) => a.id },
-              {
-                label: "Device",
-                render: (a) => (
-                  <Link
-                    className="link"
-                    href={`/inventory/devices/${a.deviceId}`}
+              )}
+            </Card>
+            {model && (
+              <div className="grid-2" style={{ marginTop: 22 }}>
+                {owner && (
+                  <Section
+                    title="Supplier breakdown"
+                    subtitle="Click to show only this supplier’s matching devices"
                   >
-                    {s.devices.find((d) => d.id === a.deviceId)?.imei1}
-                  </Link>
-                ),
-              },
-              { label: "Action", render: (a) => a.type },
-              { label: "Date", render: (a) => dateLabel(a.date) },
-              { label: "Reason", render: (a) => a.reason },
-              { label: "From → to", render: (a) => `${a.from} → ${a.to}` },
-            ]}
-          />
-        </Section>
-      ) : (
-        <>
-          <Card>
-            <Toolbar
-              search={search}
-              onSearch={setSearch}
-              placeholder="Search model, brand, variant or IMEI..."
-              onExport={() =>
-                csv(
-                  "inventory",
-                  [
-                    "Device",
-                    "Model",
-                    "Variant",
-                    "IMEI 1",
-                    "IMEI 2",
-                    "Status",
-                    ...(owner ? ["Supplier", "Cost BDT"] : []),
-                  ],
-                  devices.map((d) => [
-                    d.id,
-                    modelFor(s, d.variantId)?.name ?? "",
-                    variantLabel(s, d.variantId),
-                    d.imei1,
-                    d.imei2,
-                    d.status,
-                    ...(owner
-                      ? [
-                          s.suppliers.find((x) => x.id === d.supplierId)
-                            ?.name ?? "",
-                          d.cost / 100,
-                        ]
-                      : []),
-                  ]),
-                )
-              }
-            />
-            <div className="filter-bar">
-              <FilterLabel />
-              <Select
-                label="All statuses"
-                value={status}
-                onChange={setStatus}
-                options={(owner
-                  ? [
-                      "In Stock",
-                      "Sold",
-                      "Quarantined",
-                      "Returned to Supplier",
-                      "Written Off",
-                    ]
-                  : ["In Stock", "Sold", "Quarantined"]
-                ).map((value) => ({ value, label: value }))}
-              />
-              {owner && (
-                <Select
-                  label="All suppliers"
-                  value={supplier}
-                  onChange={setSupplier}
-                  options={s.suppliers.map((x) => ({
-                    value: x.id,
-                    label: x.name,
-                  }))}
-                />
-              )}
-              <Select
-                label="All brands"
-                value={brand}
-                onChange={setBrand}
-                options={s.brands.map((b) => ({ value: b.id, label: b.name }))}
-              />
-              {(["Region", "Storage", "Color"] as const).map((label, i) => (
-                <Select
-                  key={label}
-                  label={`All ${label.toLowerCase()}s`}
-                  value={[region, storage, color][i]}
-                  onChange={[setRegion, setStorage, setColor][i]}
-                  options={attributeValues(s, label).map((value) => ({
-                    value,
-                    label: value,
-                  }))}
-                />
-              ))}
-              {model && (
-                <Select
-                  label="All variants"
-                  value={variant}
-                  onChange={setVariant}
-                  options={s.variants
-                    .filter((v) => v.modelId === model.id)
-                    .map((v) => ({
-                      value: v.id,
-                      label: variantLabel(s, v.id),
-                    }))}
-                />
-              )}
-              <input
-                aria-label="Stock received from"
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-              <input
-                aria-label="Stock received to"
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </div>
-            {model || tab === "All devices" ? (
-              <Table rows={devices} columns={columns} rowKey={(d) => d.id} />
-            ) : (
-              <Table
-                rows={counts}
-                rowKey={(m) => m.id}
-                columns={[
-                  {
-                    label: "Product model",
-                    sort: (m) => m.name,
-                    render: (m) => (
-                      <div className="product-cell">
-                        <div className="device-mark">
-                          <Smartphone size={24} strokeWidth={1.3} />
-                        </div>
-                        <div>
-                          <Link
-                            className="link"
-                            href={`/inventory/models/${m.id}`}
-                          >
-                            {m.name}
-                          </Link>
-                          <small>
-                            {s.brands.find((b) => b.id === m.brandId)?.name}
-                          </small>
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    label: "Matching units",
-                    sort: (m) => m.devices.length,
-                    render: (m) => <strong>{m.devices.length} devices</strong>,
-                  },
-                  ...(owner
-                    ? [
-                        {
-                          label: "Suppliers",
-                          render: (m: (typeof counts)[number]) =>
-                            `${new Set(m.devices.map((d) => d.supplierId)).size} suppliers`,
-                        },
-                      ]
-                    : []),
-                  {
-                    label: "Variants",
-                    render: (m) =>
-                      `${new Set(m.devices.map((d) => d.variantId)).size} variants`,
-                  },
-                  ...(owner
-                    ? [
-                        {
-                          label: "Stock value",
-                          render: (m: (typeof counts)[number]) =>
-                            money(m.devices.reduce((a, d) => a + d.cost, 0)),
-                        },
-                      ]
-                    : []),
-                  {
-                    label: "Status",
-                    render: (m) => (
-                      <Badge>
-                        {m.devices.length <= s.settings.lowStock
-                          ? "Low stock"
-                          : "Available"}
-                      </Badge>
-                    ),
-                  },
-                  {
-                    label: "Action",
-                    render: (m) => (
-                      <Link
-                        href={`/inventory/models/${m.id}`}
-                        className="btn btn-secondary"
-                      >
-                        View devices
-                      </Link>
-                    ),
-                  },
-                ]}
-              />
-            )}
-          </Card>
-          {model && (
-            <div className="grid-2" style={{ marginTop: 22 }}>
-              {owner && (
+                    {s.suppliers
+                      .filter((x) => devices.some((d) => d.supplierId === x.id))
+                      .map((x) => (
+                        <button
+                          key={x.id}
+                          className="list-row"
+                          style={{
+                            width: "100%",
+                            border: 0,
+                            background: "white",
+                            textAlign: "left",
+                          }}
+                          onClick={() =>
+                            setSupplier(supplier === x.id ? "" : x.id)
+                          }
+                        >
+                          <strong>{x.name}</strong>
+                          <Badge>
+                            {
+                              devices.filter((d) => d.supplierId === x.id)
+                                .length
+                            }{" "}
+                            devices
+                          </Badge>
+                        </button>
+                      ))}
+                  </Section>
+                )}
                 <Section
-                  title="Supplier breakdown"
-                  subtitle="Click to show only this supplier’s matching devices"
+                  title="Variant breakdown"
+                  subtitle="Combine a variant with the supplier filter"
                 >
-                  {s.suppliers
-                    .filter((x) => devices.some((d) => d.supplierId === x.id))
-                    .map((x) => (
+                  {s.variants
+                    .filter((v) => v.modelId === model.id)
+                    .map((v) => (
                       <button
-                        key={x.id}
+                        key={v.id}
                         className="list-row"
                         style={{
                           width: "100%",
@@ -902,49 +973,21 @@ export default function Inventory({
                           background: "white",
                           textAlign: "left",
                         }}
-                        onClick={() =>
-                          setSupplier(supplier === x.id ? "" : x.id)
-                        }
+                        onClick={() => setVariant(variant === v.id ? "" : v.id)}
                       >
-                        <strong>{x.name}</strong>
+                        <strong>{variantLabel(s, v.id)}</strong>
                         <Badge>
-                          {devices.filter((d) => d.supplierId === x.id).length}{" "}
+                          {devices.filter((d) => d.variantId === v.id).length}{" "}
                           devices
                         </Badge>
                       </button>
                     ))}
                 </Section>
-              )}
-              <Section
-                title="Variant breakdown"
-                subtitle="Combine a variant with the supplier filter"
-              >
-                {s.variants
-                  .filter((v) => v.modelId === model.id)
-                  .map((v) => (
-                    <button
-                      key={v.id}
-                      className="list-row"
-                      style={{
-                        width: "100%",
-                        border: 0,
-                        background: "white",
-                        textAlign: "left",
-                      }}
-                      onClick={() => setVariant(variant === v.id ? "" : v.id)}
-                    >
-                      <strong>{variantLabel(s, v.id)}</strong>
-                      <Badge>
-                        {devices.filter((d) => d.variantId === v.id).length}{" "}
-                        devices
-                      </Badge>
-                    </button>
-                  ))}
-              </Section>
-            </div>
-          )}
-        </>
-      )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </>
   );
 }

@@ -1,10 +1,11 @@
+import { selectOption, switchAccount } from "../fixtures/select";
 import { expect, test, type Page } from "@playwright/test";
-import { createSeed } from "../../src/domain/seed";
+import { createSeed } from "../fixtures/seed";
 import { today, transact } from "../../src/domain/engine";
 import { customerBalance, saleSettlement } from "../../src/domain/customers";
 import type { Command, DemoState } from "../../src/domain/types";
 
-const storageKey = "brother-telecom-demo-v1";
+const storageKey = "brother-telecom-workspace-v1";
 const customerId = "collection-list-customer";
 const customerName = "List Collection Z";
 const widths = [320, 360, 390, 480, 768, 820, 1024, 1280, 1440];
@@ -150,7 +151,7 @@ test("customer-row collection settles inactive dues and reconciles the 50,000 to
   await expect(dialog).toContainText(customerName);
   await expect(
     dialog.getByRole("combobox", { name: "Oldest unpaid invoices first" }),
-  ).toHaveValue("");
+  ).toHaveText("Oldest unpaid invoices first");
   await dialog.getByLabel("Collection amount", { exact: true }).fill("60000");
   await dialog
     .getByRole("button", { name: "Save collection", exact: true })
@@ -211,10 +212,12 @@ test("sales-row collection targets the clicked invoice after filtering and sorti
   const allocation = page
     .getByRole("dialog")
     .getByRole("combobox", { name: "Oldest unpaid invoices first" });
-  await expect(allocation).toHaveValue(ids[1]);
-  await expect(allocation.locator("option")).toHaveCount(3);
-  await allocation.selectOption("");
-  await allocation.selectOption(ids[1]);
+  await expect(allocation).toContainText(ids[1]);
+  await allocation.click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(3);
+  await allocation.press("Escape");
+  await selectOption(allocation, "");
+  await selectOption(allocation, ids[1]);
   await page.getByLabel("Collection amount", { exact: true }).fill("30000");
   await page
     .getByRole("button", { name: "Save collection", exact: true })
@@ -287,9 +290,7 @@ test("collection actions stay hidden for Staff, settled and cancelled records", 
   await expect(
     page.getByRole("button", { name: /Collect payment/ }),
   ).toHaveCount(0);
-  await page
-    .getByLabel("Switch account", { exact: true })
-    .selectOption("staff");
+  await switchAccount(page, "staff");
   // Keep genuine unpaid owner invoices in storage when checking Staff visibility.
   await page.evaluate(
     ({ data, key }) =>
@@ -340,7 +341,9 @@ test("populated list actions and collection dialogs fit all nine widths and rest
       const dialog = page.getByRole("dialog");
       await expect(
         dialog.getByRole("combobox", { name: "Oldest unpaid invoices first" }),
-      ).toHaveValue(route === "/customers" ? "" : ids[0]);
+      ).toContainText(
+        route === "/customers" ? "Oldest unpaid invoices first" : ids[0],
+      );
       await dialog
         .getByLabel("Collection amount", { exact: true })
         .fill("30000");

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { test, expect } from "../fixtures/browser";
+import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 async function enter(page: Page, role = "Owner") {
@@ -15,7 +16,7 @@ async function enter(page: Page, role = "Owner") {
 async function stock(page: Page) {
   return page.evaluate(() => {
     const { data } = JSON.parse(
-      localStorage.getItem("brother-telecom-demo-v1")!,
+      localStorage.getItem("brother-telecom-workspace-v1")!,
     );
     return data.devices.filter(
       (d: { variantId: string; status: string }) =>
@@ -32,8 +33,12 @@ async function prepareCredit(
   const phones = await stock(page);
   await page.goto("/sales/new");
   for (const phone of phones.slice(0, count)) {
-    await page.getByLabel("Checkout IMEI").fill(phone.imei1);
-    await page.getByRole("button", { name: "Add device", exact: true }).click();
+    await page
+      .getByLabel("Search available phones by model, variant or IMEI")
+      .fill(phone.imei1);
+    await page
+      .getByLabel("Search available phones by model, variant or IMEI")
+      .press("Enter");
   }
   const search = page.getByRole("combobox", {
     name: "Search customer name or mobile",
@@ -50,16 +55,14 @@ async function prepareCredit(
   await page
     .getByLabel("Customer mobile", { exact: true })
     .fill("+880 1711-223344");
-  await page
-    .getByRole("combobox", { name: "Payment terms", exact: true })
-    .selectOption("Credit sale");
+  await page.getByRole("radio", { name: "Credit sale", exact: true }).check();
   await page.getByLabel("Repayment date", { exact: true }).fill("2027-01-15");
   await page.getByLabel("Received amount", { exact: true }).fill(received);
   return phones;
 }
 async function snapshot(page: Page) {
   return page.evaluate(() =>
-    JSON.parse(localStorage.getItem("brother-telecom-demo-v1")!),
+    JSON.parse(localStorage.getItem("brother-telecom-workspace-v1")!),
   );
 }
 
@@ -69,7 +72,8 @@ test("atomic contact, credit sale, later collection, reports and frozen invoice 
   await enter(page);
   const original = await snapshot(page);
   await prepareCredit(page);
-  await page.getByRole("button", { name: "Save & Print", exact: true }).click();
+  await page.getByRole("button", { name: "Preview invoice", exact: true }).click();
+  await page.getByRole("button", {name:"Confirm sale", exact:true}).click();
   await expect(page).toHaveURL(/\/sales\/BT-\d+\/invoice/);
   const invoiceId = page.url().split("/").at(-2)!;
   const posted = await snapshot(page);
@@ -164,7 +168,8 @@ test("two-device credit return credits invoice due before cash refund", async ({
     "120000",
     2,
   );
-  await page.getByRole("button", { name: "Save & Print", exact: true }).click();
+  await page.getByRole("button", { name: "Preview invoice", exact: true }).click();
+  await page.getByRole("button", {name:"Confirm sale", exact:true}).click();
   await expect(page).toHaveURL(/\/invoice$/);
   const id = page.url().split("/").at(-2)!;
   await page.goto(`/sales/${id}`);
@@ -202,7 +207,7 @@ test("failed sale and blocked storage preserve draft without creating inline cus
   await page
     .locator("form")
     .evaluate((form) => ((form as HTMLFormElement).noValidate = true));
-  await page.getByRole("button", { name: "Save & Print", exact: true }).click();
+  await page.getByRole("button", { name: "Preview invoice", exact: true }).click();
   await expect(
     page.getByText(
       "Repayment date must be valid and cannot precede the sale date.",
@@ -216,7 +221,8 @@ test("failed sale and blocked storage preserve draft without creating inline cus
       throw Error("Quota");
     };
   });
-  await page.getByRole("button", { name: "Save & Print", exact: true }).click();
+  await page.getByRole("button", { name: "Preview invoice", exact: true }).click();
+  await page.getByRole("button", {name:"Confirm sale", exact:true}).click();
   await expect(page.getByText(/No changes were committed/)).toBeVisible();
   expect((await snapshot(page)).data).toEqual(before.data);
   await expect(page.getByLabel("Customer name *", { exact: true })).toHaveValue(
@@ -268,7 +274,7 @@ test("staff customer access excludes financial history, other sellers and credit
   ).toBeVisible();
   await page.goto("/sales/new");
   await expect(
-    page.getByRole("combobox", { name: "Payment terms", exact: true }),
+    page.getByRole("radio", { name: "Credit sale", exact: true }),
   ).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "Search customer name or mobile" })
@@ -301,11 +307,18 @@ test("existing mobile lookup, duplicate warnings and standalone checkout dialogs
   await expect(
     page.getByRole("button", { name: "Edit customer", exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel("Customer name *", { exact: true })).toHaveCount(
-    0,
+  await expect(page.getByLabel("Customer name", { exact: true })).toHaveValue(
+    customer.name,
   );
-  await page.getByLabel("Checkout IMEI").fill(phones[0].imei1);
-  await page.getByRole("button", { name: "Add device", exact: true }).click();
+  await expect(
+    page.getByLabel("Customer name", { exact: true }),
+  ).toHaveAttribute("readonly", "");
+  await page
+    .getByLabel("Search available phones by model, variant or IMEI")
+    .fill(phones[0].imei1);
+  await page
+    .getByLabel("Search available phones by model, variant or IMEI")
+    .press("Enter");
   await page.getByRole("button", { name: "New customer", exact: true }).click();
   let dialog = page.getByRole("dialog");
   await dialog
@@ -349,7 +362,8 @@ test("existing mobile lookup, duplicate warnings and standalone checkout dialogs
   expect((await snapshot(page)).data.sales.length).toBe(
     before.data.sales.length,
   );
-  await page.getByRole("button", { name: "Save & Print", exact: true }).click();
+  await page.getByRole("button", { name: "Preview invoice", exact: true }).click();
+  await page.getByRole("button", {name:"Confirm sale", exact:true}).click();
   await expect(page).toHaveURL(/\/invoice$/);
   const posted = await snapshot(page);
   expect(posted.data.customers.length).toBe(saved.data.customers.length);

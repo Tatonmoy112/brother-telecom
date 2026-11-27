@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "../fixtures/browser";
+import type { Page } from "@playwright/test";
 
 const widths = [320, 360, 390, 480, 768, 820, 1024, 1280, 1440];
 const routes = [
@@ -140,23 +141,28 @@ for (const width of widths) {
   });
 }
 
-test("sale dropdowns are clickable, reposition and preserve values through resizing", async ({
+test("visible phone list and customer search preserve checkout values through resizing", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await enter(page);
   await page.goto("/sales/new");
-  const input = page.getByRole("combobox", {
-    name: "Search available device / IMEI",
+  const input = page.getByRole("textbox", {
+    name: "Search available phones by model, variant or IMEI",
+  });
+  const stock = page.getByRole("list", {
+    name: "Available phones",
+    exact: true,
   });
   await input.fill("iPhone");
-  await (await usableOptions(page)).click();
+  await stock.getByRole("button").first().click();
   await page.getByLabel("Selling price 1").fill("1234567.89");
-  await page
-    .getByRole("combobox", { name: "Search customer name or mobile" })
-    .fill("A client with a longer name for responsive validation");
+  const customer = page.getByRole("combobox", {
+    name: "Search customer name or mobile",
+  });
+  await customer.fill("A client with a longer name for responsive validation");
   await input.fill("Pixel");
-  await (await usableOptions(page)).click();
+  await stock.getByRole("button").first().click();
   await page.getByLabel("Received amount", { exact: true }).fill("1");
   await expect(
     page.getByText(
@@ -167,26 +173,29 @@ test("sale dropdowns are clickable, reposition and preserve values through resiz
     await page.setViewportSize({ width, height: 844 });
     await contained(page);
     await expect(page.getByLabel("Selling price 1")).toHaveValue("1234567.89");
+    await expect(
+      page.getByLabel("Customer name *", { exact: true }),
+    ).toHaveValue("A client with a longer name for responsive validation");
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await input.fill("iPhone");
-  await usableOptions(page);
-  await page.screenshot({ path: "artifacts/responsive-sale-dropdown.png" });
-  await input.press("ArrowDown");
-  await input.press("Enter");
+  await stock.getByRole("button").first().click();
   await expect(page.getByText("3 individual devices selected")).toBeVisible();
-  await input.fill("iPhone");
+  await customer.fill("Arman");
   await usableOptions(page);
+  await page.screenshot({
+    path: "artifacts/responsive-sale-customer-search.png",
+  });
   await page.setViewportSize({ width: 320, height: 480 });
-  await input.scrollIntoViewIfNeeded();
+  await customer.scrollIntoViewIfNeeded();
   await usableOptions(page);
-  await input.press("Escape");
+  await customer.press("Escape");
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Save & Print" })
+    .getByRole("button", { name: "Preview invoice" })
     .scrollIntoViewIfNeeded();
   await expect(
-    page.getByRole("button", { name: "Save & Print" }),
+    page.getByRole("button", { name: "Preview invoice" }),
   ).toBeInViewport();
   await contained(page);
 });
@@ -200,7 +209,9 @@ test("purchase lines, expanded device fields and summary fit narrow screens", as
   await page.getByLabel("Quantity for item 1").fill("2");
   await page.getByLabel("Purchase rate for item 1").fill("100000");
   await page.getByRole("button", { name: "Add product line" }).click();
-  await page.locator(".device-input details summary").first().click();
+  await expect(
+    page.getByLabel("Item 1 device 1 serial number", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Fill IMEI fields" }).click();
   for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
@@ -262,12 +273,15 @@ test("drawer, collapsed sidebar, global search and short dialogs remain accessib
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("summary sticks only when it fits the workspace and invoice columns scroll locally", async ({
+test("purchase summary sticks only when it fits, sale checkout follows payment, and invoice columns scroll locally", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1200 });
   await enter(page);
   await page.goto("/sales/new");
+  await expect(page.locator(".summary-card")).toHaveCSS("position", "static");
+  await expect(page.locator(".summary-card h2")).toHaveText("4. Checkout");
+  await page.goto("/inventory/purchases/new");
   await expect(page.locator(".transaction-layout")).toHaveAttribute(
     "data-summary-sticky",
     "true",
@@ -300,9 +314,11 @@ test("summary sticks only when it fits the workspace and invoice columns scroll 
 test("long names, descriptions and references wrap within detail cards and headers", async ({
   page,
 }) => {
+  // Twenty detail-page/viewport combinations retain every containment assertion.
+  test.setTimeout(120000);
   await enter(page);
   const deviceId = await page.evaluate(() => {
-    const key = "brother-telecom-demo-v1";
+    const key = "brother-telecom-workspace-v1";
     const saved = JSON.parse(localStorage.getItem(key)!);
     const long = "LongUnbrokenName".repeat(12);
     saved.data.users[0].name = long;
@@ -332,7 +348,8 @@ test("long names, descriptions and references wrap within detail cards and heade
 test("date and select filters align in consistent columns at every viewport", async ({
   page,
 }) => {
-  test.setTimeout(120000);
+  // Nine widths across every filterable route also runs beside the clean-start audit.
+  test.setTimeout(300000);
   await enter(page);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
@@ -346,7 +363,7 @@ test("date and select filters align in consistent columns at every viewport", as
       await expect(page.locator(".filter-bar")).toBeVisible();
       await contained(page);
       const sizes = await page
-        .locator('.filter-bar > .select-wrap, .filter-bar > input[type="date"]')
+        .locator(".filter-bar > .select-wrap, .filter-bar > .date-picker")
         .evaluateAll((elements) =>
           elements.map((el) => el.getBoundingClientRect().width),
         );

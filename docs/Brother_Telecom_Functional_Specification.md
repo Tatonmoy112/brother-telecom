@@ -7,6 +7,12 @@
 
 ---
 
+## Frontend presentation workspace
+
+The frontend starts with empty business records. Branding, configuration, attribute choices and generic Owner/Staff access remain available. User-entered purchases, suppliers, products, customers, sales and payments persist across browser refreshes and restarts in localStorage under `brother-telecom-workspace-v1` (state version 1). No sample activity is generated automatically. The previous `brother-telecom-demo-v1` workspace is left untouched and is not imported.
+
+Reset workspace clears business records and linked histories after confirmation, retaining business settings, accounts, permissions and the next invoice number. Numerical scenarios below are acceptance examples entered during verification; they are not preloaded records. Populated verification fixtures are separate from runtime initialization. These presentation defaults supersede earlier seeded-start assumptions.
+
 ## 1. System Overview
 
 ### 1.1 Purpose
@@ -772,7 +778,9 @@ Business rules:
 
 ### 6.3 Complete Sale
 
-Primary action: Save & Print.
+Primary action: Preview invoice, followed by Confirm sale in the preview dialog. Preview validates without changing stock, balances, customer records or invoice numbering. Confirmation revalidates the workspace, posts atomically and opens the saved invoice with explicit Print and Download PDF actions.
+
+Positive bank transfers require a bank name and transaction ID; positive mobile-wallet payments require an MFS/provider name and transaction ID. Receiving account numbers, account holders and bank branches are optional strings. These tracking fields apply to purchases, sales, supplier payments, customer collections and monetary refunds. Customer documents mask account numbers. Historical records without tracking fields remain valid.
 
 Before completing the sale, the system must:
 
@@ -1408,5 +1416,5 @@ END OF DOCUMENT
 - Payment status (Paid, Partially Paid, Unpaid, Overdue) is separate from sale lifecycle. Later collections affect cash/payment reports and receivables, never sales revenue or gross profit. Sale/return events recognize revenue and acquisition cost on their event date.
 - Documents display original payment, later collections, returns, due reductions, cash refunds, repayment date and current payment status/due with a calculation date. Preserve original invoice prices and business/customer snapshots. Exclude suppliers, costs, profit and internal notes.
 - Owner dashboard includes current customer outstanding and overdue balances. Customer Dues / Aging supports as-of date, customer/invoice links, filtered CSV/Excel and printing.
-- Customer migration is independently versioned while keeping workspace version/storage key unchanged. Backfill by identifiable normalized mobile, keep ambiguous name-only contacts separate and leave walk-ins unlinked. Preserve historical payments, invoice text, references, settings and zero paid balances. Validate, recheck storage, retain original records on failure and do not repeat migration on refresh.
+- Customer schema compatibility is independently versioned while keeping state version 1. The clean frontend workspace uses brother-telecom-workspace-v1 without importing the previous storage key. Backfill by identifiable normalized mobile, keep ambiguous name-only contacts separate and leave walk-ins unlinked. Preserve historical payments, invoice text, references, settings and zero paid balances. Validate, recheck storage, retain original records on failure and do not repeat migration on refresh.
 - No customer prepaid balances, opening balances, credit limits, interest, installment schedules, automated reminders or collection editing/deletion in this phase.

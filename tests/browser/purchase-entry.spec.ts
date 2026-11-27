@@ -1,6 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { selectOption } from "../fixtures/select";
+import { test, expect } from "../fixtures/browser";
+import type { Page } from "@playwright/test";
 
-const storageKey = "brother-telecom-demo-v1";
+const storageKey = "brother-telecom-workspace-v1";
 async function workspace(page: Page) {
   return page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key)!).data,
@@ -37,7 +39,9 @@ async function inlineProduct(page: Page, item = 1) {
   }
 }
 async function rateAndImeis(page: Page) {
-  await page.getByLabel("Purchase rate for item 1", { exact: true }).fill("100000");
+  await page
+    .getByLabel("Purchase rate for item 1", { exact: true })
+    .fill("100000");
   await page
     .getByRole("button", { name: "Fill IMEI fields", exact: true })
     .click();
@@ -69,7 +73,6 @@ test("typed supplier and product save together, recover from invalid IMEI and re
   await supplier.press("Tab");
   await expect(supplier).toHaveValue("New Wholesale Partner");
   await expect(page.getByText("New supplier", { exact: true })).toBeVisible();
-  await page.getByText("Additional details", { exact: true }).click();
   await page.getByLabel("Mobile number", { exact: true }).fill("01888999001");
   await page.getByLabel("Contact person", { exact: true }).fill("Fahim");
   await page
@@ -78,11 +81,7 @@ test("typed supplier and product save together, recover from invalid IMEI and re
   await inlineProduct(page);
   await page.getByLabel("Quantity for item 1", { exact: true }).fill("2");
   await rateAndImeis(page);
-  await page
-    .getByText("Paid at purchase", { exact: true })
-    .locator("..")
-    .getByRole("spinbutton")
-    .fill("120000");
+  await page.getByLabel("Paid at purchase", { exact: true }).fill("120000");
   await page.getByLabel("Item 1 device 1 IMEI 1", { exact: true }).fill("123");
   await page
     .getByRole("button", { name: "Save purchase", exact: true })
@@ -124,13 +123,17 @@ test("typed supplier and product save together, recover from invalid IMEI and re
   ).toBeVisible();
   expect(saved.settings).toEqual(before.settings);
   await page.goto("/inventory");
-  await page.getByLabel("All regions", { exact: true }).selectOption("EU");
-  await page
-    .getByLabel("All colors", { exact: true })
-    .selectOption("Forest Green");
-  await expect(
-    page.getByRole("link", { name: "Fairphone 6", exact: true }),
-  ).toBeVisible();
+  await selectOption(page.getByLabel("All regions", { exact: true }), "EU");
+  await selectOption(
+    page.getByLabel("All colors", { exact: true }),
+    "Forest Green",
+  );
+  const receivedPhones = page.getByRole("link", {
+    name: "Fairphone 6",
+    exact: true,
+  });
+  await expect(receivedPhones).toHaveCount(2);
+  await expect(receivedPhones.first()).toBeVisible();
   const model = saved.models.find(
     (record: { name: string }) => record.name === "Fairphone 6",
   );
@@ -138,12 +141,12 @@ test("typed supplier and product save together, recover from invalid IMEI and re
   await page.getByRole("button", { name: /^Edit 512 GB/ }).click();
   await expect(
     page.getByRole("dialog").getByLabel("Select color", { exact: true }),
-  ).toHaveValue("Forest Green");
+  ).toHaveText("Forest Green");
   await expect(
     page
       .getByRole("dialog")
       .getByLabel("Select market / region", { exact: true }),
-  ).toHaveValue("EU");
+  ).toHaveText("EU");
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.goto("/inventory/purchases/new");
   await page
@@ -169,14 +172,15 @@ test("inline values survive all responsive widths, item removal and abandoning a
     .getByRole("button", { name: "Add product line", exact: true })
     .click();
   await inlineProduct(page, 2);
-  await page.getByLabel("Purchase rate for item 2", { exact: true }).fill("100000");
+  await page
+    .getByLabel("Purchase rate for item 2", { exact: true })
+    .fill("100000");
   await page
     .getByRole("button", { name: "Remove purchase item 1", exact: true })
     .click();
   await expect(
     page.getByLabel("Model for item 1", { exact: true }),
   ).toHaveValue("Fairphone 6");
-  await page.getByText("Additional product details", { exact: true }).click();
   await page
     .getByLabel("Model code for item 1", { exact: true })
     .fill("FP6-EU");
@@ -226,7 +230,6 @@ test("new product search action and keyboard selection reuse existing values and
   await expect(page.getByText("New supplier", { exact: true })).toHaveCount(0);
   await supplier.fill("Different Supplier");
   await supplier.press("Escape");
-  await page.getByText("Additional details", { exact: true }).click();
   await page
     .getByLabel("Mobile number", { exact: true })
     .fill(before.suppliers[0].phone);
@@ -316,11 +319,11 @@ test("retained supplier and product dialogs select their saved records on the in
 }) => {
   await enter(page);
   await page
-    .getByRole("button", { name: "+ Create supplier", exact: true })
+    .getByRole("button", { name: "Create supplier", exact: true })
     .click();
   await page
     .getByRole("dialog")
-    .getByLabel("Supplier / business name *", { exact: true })
+    .getByLabel("Supplier / business name", { exact: true })
     .fill("Dialog Supply Partner");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -333,11 +336,11 @@ test("retained supplier and product dialogs select their saved records on the in
   const first = page.locator(".purchase-line").first();
   await first.getByRole("button", { name: "+ Model", exact: true }).click();
   let dialog = page.getByRole("dialog");
+  await selectOption(dialog.getByLabel("Select brand", { exact: true }), {
+    label: "Apple",
+  });
   await dialog
-    .getByLabel("Select brand", { exact: true })
-    .selectOption({ label: "Apple" });
-  await dialog
-    .getByLabel("Model name *", { exact: true })
+    .getByLabel("Model name", { exact: true })
     .fill("iPhone Special Edition");
   await dialog
     .getByRole("button", { name: "Save changes", exact: true })
@@ -347,20 +350,23 @@ test("retained supplier and product dialogs select their saved records on the in
     dialog.getByRole("heading", { name: "New product variant", exact: true }),
   ).toBeVisible();
   const records = await workspace(page);
-  const model = records.models.find(
-    (record: { name: string }) => record.name === "iPhone Special Edition",
-  );
+  expect(
+    records.models.some(
+      (record: { name: string }) => record.name === "iPhone Special Edition",
+    ),
+  ).toBe(true);
   await expect(
     dialog.getByLabel("Select product model", { exact: true }),
-  ).toHaveValue(model.id);
+  ).toHaveText("iPhone Special Edition");
   for (const [field, value] of [
     ["Storage", "256 GB"],
     ["Color", "Silver"],
     ["Market / region", "Global"],
   ]) {
-    await dialog
-      .getByLabel(`Select ${field.toLowerCase()}`, { exact: true })
-      .selectOption({ label: value });
+    await selectOption(
+      dialog.getByLabel(`Select ${field.toLowerCase()}`, { exact: true }),
+      { label: value },
+    );
   }
   await dialog
     .getByRole("button", { name: "Save changes", exact: true })
