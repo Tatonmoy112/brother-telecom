@@ -56,6 +56,10 @@ Storage failures do not claim success or commit partial records. Invalid saved s
 
 Both forms share responsive field grids and stack on phones. Standard dropdowns and calendars support keyboard navigation. Use Manage tabs on other modules to choose visible sections; preferences save per account separately from business data. Reset workspace retains them. Stock aging remains available; credit-related settings and reports have been removed.
 
+Screens from 1024px to 1920px use compact desktop sizing, including Full HD laptops. Wider screens also use it when viewport height is 900px or less. The compact workspace has a 224px sidebar (56px collapsed), 48px header, 16px page titles, 30px inputs, 28px buttons, and 10px card padding. Dialogs and floating menus share the same sizing. Mobile controls and spacious large-monitor layouts retain their original sizing; browser zoom and CSS scaling are not used.
+
+At 1366 × 768, all five dashboard metrics fit in one row. In compact layouts, purchase and sale details appear beside a 280px checkout summary once the workspace has 900px of usable width. Spacious layouts retain the 310px summary and 960px threshold. The summary follows scrolling only when its full height fits on screen; smaller workspaces stack it beneath the details. Normal vertical scrolling remains available, and field grids adapt to the actual column width, including when navigation is collapsed. Invoice print and PDF dimensions are unchanged.
+
 Invoice previews, A4 printing and Download PDF share the same customer-facing document. PDFs retain selectable text, embedded Outfit fonts, proportional logos and repeated headers across pages. The font license is in `public/fonts/OFL.txt`.
 
 ## Verification
@@ -68,6 +72,6 @@ npm run build
 npm run test:e2e
 ```
 
-Browser tests use installed Google Chrome. Set `PLAYWRIGHT_EXTERNAL_SERVER=1` to reuse a running server. Fixtures in `tests/fixtures` are explicitly loaded by populated tests and never imported by application initialization. Review screenshots are written to ignored `artifacts/`; update visual baselines only after reviewing intentional changes.
+Browser tests use installed Google Chrome. Set `PLAYWRIGHT_EXTERNAL_SERVER=1` to reuse a running server; `PLAYWRIGHT_BASE_URL` optionally supplies its address when it uses another port. Fixtures in `tests/fixtures` are explicitly loaded by populated tests and never imported by application initialization. Review screenshots are written to ignored `artifacts/`; update visual baselines only after reviewing intentional changes.
 
 This remains a frontend simulation with browser-local persistence. It has no shared database, real authentication, server authorization or remote payment integration. Production hosting and backend infrastructure are separate work.

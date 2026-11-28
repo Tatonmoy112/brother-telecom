@@ -119,7 +119,8 @@ export function TransactionLayout({ children }: { children: ReactNode }) {
         parseFloat(padding.paddingTop) -
         parseFloat(padding.paddingBottom);
       setSticky(
-        grid.clientWidth >= 960 && summary.offsetHeight + 16 <= availableHeight,
+        getComputedStyle(grid).gridTemplateColumns.split(" ").length === 2 &&
+          summary.offsetHeight + 16 <= availableHeight,
       );
     };
     const observer = new ResizeObserver(measure);
@@ -176,14 +177,16 @@ export function Section({
   subtitle,
   action,
   children,
+  className,
 }: {
   title: string;
   subtitle?: string;
   action?: ReactNode;
   children: ReactNode;
+  className?: string;
 }) {
   return (
-    <Card>
+    <Card className={className}>
       <div className="section-heading">
         <div>
           <h2>{title}</h2>

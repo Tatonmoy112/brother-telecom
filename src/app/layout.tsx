@@ -5,6 +5,7 @@ import "@fontsource/outfit/500.css";
 import "@fontsource/outfit/600.css";
 import "@fontsource/outfit/700.css";
 import "./globals.css";
+import "./workspace-density.css";
 export const metadata: Metadata = {
   title: "Brother Telecom | Shop Management",
   description:

@@ -190,10 +190,10 @@ test("every report and settings section remains reachable at phone, tablet and d
   }
 });
 
-test("reference typography, theme and sidebar dimensions match the selected s1 defaults", async ({
+test("spacious desktop retains reference typography, theme and sidebar dimensions", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 2560, height: 1440 });
   await enter(page);
   await expect(page.locator("body")).toHaveCSS("font-size", "13px");
   await expect(page.locator(".page-head h1")).toHaveCSS("font-size", "20px");

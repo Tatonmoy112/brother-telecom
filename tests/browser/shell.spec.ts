@@ -74,9 +74,9 @@ for (const width of [320, 360, 390, 480, 768, 820, 1024, 1280, 1440]) {
           includeHidden: true,
         }),
       ).toBeHidden();
-      await expect(page.locator(".sidebar")).toHaveCSS("width", "288px");
+      await expect(page.locator(".sidebar")).toHaveCSS("width", "224px");
       await toggle.click();
-      await expect(page.locator(".sidebar")).toHaveCSS("width", "64px");
+      await expect(page.locator(".sidebar")).toHaveCSS("width", "56px");
       await contained(page);
       await toggle.click();
     }
@@ -180,9 +180,9 @@ test("shell controls preserve sale and purchase drafts and never change business
   await page.setViewportSize({ width: 390, height: 700 });
   await page.getByRole("button", { name: "Toggle navigation" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByLabel("Customer address", { exact: true })).toHaveValue(
-    "Keep this unfinished sale",
-  );
+  await expect(
+    page.getByLabel("Customer address", { exact: true }),
+  ).toHaveValue("Keep this unfinished sale");
   await page.goto("/inventory/purchases/new");
   const notes = page.getByLabel("Bill number", { exact: true });
   await notes.fill("Keep this unfinished purchase");
@@ -257,10 +257,17 @@ test("footer fills short pages, scrolls after long pages and is excluded from pr
   const footer = page.locator(".footer");
   await expect(footer).toBeInViewport();
   const contentBox = (await page.locator(".content").boundingBox())!;
+  const bottomPadding = await page
+    .locator(".content")
+    .evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
   const footerBox = (await footer.boundingBox())!;
   expect(
     Math.abs(
-      contentBox.y + contentBox.height - 16 - footerBox.y - footerBox.height,
+      contentBox.y +
+        contentBox.height -
+        bottomPadding -
+        footerBox.y -
+        footerBox.height,
     ),
   ).toBeLessThan(3);
   await page.goto("/sales/new");

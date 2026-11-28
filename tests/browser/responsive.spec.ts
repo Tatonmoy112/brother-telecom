@@ -2,7 +2,7 @@ import { saleDraft, purchaseDraft } from "../fixtures/transactions";
 import { test, expect } from "../fixtures/browser";
 import type { Page } from "@playwright/test";
 
-const widths = [320, 360, 390, 480, 768, 820, 1024, 1280, 1440];
+const widths = [320, 360, 390, 480, 768, 820, 1024, 1280, 1366, 1440];
 const routes = [
   "dashboard",
   "suppliers",
@@ -108,7 +108,7 @@ async function usableOptions(page: Page) {
 for (const width of widths) {
   test(`all modules and detail views fit ${width}px`, async ({ page }) => {
     test.setTimeout(240000);
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: width === 1366 ? 768 : 900 });
     await enter(page);
     for (const route of routes) {
       await test.step(route, async () => {
@@ -247,7 +247,7 @@ test("drawer, collapsed sidebar, global search and short dialogs remain accessib
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("entry actions follow their details and invoice columns scroll locally", async ({
+test("entry summaries stay reachable and invoice columns scroll locally", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1200 });
@@ -263,8 +263,9 @@ test("entry actions follow their details and invoice columns scroll locally", as
       .getByRole("button", { name: "Preview invoice", exact: true }),
   ).toBeVisible();
   await page.goto("/inventory/purchases/new");
+  await expect(page.locator(".entry-checkout")).toHaveCSS("position", "sticky");
+  await page.setViewportSize({ width: 1600, height: 220 });
   await expect(page.locator(".entry-checkout")).toHaveCSS("position", "static");
-  await page.setViewportSize({ width: 1600, height: 500 });
   await page
     .getByRole("button", { name: "Save purchase", exact: true })
     .scrollIntoViewIfNeeded();

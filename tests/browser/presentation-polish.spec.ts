@@ -39,9 +39,19 @@ test("empty Products uses a full-width card with appropriate creation actions", 
   for (const width of [320, 360, 390, 480, 768, 820, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 400 : 800 });
     await fits(page);
-    const grid = (await page.locator(".product-grid").boundingBox())!;
-    const card = (await page.locator(".catalog-empty").boundingBox())!;
-    expect(Math.abs(grid.width - card.width)).toBeLessThan(2);
+    await expect
+      .poll(() =>
+        page
+          .locator(".product-grid")
+          .evaluate((grid) =>
+            Math.abs(
+              grid.getBoundingClientRect().width -
+                grid.querySelector(".catalog-empty")!.getBoundingClientRect()
+                  .width,
+            ),
+          ),
+      )
+      .toBeLessThan(2);
     const button = page.getByRole("button", {
       name: "Manage tabs",
       exact: true,

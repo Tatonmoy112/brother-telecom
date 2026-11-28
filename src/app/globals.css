@@ -3820,17 +3820,23 @@ textarea {
 
 /* Shared purchase and sale entry fields. */
 .transaction-entry { max-width: 1320px; margin-inline: auto; }
-.entry-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.entry-fields > *, .transaction-entry .card, .phone-entry { min-width: 0; }
+.entry-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.entry-fields > *, .entry-details, .transaction-entry .card, .phone-entry { min-width: 0; }
+.entry-field-container, .phone-entry { container: entry-fields / inline-size; }
 .phone-entry { border: 1px solid #e8edf4; border-radius: 12px; padding: 20px; background: #fcfdff; }
 .phone-entry-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .phone-entry-heading h3 { font-size: 14px; font-weight: 600; }
-.entry-checkout { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 24px; background: white; border: 1px solid #e8edf4; border-radius: 14px; }
 .entry-checkout small { color: #708097; }
-.entry-checkout p { margin-top: 8px; font-size: 15px; }
-.entry-checkout strong { margin-left: 16px; font-size: 22px; color: #344f88; }
-.entry-payment { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; }
+.entry-payment { display: flex; flex-direction: column; gap: 16px; }
 .entry-payment .btn-primary { width: 100%; margin-top: 20px; }
 .entry-payment .muted { color: #708097; font-size: 12px; }
-@media (max-width: 900px) { .entry-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .entry-fields, .entry-payment { grid-template-columns: minmax(0, 1fr); gap: 16px; } .phone-entry { padding: 14px; } .entry-checkout { align-items: stretch; flex-direction: column; padding: 18px; } .entry-checkout strong { display: block; margin: 6px 0 0; } }
+@container entry-fields (min-width: 380px) {
+  .entry-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container entry-fields (min-width: 600px) {
+  .entry-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .entry-fields { gap: 16px; }
+  .phone-entry { padding: 14px; }
+}

@@ -1,0 +1,526 @@
+/* One desktop density layer, shared by the workspace and its portalled controls. */
+@media screen and (min-width: 1024px) and (max-width: 1920px),
+  screen and (min-width: 1921px) and (max-height: 900px) {
+  :root {
+    --workspace-font: 12px;
+    --workspace-field-font: 11px;
+    --workspace-control-height: 30px;
+    --workspace-button-height: 28px;
+    --workspace-gap: 8px;
+    --workspace-card-padding: 10px;
+    --workspace-sidebar-width: 224px;
+    --workspace-summary-width: 280px;
+  }
+
+  body:has(.app-layout) {
+    font-size: var(--workspace-font);
+  }
+  .app-layout .sidebar {
+    width: var(--workspace-sidebar-width);
+    padding: 10px;
+  }
+  .app-layout.collapsed .sidebar {
+    width: 56px;
+    padding: 10px 8px;
+  }
+  .app-layout .sidebar > .brand {
+    gap: 8px;
+    padding: 0 4px 12px;
+  }
+  .app-layout.collapsed .sidebar > .brand {
+    padding: 0 4px 12px;
+  }
+  .app-layout .brand-mark {
+    width: 28px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .app-layout .brand-mark svg {
+    width: 18px;
+    height: 18px;
+  }
+  .app-layout .brand strong {
+    font-size: 16px;
+  }
+  .app-layout .brand small {
+    letter-spacing: 1.1px;
+  }
+  .app-layout .sidebar-navigation {
+    padding-top: 8px;
+  }
+  .app-layout .nav-caption {
+    margin: 2px 8px 8px;
+  }
+  .app-layout .sidebar nav > .tooltip-anchor {
+    margin-block: 2px;
+  }
+  .app-layout .nav-item {
+    min-height: 32px;
+    padding: 4px 6px;
+    gap: 8px;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+  .app-layout .nav-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+  .app-layout .nav-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+  .app-layout .nav-item > svg {
+    width: 14px;
+    height: 14px;
+  }
+  .app-layout.collapsed .nav-item {
+    padding-inline: 4px;
+  }
+  .app-layout .shop-card {
+    padding: 8px;
+  }
+
+  .app-layout .topbar {
+    min-height: 48px;
+    padding: 7px 10px;
+    gap: 10px;
+  }
+  .app-layout .topbar-left,
+  .app-layout .topbar-right {
+    gap: 10px;
+  }
+  .app-layout .topbar .navigation-toggle {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    border-radius: 7px;
+  }
+  .app-layout .topbar .search-input {
+    height: var(--workspace-control-height);
+    border-radius: 7px;
+  }
+  .app-layout .topbar-search {
+    flex-basis: 280px;
+  }
+  .app-layout .topbar-date {
+    font-size: 11px;
+  }
+  .app-layout .account-trigger {
+    min-height: 32px;
+    max-width: 200px;
+    padding: 2px 7px;
+    gap: 6px;
+    border-radius: 7px;
+  }
+  .app-layout .account-trigger-copy {
+    line-height: 1.2;
+  }
+  .app-layout .account-trigger-copy strong {
+    font-size: 11px;
+  }
+  .app-layout .account-trigger .avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .app-layout .content {
+    padding: 10px;
+  }
+  .app-layout .page-head {
+    padding: 10px;
+    margin-bottom: 10px;
+    gap: 10px;
+    border-radius: 10px;
+  }
+  .app-layout .page-head h1 {
+    font-size: 16px;
+    letter-spacing: -0.3px;
+  }
+  .app-layout .page-head p {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .app-layout .breadcrumbs {
+    font-size: 10px;
+    margin-top: 2px;
+  }
+  .app-layout .card {
+    border-radius: 10px;
+  }
+  .app-layout .section-heading,
+  .app-layout .toolbar {
+    padding: 10px;
+    gap: 8px;
+  }
+  .app-layout .section-heading h2 {
+    font-size: 13px;
+  }
+  .app-layout .section-heading p {
+    font-size: 10px;
+    margin-top: 2px;
+  }
+  .app-layout .page-controls .toolbar {
+    padding: 0;
+    gap: 6px;
+  }
+  .app-layout .filter-bar {
+    padding: 10px;
+    gap: 8px;
+  }
+  .app-layout .card-body {
+    padding: var(--workspace-card-padding);
+  }
+  :is(.app-layout, .modal)
+    :is(.stack, .grid-2, .grid-3, .detail-grid, .form-grid, .entry-fields) {
+    gap: var(--workspace-gap);
+  }
+  .app-layout .stats-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .app-layout .stat {
+    padding: 10px;
+  }
+  .app-layout .stat-main {
+    gap: 8px;
+  }
+  .app-layout .stat-main .stat-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+  }
+  .app-layout .stat-main .stat-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+  .app-layout .stat-label {
+    font-size: 11px;
+  }
+  .app-layout .stat .stat-copy strong {
+    font-size: 16px;
+  }
+  .app-layout .stat-detail {
+    margin-top: 4px;
+    padding-top: 6px;
+  }
+  .app-layout .dashboard-main {
+    gap: 10px;
+  }
+  .app-layout .chart-wrap {
+    height: 180px;
+    padding: 10px 10px 4px 0;
+  }
+  .app-layout .chart-card {
+    height: 235px;
+  }
+  .app-layout .list-row {
+    padding: 8px 10px;
+  }
+  .app-layout .list-row strong {
+    font-size: 11px;
+  }
+  .app-layout .empty {
+    padding: 24px 14px;
+  }
+  .app-layout .empty h3 {
+    font-size: 13px;
+  }
+  .app-layout .empty p {
+    font-size: 11px;
+  }
+  .app-layout .product-grid {
+    gap: 10px;
+  }
+  .app-layout .product-card {
+    padding: 10px;
+  }
+  .app-layout .product-card .device-mark {
+    width: 32px;
+    height: 40px;
+    border-radius: 7px;
+  }
+  .app-layout .product-card .device-mark svg {
+    width: 22px;
+    height: 22px;
+  }
+  .app-layout .product-card h3 {
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  .app-layout .product-card .product-footer {
+    margin-top: 10px;
+    padding-top: 8px;
+  }
+  .app-layout .product-card .product-footer strong {
+    font-size: 16px;
+  }
+  .app-layout .settings-layout {
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .app-layout .settings-nav button {
+    padding: 9px 10px;
+    font-size: 11px;
+  }
+  .app-layout .quick-actions {
+    padding: 10px;
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+  :is(.app-layout, .modal) .form-footer {
+    margin-top: 12px;
+    padding-top: 10px;
+    gap: 8px;
+  }
+  .app-layout .detail-grid dd {
+    font-size: 12px;
+  }
+  .app-layout .detail-grid dt {
+    margin-bottom: 4px;
+  }
+  .app-layout .timeline {
+    padding: 10px;
+  }
+  .app-layout .timeline-item {
+    padding-bottom: 16px;
+  }
+  .app-layout .footer {
+    margin-top: 12px;
+    padding-top: 10px;
+    font-size: 10px;
+  }
+
+  :is(.app-layout, .modal) .field {
+    gap: 4px;
+  }
+  :is(.app-layout, .modal) .field > :is(span, .field-label) {
+    font-size: var(--workspace-field-font);
+  }
+  :is(.app-layout, .modal, .floating-panel)
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(
+      .select-native
+    ),
+  :is(.app-layout, .modal, .floating-panel) select:not(.select-native) {
+    height: var(--workspace-control-height);
+    min-height: var(--workspace-control-height);
+    padding: 5px 9px;
+    font-size: var(--workspace-field-font);
+    line-height: 18px;
+  }
+  :is(.app-layout, .modal) textarea {
+    min-height: 64px;
+    padding: 6px 9px;
+    font-size: var(--workspace-field-font);
+  }
+  :is(.app-layout, .modal) .date-picker > input {
+    padding-right: 32px;
+  }
+  :is(.app-layout, .modal) .select-wrap select {
+    padding-right: 28px;
+  }
+  :is(.app-layout, .modal, .floating-panel) .search-input input {
+    height: 28px;
+    min-height: 0;
+    padding: 4px 0 !important;
+  }
+  :is(.app-layout, .modal) .money-input {
+    height: var(--workspace-control-height);
+  }
+  :is(.app-layout, .modal) .money-input input {
+    height: 28px;
+    min-height: 0;
+    padding-block: 4px;
+  }
+  :is(.app-layout, .modal) .money-input > span {
+    padding-left: 9px;
+    font-size: 11px;
+  }
+  :is(.app-layout, .modal) .dropdown-trigger {
+    height: var(--workspace-control-height);
+    min-height: var(--workspace-control-height);
+    padding: 5px 9px;
+    font-size: var(--workspace-field-font);
+    line-height: 18px;
+    border-radius: 6px;
+  }
+  :is(.app-layout, .modal, .floating-panel) .btn {
+    min-height: var(--workspace-button-height);
+    padding: 5px 10px;
+    font-size: 11px;
+    border-radius: 6px;
+  }
+  :is(.app-layout, .modal) .icon-button {
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+  }
+  .app-layout .row-actions .btn {
+    padding: 4px 8px;
+  }
+  .app-layout :is(th, td) {
+    padding: 6px 10px;
+  }
+  .app-layout td {
+    font-size: 11px;
+  }
+  .app-layout td strong {
+    font-size: 11px;
+  }
+  .app-layout .tabs {
+    margin-bottom: 10px;
+    gap: 12px;
+  }
+  .app-layout .tabs button {
+    padding-bottom: 9px;
+    font-size: 11px;
+  }
+  .app-layout .tab-items,
+  .app-layout .report-section-links {
+    gap: 14px;
+  }
+
+  .app-layout .transaction-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .app-layout .phone-entry {
+    padding: 10px;
+    border-radius: 8px;
+  }
+  .app-layout .phone-entry-heading {
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+  .app-layout .phone-entry-heading h3 {
+    font-size: 12px;
+  }
+  .app-layout .summary-line {
+    font-size: 11px;
+    padding-block: 6px;
+  }
+  .app-layout .summary-line strong {
+    font-size: 11px;
+  }
+  .app-layout .summary-total {
+    margin-top: 8px;
+    padding-block: 12px;
+  }
+  .app-layout .summary-total strong {
+    font-size: 18px;
+  }
+  .app-layout .summary-card .field {
+    margin-top: 10px;
+  }
+  .app-layout .summary-card .field:first-child {
+    margin-top: 0;
+  }
+  .app-layout .summary-card .btn-primary {
+    margin-top: 12px;
+  }
+  .app-layout .entry-payment {
+    gap: 8px;
+  }
+  .app-layout .entry-payment .muted {
+    font-size: 11px;
+  }
+
+  .modal-backdrop {
+    padding: 12px;
+  }
+  .modal {
+    max-height: calc(100dvh - 24px);
+    font-size: var(--workspace-font);
+  }
+  .modal > header {
+    padding: 10px 14px;
+  }
+  .modal > header h2 {
+    font-size: 14px;
+  }
+  .modal-content {
+    padding: 12px;
+  }
+  .floating-panel {
+    font-size: var(--workspace-field-font);
+  }
+  .dropdown-panel .dropdown-option {
+    min-height: 28px;
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+  .dropdown-search {
+    padding: 4px 6px 6px;
+  }
+  .section-picker-heading,
+  .section-picker-footer {
+    padding: 8px 10px;
+  }
+  .section-picker-option {
+    padding: 6px 8px;
+    gap: 8px;
+  }
+  .section-picker-option span {
+    font-size: 11px;
+  }
+  .calendar-panel {
+    padding: 8px;
+  }
+  .calendar-heading > span {
+    font-size: 12px;
+  }
+  .calendar-day {
+    height: 26px;
+    font-size: 11px;
+  }
+  :is(.app-layout, .modal) .date-trigger {
+    width: 26px;
+    height: 26px;
+    right: 3px;
+  }
+  .calendar-footer .btn {
+    min-height: 28px;
+  }
+  .account-option,
+  .account-sign-out {
+    min-height: 32px;
+    padding: 6px 8px;
+    font-size: 11px;
+    gap: 8px;
+  }
+  .account-option small {
+    font-size: 10px;
+  }
+  .global-results a {
+    padding: 7px 8px;
+  }
+  .global-results strong {
+    font-size: 11px;
+  }
+
+  @container workspace (min-width: 900px) {
+    .app-layout .transaction-layout {
+      grid-template-columns: minmax(0, 1fr) var(--workspace-summary-width);
+    }
+  }
+  @container workspace (min-width: 1000px) {
+    .app-layout .dashboard-main {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    }
+    .app-layout .page-head:has(.toolbar) .page-heading {
+      flex-basis: 250px;
+    }
+    .app-layout .page-head:has(.toolbar) .page-controls {
+      flex-basis: auto;
+      justify-content: flex-end;
+    }
+  }
+  @container workspace (max-width: 760px) {
+    .app-layout .settings-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

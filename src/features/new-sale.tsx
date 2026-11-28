@@ -19,6 +19,7 @@ import {
   Section,
   Select,
   SummaryLine,
+  TransactionLayout,
 } from "@/components/ui";
 import type { Method } from "@/domain/types";
 import { WORKSPACE_STORAGE } from "@/store/workspace";
@@ -179,224 +180,244 @@ export function NewSale({
           </Link>
         }
       />
-      <form className="stack transaction-entry" onSubmit={complete}>
-        <Section title="Customer details">
-          <div className="card-body entry-fields">
-            <Field label="Customer name">
-              <Combo
-                label="Customer name"
-                required
-                value={customerId}
-                freeText={customer.name}
-                placeholder="Select or enter customer name"
-                options={(s.customers ?? [])
-                  .filter((c) => c.active)
-                  .map((c) => ({
-                    value: c.id,
-                    label: c.name + " · " + c.phone,
-                  }))}
-                onChange={(id) => {
-                  const found = (s.customers ?? []).find((c) => c.id === id);
-                  if (found) {
-                    setCustomerId(id);
-                    setCustomer({
-                      name: found.name,
-                      phone: found.phone,
-                      address: found.address,
-                    });
-                  }
-                }}
-                onTextChange={(name) => {
-                  setCustomerId("");
-                  setCustomer({ name, phone: "", address: "" });
-                }}
-              />
-            </Field>
-            <Field label="Customer number">
-              <input
-                aria-label="Customer number"
-                type="tel"
-                required
-                value={customer.phone}
-                readOnly={!!customerId}
-                onChange={(e) =>
-                  setCustomer({ ...customer, phone: e.target.value })
-                }
-              />
-            </Field>
-            <Field label="Address">
-              <input
-                aria-label="Customer address"
-                required
-                value={customer.address}
-                readOnly={!!customerId}
-                onChange={(e) =>
-                  setCustomer({ ...customer, address: e.target.value })
-                }
-              />
-            </Field>
-          </div>
-        </Section>
-        <Section
-          title="Mobile details"
-          action={
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setPhones((rows) => [...rows, emptyRow()])}
-            >
-              <Plus size={14} />
-              Add phone
-            </Button>
-          }
-        >
-          <div className="card-body stack">
-            {!s.devices.some((d) => d.status === "In Stock") && (
-              <p className="notice">
-                No phones available.{" "}
-                {user?.role === "Owner" ? (
-                  <Link href="/inventory/purchases/new" className="link">
-                    Record a purchase
-                  </Link>
-                ) : (
-                  "Ask the Owner to receive stock."
-                )}
-              </p>
-            )}
-            {phones.map((phone, rowIndex) => {
-              const stock = s.devices
-                .filter(
-                  (d) =>
-                    d.status === "In Stock" &&
-                    !phones.some(
-                      (other) =>
-                        other.key !== phone.key && other.deviceId === d.id,
-                    ),
-                )
-                .map((d) => {
-                  const variant = s.variants.find((v) => v.id === d.variantId)!;
-                  const model = s.models.find((m) => m.id === variant.modelId)!;
-                  return {
-                    brand: model.brandId,
-                    model: model.id,
-                    storage: variant.storage,
-                    ram: variant.ram || "__none",
-                    color: variant.color,
-                    deviceId: d.id,
-                    imei: d.imei1,
-                  };
-                });
-              return (
-                <div className="phone-entry" key={phone.key}>
-                  <div className="phone-entry-heading">
-                    <h3>Phone {rowIndex + 1}</h3>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      aria-label={`Remove phone ${rowIndex + 1}`}
-                      disabled={phones.length === 1}
-                      onClick={() =>
-                        setPhones((rows) =>
-                          rows.filter((row) => row.key !== phone.key),
-                        )
+      <form className="transaction-entry" onSubmit={complete}>
+        <TransactionLayout>
+          <div className="stack entry-details">
+            <Section title="Customer details">
+              <div className="card-body entry-field-container">
+                <div className="entry-fields">
+                  <Field label="Customer name">
+                    <Combo
+                      label="Customer name"
+                      required
+                      value={customerId}
+                      freeText={customer.name}
+                      placeholder="Select or enter customer name"
+                      options={(s.customers ?? [])
+                        .filter((c) => c.active)
+                        .map((c) => ({
+                          value: c.id,
+                          label: c.name + " · " + c.phone,
+                        }))}
+                      onChange={(id) => {
+                        const found = (s.customers ?? []).find(
+                          (c) => c.id === id,
+                        );
+                        if (found) {
+                          setCustomerId(id);
+                          setCustomer({
+                            name: found.name,
+                            phone: found.phone,
+                            address: found.address,
+                          });
+                        }
+                      }}
+                      onTextChange={(name) => {
+                        setCustomerId("");
+                        setCustomer({ name, phone: "", address: "" });
+                      }}
+                    />
+                  </Field>
+                  <Field label="Customer number">
+                    <input
+                      aria-label="Customer number"
+                      type="tel"
+                      required
+                      value={customer.phone}
+                      readOnly={!!customerId}
+                      onChange={(e) =>
+                        setCustomer({ ...customer, phone: e.target.value })
                       }
-                    >
-                      <Trash2 size={14} />
-                      Remove
-                    </Button>
-                  </div>
-                  <div className="entry-fields">
-                    {fields.map((field, index) => {
-                      const matching = stock.filter((item) =>
-                        fields
-                          .slice(0, index)
-                          .every((parent) => item[parent] === phone[parent]),
-                      );
-                      const options = [
-                        ...new Set(matching.map((item) => item[field])),
-                      ].map((value) => ({
-                        value,
-                        label:
-                          field === "brand"
-                            ? (s.brands.find((b) => b.id === value)?.name ??
-                              value)
-                            : field === "model"
-                              ? (s.models.find((m) => m.id === value)?.name ??
-                                value)
-                              : field === "deviceId"
-                                ? (matching.find(
-                                    (item) => item.deviceId === value,
-                                  )?.imei ?? value)
-                                : value === "__none"
-                                  ? "Not specified"
-                                  : value,
-                      }));
-                      return (
-                        <Field label={labels[index]} key={field}>
-                          <Select
-                            label={`${labels[index]} for phone ${rowIndex + 1}`}
-                            value={phone[field]}
-                            onChange={(value) => patch(phone.key, field, value)}
-                            options={options}
-                            disabled={index > 0 && !phone[fields[index - 1]]}
+                    />
+                  </Field>
+                  <Field label="Address">
+                    <input
+                      aria-label="Customer address"
+                      required
+                      value={customer.address}
+                      readOnly={!!customerId}
+                      onChange={(e) =>
+                        setCustomer({ ...customer, address: e.target.value })
+                      }
+                    />
+                  </Field>
+                </div>
+              </div>
+            </Section>
+            <Section
+              title="Mobile details"
+              action={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setPhones((rows) => [...rows, emptyRow()])}
+                >
+                  <Plus size={14} />
+                  Add phone
+                </Button>
+              }
+            >
+              <div className="card-body stack">
+                {!s.devices.some((d) => d.status === "In Stock") && (
+                  <p className="notice">
+                    No phones available.{" "}
+                    {user?.role === "Owner" ? (
+                      <Link href="/inventory/purchases/new" className="link">
+                        Record a purchase
+                      </Link>
+                    ) : (
+                      "Ask the Owner to receive stock."
+                    )}
+                  </p>
+                )}
+                {phones.map((phone, rowIndex) => {
+                  const stock = s.devices
+                    .filter(
+                      (d) =>
+                        d.status === "In Stock" &&
+                        !phones.some(
+                          (other) =>
+                            other.key !== phone.key && other.deviceId === d.id,
+                        ),
+                    )
+                    .map((d) => {
+                      const variant = s.variants.find(
+                        (v) => v.id === d.variantId,
+                      )!;
+                      const model = s.models.find(
+                        (m) => m.id === variant.modelId,
+                      )!;
+                      return {
+                        brand: model.brandId,
+                        model: model.id,
+                        storage: variant.storage,
+                        ram: variant.ram || "__none",
+                        color: variant.color,
+                        deviceId: d.id,
+                        imei: d.imei1,
+                      };
+                    });
+                  return (
+                    <div className="phone-entry" key={phone.key}>
+                      <div className="phone-entry-heading">
+                        <h3>Phone {rowIndex + 1}</h3>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          aria-label={`Remove phone ${rowIndex + 1}`}
+                          disabled={phones.length === 1}
+                          onClick={() =>
+                            setPhones((rows) =>
+                              rows.filter((row) => row.key !== phone.key),
+                            )
+                          }
+                        >
+                          <Trash2 size={14} />
+                          Remove
+                        </Button>
+                      </div>
+                      <div className="entry-fields">
+                        {fields.map((field, index) => {
+                          const matching = stock.filter((item) =>
+                            fields
+                              .slice(0, index)
+                              .every(
+                                (parent) => item[parent] === phone[parent],
+                              ),
+                          );
+                          const options = [
+                            ...new Set(matching.map((item) => item[field])),
+                          ].map((value) => ({
+                            value,
+                            label:
+                              field === "brand"
+                                ? (s.brands.find((b) => b.id === value)?.name ??
+                                  value)
+                                : field === "model"
+                                  ? (s.models.find((m) => m.id === value)
+                                      ?.name ?? value)
+                                  : field === "deviceId"
+                                    ? (matching.find(
+                                        (item) => item.deviceId === value,
+                                      )?.imei ?? value)
+                                    : value === "__none"
+                                      ? "Not specified"
+                                      : value,
+                          }));
+                          return (
+                            <Field label={labels[index]} key={field}>
+                              <Select
+                                label={`${labels[index]} for phone ${rowIndex + 1}`}
+                                value={phone[field]}
+                                onChange={(value) =>
+                                  patch(phone.key, field, value)
+                                }
+                                options={options}
+                                disabled={
+                                  index > 0 && !phone[fields[index - 1]]
+                                }
+                              />
+                            </Field>
+                          );
+                        })}
+                        <Field label="Price">
+                          <MoneyInput
+                            aria-label={`Price for phone ${rowIndex + 1}`}
+                            required
+                            min="0.01"
+                            value={phone.price}
+                            onChange={(price) =>
+                              setPhones((rows) =>
+                                rows.map((row) =>
+                                  row.key === phone.key
+                                    ? { ...row, price }
+                                    : row,
+                                ),
+                              )
+                            }
                           />
                         </Field>
-                      );
-                    })}
-                    <Field label="Price">
-                      <MoneyInput
-                        aria-label={`Price for phone ${rowIndex + 1}`}
-                        required
-                        min="0.01"
-                        value={phone.price}
-                        onChange={(price) =>
-                          setPhones((rows) =>
-                            rows.map((row) =>
-                              row.key === phone.key ? { ...row, price } : row,
-                            ),
-                          )
-                        }
-                      />
-                    </Field>
-                  </div>
-                </div>
-              );
-            })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Section>
           </div>
-        </Section>
-        <Section title="Payment method">
-          <div className="card-body entry-payment">
-            <Field label="Payment method">
-              <Select
-                label="Payment method"
-                value={method}
-                onChange={(value) => setMethod(value as Method)}
-                options={s.settings.paymentMethods.map((value) => ({
-                  value,
-                  label: value,
-                }))}
-              />
-            </Field>
-            <div>
-              <SummaryLine label="Subtotal price" value={subtotal} />
-              <Field label="Discount amount">
-                <MoneyInput
-                  aria-label="Discount amount"
-                  value={discount}
-                  onChange={setDiscount}
+          <Section title="Payment method" className="summary-card">
+            <div className="card-body entry-payment">
+              <Field label="Payment method">
+                <Select
+                  label="Payment method"
+                  value={method}
+                  onChange={(value) => setMethod(value as Method)}
+                  options={s.settings.paymentMethods.map((value) => ({
+                    value,
+                    label: value,
+                  }))}
                 />
               </Field>
-              <SummaryLine label="Total price" value={total} total />
-              <p className="muted">Paid in full on confirmation.</p>
-              <Button
-                disabled={busy || phones.some((phone) => !phone.deviceId)}
-                aria-busy={busy}
-              >
-                Preview invoice
-              </Button>
+              <div>
+                <SummaryLine label="Subtotal price" value={subtotal} />
+                <Field label="Discount amount">
+                  <MoneyInput
+                    aria-label="Discount amount"
+                    value={discount}
+                    onChange={setDiscount}
+                  />
+                </Field>
+                <SummaryLine label="Total price" value={total} total />
+                <p className="muted">Paid in full on confirmation.</p>
+                <Button
+                  disabled={busy || phones.some((phone) => !phone.deviceId)}
+                  aria-busy={busy}
+                >
+                  Preview invoice
+                </Button>
+              </div>
             </div>
-          </div>
-        </Section>
+          </Section>
+        </TransactionLayout>
       </form>
       {preview && (
         <Modal
