@@ -282,6 +282,15 @@ export function transact(
       : can(user, staffPermission),
     "Owner authorization is required for this action.",
   );
+  ensure(
+    !["pay", "collectCustomer", "amendPurchase"].includes(command.type),
+    "Deferred payments, collections and purchase total amendments are disabled.",
+  );
+  if (command.type === "supplierReturn")
+    ensure(
+      command.settlement === "Refund",
+      "Supplier returns require an immediate refund.",
+    );
   if (command.type === "saleEntry") {
     let staged = previous;
     const input = { ...command.input };
@@ -381,7 +390,7 @@ export function transact(
     });
   const method = (value: Method) =>
     ensure(
-      s.settings.paymentMethods.includes(value),
+      value === "Cash" || s.settings.paymentMethods.includes(value),
       "This payment method is disabled.",
     );
   const validDate = (value: string) =>
@@ -436,10 +445,6 @@ export function transact(
     const allocations: { purchaseId: string; amount: number }[] = [];
     let openingAllocation = 0;
     if (preferred) {
-      ensure(
-        user.role === "Owner",
-        "Only the owner may select a purchase allocation.",
-      );
       const p = s.purchases.find(
         (p) => p.id === preferred && p.supplierId === supplierId,
       );
@@ -623,6 +628,19 @@ export function transact(
     }
     case "purchase": {
       const p = command.input;
+      ensure(p.method === "Cash", "Purchases must be paid in Cash.");
+      ensure(
+        p.discount === 0 && p.incidental === 0,
+        "Purchase discounts and incidental costs are disabled.",
+      );
+      const supplier = s.suppliers.find((x) => x.id === p.supplierId);
+      ensure(
+        supplier?.name.trim() &&
+          validMobile(supplier.phone) &&
+          supplier.address.trim(),
+        "Supplier name, valid mobile number and address are required.",
+      );
+      ensure(p.bill.trim(), "Bill number is required.");
       validDate(p.date);
       method(p.method);
       ensure(
@@ -655,6 +673,7 @@ export function transact(
           "Quantity must equal the number of physical devices.",
         );
         for (const d of line.devices) {
+          amount(d.targetPrice ?? 0, "Target price", true);
           for (const value of [d.imei1, d.imei2]) {
             if (!value) continue;
             ensure(
@@ -678,23 +697,7 @@ export function transact(
       );
       const total = subtotal - p.discount + p.incidental;
       amount(total, "Purchase total", true);
-      const advances = s.payments
-        .filter(
-          (payment) =>
-            payment.kind === "Supplier payment" &&
-            payment.supplierId === p.supplierId &&
-            payment.advance > 0 &&
-            payment.date <= p.date,
-        )
-        .sort((a, b) => a.date.localeCompare(b.date));
-      const advanceApplied = Math.min(
-        total,
-        advances.reduce((sum, payment) => sum + payment.advance, 0),
-      );
-      ensure(
-        p.paid <= total - advanceApplied,
-        "Initial payment cannot exceed the purchase total after applied supplier advances.",
-      );
+      ensure(p.paid === total, "Purchases must be paid in full immediately.");
       reference = createId("PUR");
       const costs = distribute(total, weights);
       let index = 0;
@@ -737,18 +740,6 @@ export function transact(
         amendments: [],
       });
       ledger(p.supplierId, "Purchase", reference, 0, total, p.date);
-      let advanceRemaining = advanceApplied;
-      for (const advance of advances) {
-        const allocated = Math.min(advanceRemaining, advance.advance);
-        if (allocated) {
-          advance.allocations.push({
-            purchaseId: reference,
-            amount: allocated,
-          });
-          advance.advance -= allocated;
-          advanceRemaining -= allocated;
-        }
-      }
       if (p.paid)
         pay(
           p.supplierId,
@@ -757,7 +748,7 @@ export function transact(
           p.method,
           p.reference,
           `Payment at purchase ${reference}`,
-          user.role === "Owner" ? reference : undefined,
+          reference,
           p.paymentDetails,
         );
       break;
@@ -776,11 +767,35 @@ export function transact(
       break;
     case "sale": {
       const p = command.input;
+      ensure(
+        s.settings.paymentMethods.includes(p.method),
+        "This payment method is disabled.",
+      );
       validatePaymentDetails(
         p.method,
         p.received,
         p.reference,
         p.paymentDetails,
+      );
+
+      ensure(
+        p.paymentMode !== "Credit sale" && !p.dueDate,
+        "Credit sales are disabled.",
+      );
+      ensure(p.lines.length, "Add at least one device.");
+      p.lines.forEach((line) => {
+        amount(line.price, "Selling price", true);
+        amount(line.discount, "Discount");
+      });
+      const discount =
+        p.discount ?? p.lines.reduce((sum, line) => sum + line.discount, 0);
+      const subtotal = p.lines.reduce((sum, line) => sum + line.price, 0);
+      amount(subtotal, "Invoice total", true);
+      amount(discount, "Discount");
+      ensure(discount < subtotal, "Discount must be less than the subtotal.");
+      const discounts = distribute(
+        discount,
+        p.lines.map((line) => line.price),
       );
       validDate(p.date);
       method(p.method);
@@ -789,7 +804,8 @@ export function transact(
         new Set(p.lines.map((l) => l.deviceId)).size === p.lines.length,
         "A device can appear only once per invoice.",
       );
-      const lines = p.lines.map((l) => {
+      const lines = p.lines.map((input, index) => {
+        const l = { ...input, discount: discounts[index] };
         const d = findDevice(l.deviceId);
         checkDeviceDate(d.id, p.date);
         ensure(d.status === "In Stock", `${d.imei1} is no longer available.`);
@@ -797,7 +813,7 @@ export function transact(
         amount(l.price, "Selling price", true);
         amount(l.discount, "Discount");
         ensure(
-          l.discount < l.price,
+          l.discount <= l.price,
           "Discount must be less than the selling price.",
         );
         return {
@@ -817,26 +833,16 @@ export function transact(
         ? s.customers?.find((c) => c.id === p.customerId && c.active)
         : undefined;
       ensure(!p.customerId || customer, "Select an active customer.");
-      if (p.paymentMode === "Credit sale")
-        ensure(user.role === "Owner", "Only the Owner can post credit sales.");
-      if (p.received < total) {
-        ensure(
-          p.paymentMode === "Credit sale" && user.role === "Owner",
-          "Customer must pay the full invoice amount unless the Owner selects Credit sale.",
-        );
-        ensure(
-          customer && validMobile(customer.phone),
-          "Credit sales require a registered customer with a valid Bangladesh mobile.",
-        );
-        ensure(
-          !!p.dueDate &&
-            /^\d{4}-\d{2}-\d{2}$/.test(p.dueDate) &&
-            !Number.isNaN(Date.parse(p.dueDate)) &&
-            new Date(p.dueDate).toISOString().slice(0, 10) === p.dueDate &&
-            p.dueDate >= p.date,
-          "Repayment date must be valid and cannot precede the sale date.",
-        );
-      }
+      ensure(
+        customer?.name.trim() &&
+          validMobile(customer.phone) &&
+          customer.address.trim(),
+        "Customer name, valid mobile number and address are required.",
+      );
+      ensure(
+        p.received === total && p.tendered === total,
+        "Sales must be paid in full immediately.",
+      );
       ensure(
         p.method !== "Cash" || p.tendered >= p.received,
         "Cash tendered is less than the amount collected.",
@@ -926,7 +932,7 @@ export function transact(
         d.status === "Sold" && p.imei === d.imei1 && p.date >= sale.date,
         "Verify the physical IMEI and return date.",
       );
-      amount(p.amount, "Refund", true);
+      amount(p.amount, "Refund", line.price - line.discount > 0);
       ensure(
         p.amount <= line.price - line.discount,
         "Refund exceeds the device’s eligible net sale amount.",
@@ -1253,7 +1259,10 @@ export function transact(
       break;
     }
     case "supplier": {
-      const r = command.record;
+      const r = {
+        ...command.record,
+        phone: normalizeMobile(command.record.phone),
+      };
       ensure(r.name.trim(), "Supplier name is required.");
       amount(r.opening, "Opening balance");
       validDate(r.openingDate);
@@ -1265,6 +1274,7 @@ export function transact(
         );
         Object.assign(old, r);
       } else {
+        ensure(r.opening === 0, "Supplier opening balances are disabled.");
         s.suppliers.push(r);
         if (r.opening)
           ledger(r.id, "Opening balance", r.id, 0, r.opening, r.openingDate);
@@ -1315,9 +1325,8 @@ export function transact(
       ensure(
         s.models.some((m) => m.id === r.modelId) &&
           r.storage.trim() &&
-          r.color.trim() &&
-          r.region.trim(),
-        "Model, storage, color and region are required.",
+          r.color.trim(),
+        "Model, ROM and color are required.",
       );
       amount(r.suggestedPrice, "Suggested price");
       const signature = (v: typeof r) =>
@@ -1364,6 +1373,7 @@ export function transact(
           ),
         "Use a valid stock threshold and three increasing age boundaries.",
       );
+      ensure(!r.allowAdvances, "Supplier advances are disabled.");
       s.settings = r;
       reference = "Business settings";
       break;

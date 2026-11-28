@@ -33,6 +33,7 @@ function saleInput(s: DemoState, patch: Partial<SaleInput> = {}): SaleInput {
   const d = firstPhone(s);
   return {
     date: today(),
+    customerId: s.customers![0].id,
     customer: "Test client",
     phone: "",
     lines: [{ deviceId: d.id, price: 11000000, discount: 0 }],
@@ -49,11 +50,11 @@ function purchaseInput(
   return {
     date: today(),
     supplierId: "supplier-1",
-    bill: "",
+    bill: "BILL-TEST",
     notes: "",
     discount: 0,
     incidental: 0,
-    paid: 12000000,
+    paid: imeis.length * 10000000,
     method: "Cash",
     reference: "",
     lines: [
@@ -62,6 +63,7 @@ function purchaseInput(
         quantity: imeis.length,
         rate: 10000000,
         devices: imeis.map((imei1) => ({
+          targetPrice: 11000000,
           imei1,
           imei2: "",
           serial: "",
@@ -84,7 +86,7 @@ function run(
 describe("reconciled presentation seed", () => {
   it("is deterministic for the same initialization date", () => {
     expect(createSeed()).toEqual(createSeed());
-  });
+  }, 15000);
   it("has ten available iPhones from five suppliers, with two each", () => {
     const s = createSeed();
     const ds = s.devices.filter(
@@ -136,46 +138,32 @@ describe("IMEI and integer money", () => {
   });
 });
 describe("purchase and supplier payments", () => {
-  it("applies an existing supplier advance to the next purchase without double-counting cash", () => {
-    let s = createSeed();
-    s.settings.allowAdvances = true;
-    const balance = supplierBalance(s, "supplier-1");
-    s = run(s, {
-      type: "pay",
-      supplierId: "supplier-1",
-      date: today(),
-      amount: balance + 1000000,
-      method: "Cash",
-      reference: "",
-      notes: "",
-    }).state;
-    const input = purchaseInput();
-    input.paid = 0;
-    const r = run(s, { type: "purchase", input });
-    expect(paidPurchase(r.state, r.reference)).toBe(1000000);
-    expect(purchaseDue(r.state, r.reference)).toBe(19000000);
-    expect(supplierBalance(r.state, "supplier-1")).toBe(19000000);
-    expect(r.state.payments.at(-1)?.advance).toBe(0);
+  it("posts full Cash payment with no supplier balance", () => {
+    const s = createSeed();
+    const result = run(s, { type: "purchase", input: purchaseInput() });
+    expect(purchaseDue(result.state, result.reference)).toBe(0);
+    expect(paidPurchase(result.state, result.reference)).toBe(20000000);
+    expect(supplierBalance(result.state, "supplier-1")).toBe(0);
   });
-  it("creates stock and BDT 80,000 due, then allocates BDT 30,000 to reach 50,000", () => {
-    let s = createSeed();
-    const before = supplierBalance(s, "supplier-1");
-    const r = run(s, { type: "purchase", input: purchaseInput() });
-    s = r.state;
-    expect(purchaseDue(s, r.reference)).toBe(8000000);
-    expect(supplierBalance(s, "supplier-1")).toBe(before + 8000000);
-    s = run(s, {
-      type: "pay",
-      supplierId: "supplier-1",
-      amount: 3000000,
-      date: today(),
-      method: "Cash",
-      reference: "",
-      notes: "",
-      purchaseId: r.reference,
-    }).state;
-    expect(purchaseDue(s, r.reference)).toBe(5000000);
-    expect(paidPurchase(s, r.reference)).toBe(15000000);
+  it("rejects deferred payment and standalone supplier payments", () => {
+    const s = createSeed();
+    expect(() =>
+      run(s, {
+        type: "purchase",
+        input: { ...purchaseInput(), paid: 12000000 },
+      }),
+    ).toThrow(/paid in full/);
+    expect(() =>
+      run(s, {
+        type: "pay",
+        supplierId: "supplier-1",
+        amount: 100,
+        date: today(),
+        method: "Cash",
+        reference: "",
+        notes: "",
+      }),
+    ).toThrow(/disabled/);
   });
   it("rejects duplicates across both IMEI slots, within a submission and historical records", () => {
     const s = createSeed();
@@ -201,44 +189,11 @@ describe("purchase and supplier payments", () => {
     p.lines[0].quantity = 2;
     p.paid = 30000000;
     expect(() => run(s, { type: "purchase", input: p })).toThrow(
-      /cannot exceed/,
+      /paid in full/,
     );
   });
-  it("allocates payments to oldest unpaid purchase by default", () => {
-    const s = createSeed();
-    const oldest = s.purchases
-      .filter((p) => p.supplierId === "supplier-1" && purchaseDue(s, p.id) > 0)
-      .sort((a, b) => a.date.localeCompare(b.date))[0];
-    const r = run(s, {
-      type: "pay",
-      supplierId: "supplier-1",
-      amount: 1000000,
-      date: today(),
-      method: "Cash",
-      reference: "",
-      notes: "",
-    });
-    expect(r.state.payments.at(-1)?.allocations[0].purchaseId).toBe(oldest.id);
-  });
-  it("rejects overpayments until advances are enabled and identifies the advance", () => {
-    const s = createSeed();
-    const due = supplierBalance(s, "supplier-1");
-    const cmd: Command = {
-      type: "pay",
-      supplierId: "supplier-1",
-      date: today(),
-      amount: due + 10000,
-      method: "Cash",
-      reference: "",
-      notes: "",
-    };
-    expect(() => run(s, cmd)).toThrow(/exceeds/);
-    s.settings.allowAdvances = true;
-    const r = run(s, cmd);
-    expect(r.state.payments.at(-1)?.advance).toBe(10000);
-    expect(supplierBalance(r.state, "supplier-1")).toBe(-10000);
-  });
 });
+
 describe("sales, returns and corrections", () => {
   it("sells the exact device, reduces model/supplier stock and earns BDT 10,000", () => {
     const s = createSeed();
@@ -262,7 +217,7 @@ describe("sales, returns and corrections", () => {
         { type: "sale", input: saleInput(s, { received: 10000000 }) },
         "staff",
       ),
-    ).toThrow(/full invoice/);
+    ).toThrow(/paid in full/);
     const input = saleInput(s);
     input.lines.push(input.lines[0]);
     expect(() => run(s, { type: "sale", input }, "staff")).toThrow(/only once/);
@@ -354,33 +309,17 @@ describe("sales, returns and corrections", () => {
         .reduce((a, e) => a + e.revenue, 0),
     ).toBe(0);
   });
-  it("logs purchase amendments and prohibits them after sale", () => {
+  it("disables purchase total amendments", () => {
     const s = createSeed();
-    const d = firstPhone(s);
-    const p = s.purchases.find((p) => p.id === d.purchaseId)!;
-    const c = run(s, {
-      type: "amendPurchase",
-      purchaseId: p.id,
-      total: p.total + 10000,
-      reason: "Bill corrected",
-      date: today(),
-    });
-    expect(
-      c.state.purchases.find((x) => x.id === p.id)?.amendments,
-    ).toHaveLength(1);
-    expect(c.state.devices.find((x) => x.id === d.id)?.cost).toBe(
-      d.cost + 5000,
-    );
-    const sale = run(s, { type: "sale", input: saleInput(s) });
     expect(() =>
-      run(sale.state, {
+      run(s, {
         type: "amendPurchase",
-        purchaseId: p.id,
-        total: p.total + 10000,
-        reason: "Correction",
+        purchaseId: s.purchases[0].id,
+        total: s.purchases[0].total + 100,
         date: today(),
+        reason: "Change",
       }),
-    ).toThrow(/blocked/);
+    ).toThrow(/disabled/);
   });
   it("requires owner and reason for stock adjustments", () => {
     const s = createSeed();

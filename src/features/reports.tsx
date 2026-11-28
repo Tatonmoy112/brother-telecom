@@ -15,9 +15,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { saleSettlement } from "@/domain/customers";
 import { AccessDenied } from "@/components/shell";
-import { today } from "@/domain/engine";
 import { useDemo } from "@/store/provider";
 import {
   age,
@@ -25,8 +23,6 @@ import {
   modelFor,
   money,
   paidPurchase,
-  purchaseDue,
-  supplierBalance,
   variantLabel,
 } from "@/domain/engine";
 import {
@@ -44,12 +40,6 @@ import { csv, excel, type ExportCell } from "@/lib/export";
 
 const reports = [
   {
-    id: "customer-dues",
-    name: "Customer Dues / Aging",
-    description:
-      "Outstanding invoices after collections, returns and cancellations, as of the selected date.",
-  },
-  {
     id: "stock-summary",
     name: "Stock Summary",
     description:
@@ -64,14 +54,7 @@ const reports = [
   {
     id: "purchases",
     name: "Purchase Report",
-    description:
-      "Purchases, allocated payments, supplier credits and remaining dues.",
-  },
-  {
-    id: "supplier-dues",
-    name: "Supplier Ledger / Dues",
-    description:
-      "Current supplier positions, including opening balances, purchases, payments and credits.",
+    description: "Purchases, immediate Cash payments and supplier refunds.",
   },
   {
     id: "sales",
@@ -89,7 +72,7 @@ const reports = [
     id: "payments",
     name: "Daily Payment Summary",
     description:
-      "Sales collections, customer refunds, supplier payments and supplier refunds. This is not a cash balance.",
+      "Sale payments, customer refunds, purchase payments and supplier refunds.",
   },
 ];
 interface ReportRow {
@@ -103,8 +86,6 @@ export default function Reports({
   reportId?: string;
 }) {
   const { s, user } = useDemo();
-  const [asOf, setAsOf] = useState(today());
-  const [customer, setCustomer] = useState("");
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -140,44 +121,7 @@ export default function Reports({
       (!supplier || d.supplierId === supplier) &&
       inDate(d.acquired),
   );
-  if (reportId === "customer-dues") {
-    headers = [
-      "Invoice",
-      "Customer",
-      "Mobile",
-      "Sale date",
-      "Repayment date",
-      "Outstanding BDT",
-      "Overdue days",
-      "Payment status",
-    ];
-    amounts = [5];
-    rows = s.sales
-      .filter(
-        (sale) =>
-          sale.customerId &&
-          (!customer || sale.customerId === customer) &&
-          sale.date <= asOf &&
-          saleSettlement(s, sale, asOf).due > 0,
-      )
-      .map((sale) => {
-        const balance = saleSettlement(s, sale, asOf);
-        return {
-          id: sale.id,
-          cells: [
-            sale.id,
-            sale.customer,
-            sale.phone,
-            sale.date,
-            sale.dueDate ?? "",
-            balance.due / 100,
-            sale.dueDate ? age(sale.dueDate, asOf) : 0,
-            balance.status,
-          ],
-          href: `/sales/${sale.id}`,
-        };
-      });
-  } else if (reportId === "stock-summary" || reportId === "stock-aging") {
+  if (reportId === "stock-summary" || reportId === "stock-aging") {
     headers = [
       "Model / variant",
       "Supplier",
@@ -186,8 +130,9 @@ export default function Reports({
       "Age (days)",
       reportId === "stock-aging" ? "Age band" : "Status",
       "Acquisition cost BDT",
+      "Target price BDT",
     ];
-    amounts = [6];
+    amounts = [6, 7];
     rows = matchingDevices
       .filter((d) =>
         reportId === "stock-aging"
@@ -216,6 +161,7 @@ export default function Reports({
             days,
             reportId === "stock-aging" ? band : d.status,
             d.cost / 100,
+            d.targetPrice === undefined ? "" : d.targetPrice / 100,
           ],
           href: `/inventory/devices/${d.id}`,
         };
@@ -228,10 +174,9 @@ export default function Reports({
       "Units",
       "Total BDT",
       "Paid BDT",
-      "Credits BDT",
-      "Due BDT",
+      "Refunds BDT",
     ];
-    amounts = [4, 5, 6, 7];
+    amounts = [4, 5, 6];
     rows = s.purchases
       .filter(
         (p) =>
@@ -249,47 +194,12 @@ export default function Reports({
           p.lines.reduce((a, l) => a + l.quantity, 0),
           p.total / 100,
           paidPurchase(s, p.id) / 100,
-          p.credits / 100,
-          purchaseDue(s, p.id) / 100,
+          s.returns
+            .filter((r) => r.kind === "Supplier" && r.transactionId === p.id)
+            .reduce((sum, r) => sum + r.amount, 0) / 100,
         ],
         href: `/inventory/purchases/${p.id}`,
       }));
-  } else if (reportId === "supplier-dues") {
-    headers = [
-      "Supplier",
-      "Opening BDT",
-      "Purchases BDT",
-      "Payments BDT",
-      "Credits BDT",
-      "Corrections BDT",
-      "Outstanding BDT",
-      "Advance BDT",
-    ];
-    amounts = [1, 2, 3, 4, 5, 6, 7];
-    rows = s.suppliers
-      .filter((x) => !supplier || x.id === supplier)
-      .map((x) => {
-        const ledger = s.ledger.filter((l) => l.supplierId === x.id);
-        const sum = (type: string) =>
-          ledger
-            .filter((l) => l.type === type)
-            .reduce((a, l) => a + l.credit - l.debit, 0) / 100;
-        const balance = supplierBalance(s, x.id);
-        return {
-          id: x.id,
-          cells: [
-            x.name,
-            x.opening / 100,
-            sum("Purchase"),
-            -sum("Payment"),
-            -sum("Supplier return credit"),
-            sum("Purchase correction"),
-            Math.max(0, balance) / 100,
-            Math.max(0, -balance) / 100,
-          ],
-          href: `/suppliers/${x.id}`,
-        };
-      });
   } else if (reportId === "sales" || reportId === "gross-profit") {
     headers =
       reportId === "gross-profit"
@@ -413,19 +323,11 @@ export default function Reports({
       0,
     ) * 100;
   const mainAmount =
-    reportId === "customer-dues"
-      ? sum(5)
-      : reportId === "gross-profit"
-        ? sum(7)
-        : reportId === "supplier-dues"
-          ? sum(6)
-          : reportId === "purchases"
-            ? sum(4)
-            : reportId === "sales"
-              ? sum(7)
-              : reportId === "payments"
-                ? sum(4)
-                : sum(6);
+    reportId === "gross-profit" || reportId === "sales"
+      ? sum(7)
+      : reportId === "purchases" || reportId === "payments"
+        ? sum(4)
+        : sum(6);
   return (
     <>
       <PageHead
@@ -483,19 +385,15 @@ export default function Reports({
       <div className="stats-grid">
         <Stat
           label={
-            reportId === "customer-dues"
-              ? "Customer outstanding"
-              : reportId === "gross-profit"
-                ? "Gross profit · before expenses"
-                : reportId === "supplier-dues"
-                  ? "Current supplier outstanding"
-                  : reportId === "payments"
-                    ? "Collections & supplier refunds"
-                    : reportId === "purchases"
-                      ? "Purchase value"
-                      : reportId === "sales"
-                        ? "Net sales revenue"
-                        : "Matching stock value"
+            reportId === "gross-profit"
+              ? "Gross profit"
+              : reportId === "payments"
+                ? "Payments received"
+                : reportId === "purchases"
+                  ? "Purchase value"
+                  : reportId === "sales"
+                    ? "Net sales revenue"
+                    : "Matching stock value"
           }
           value={money(mainAmount)}
           icon={<TrendingUp size={17} />}
@@ -506,11 +404,7 @@ export default function Reports({
           label="Matching records"
           value={rows.length}
           icon={<ChartNoAxesCombined size={17} />}
-          detail={
-            reportId === "supplier-dues"
-              ? "Current supplier balances"
-              : "Including applicable lifecycle events"
-          }
+          detail="Including applicable lifecycle events"
         />
         {reportId === "payments" && (
           <Stat
@@ -526,10 +420,7 @@ export default function Reports({
         <div className="section-heading">
           <div>
             <h2>{config.name}</h2>
-            <p>
-              {config.description}
-              {reportId === "customer-dues" ? ` As of ${asOf}.` : ""}
-            </p>
+            <p>{config.description}</p>
           </div>
         </div>
         <Toolbar
@@ -539,25 +430,21 @@ export default function Reports({
         />
         <div className="filter-bar no-print">
           <FilterLabel />
-          {!["supplier-dues", "customer-dues"].includes(reportId) && (
-            <>
-              <DatePicker
-                aria-label="Report from date"
+          <>
+            <DatePicker
+              aria-label="Report from date"
 
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-              <DatePicker
-                aria-label="Report to date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+            <DatePicker
+              aria-label="Report to date"
 
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </>
-          )}
-          {!["supplier-dues", "payments", "customer-dues"].includes(
-            reportId,
-          ) && (
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </>
+          {reportId !== "payments" && (
             <Select
               label="All products"
               value={product}
@@ -565,33 +452,12 @@ export default function Reports({
               options={s.models.map((m) => ({ value: m.id, label: m.name }))}
             />
           )}
-          {reportId === "customer-dues" ? (
-            <>
-              <DatePicker
-                aria-label="Customer dues as of date"
-                max={today()}
-                required
-                value={asOf}
-                onChange={(e) => setAsOf(e.target.value || today())}
-              />
-              <Select
-                label="All customers"
-                value={customer}
-                onChange={setCustomer}
-                options={(s.customers ?? []).map((c) => ({
-                  value: c.id,
-                  label: `${c.name} · ${c.phone}`,
-                }))}
-              />
-            </>
-          ) : (
-            <Select
-              label="All suppliers"
-              value={supplier}
-              onChange={setSupplier}
-              options={s.suppliers.map((x) => ({ value: x.id, label: x.name }))}
-            />
-          )}
+          <Select
+            label="All suppliers"
+            value={supplier}
+            onChange={setSupplier}
+            options={s.suppliers.map((x) => ({ value: x.id, label: x.name }))}
+          />
           {["sales", "gross-profit", "payments"].includes(reportId) && (
             <Select
               label="All payment methods"
@@ -626,14 +492,7 @@ export default function Reports({
                   <Link className="link" href={r.href}>
                     {String(r.cells[i])}
                   </Link>
-                ) : reportId === "customer-dues" && i === 1 ? (
-                  <Link
-                    className="link"
-                    href={`/customers/${s.sales.find((sale) => sale.id === r.id)?.customerId}`}
-                  >
-                    {String(r.cells[i])}
-                  </Link>
-                ) : amounts.includes(i) ? (
+                ) : amounts.includes(i) && r.cells[i] !== "" ? (
                   money(Number(r.cells[i]) * 100)
                 ) : (
                   String(r.cells[i])
@@ -657,9 +516,7 @@ export default function Reports({
             ? "Product filters select purchase invoices containing that model. Amounts shown are the full invoice totals."
             : reportId.startsWith("stock")
               ? "Stock reflects the current position. Date filters select acquisition dates."
-              : reportId === "supplier-dues"
-                ? "Balances are current. Opening balances are recorded separately from purchase transactions."
-                : "CSV and Excel exports contain the same filtered records as this report, across all pages."}
+              : "CSV and Excel exports contain the same filtered records as this report, across all pages."}
       </div>
     </>
   );

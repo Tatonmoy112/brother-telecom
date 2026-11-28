@@ -1,3 +1,4 @@
+import { normalizeMobile } from "./customers";
 import type {
   Command,
   DemoState,
@@ -57,12 +58,11 @@ export function resolvePurchaseEntry(
       const draft = input.supplier;
       if (draft.kind !== "new")
         throw new Error("Supplier details are required.");
-      const phone = draft.phone.trim();
+      const phone = normalizeMobile(draft.phone);
       check(
         !phone ||
           !state().suppliers.some(
-            (supplier) =>
-              supplier.phone.replace(/\D/g, "") === phone.replace(/\D/g, ""),
+            (supplier) => normalizeMobile(supplier.phone) === phone,
           ),
         "This mobile number belongs to another supplier. Select that supplier or use Create supplier to review the duplicate.",
       );
@@ -121,8 +121,8 @@ export function resolvePurchaseEntry(
       suggestedPrice: details.suggestedPrice,
     };
     check(
-      record.storage && record.color && record.region,
-      "Storage, color and region are required for each new product.",
+      record.storage && record.color && record.ram,
+      "ROM, RAM and color are required for each new product.",
     );
     check(
       Number.isSafeInteger(record.suggestedPrice) && record.suggestedPrice >= 0,

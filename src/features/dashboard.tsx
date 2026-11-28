@@ -17,7 +17,6 @@ import {
   Package,
   ShoppingBag,
   TrendingUp,
-  Users,
 } from "lucide-react";
 import { useDemo } from "@/store/provider";
 import {
@@ -26,11 +25,9 @@ import {
   money,
   purchaseDue,
   financialEvents,
-  supplierBalance,
   today,
 } from "@/domain/engine";
 import { Badge, PageHead, Section, Select, Stat, Table } from "@/components/ui";
-import { saleSettlement } from "@/domain/customers";
 import { QuickActions, ViewLink } from "@/components/shell";
 
 export default function Dashboard() {
@@ -46,10 +43,6 @@ export default function Dashboard() {
   const net = selected.reduce((a, x) => a + x.revenue, 0);
   const profit = selected.reduce((a, x) => a + x.revenue - x.cost, 0);
   const units = selected.reduce((a, x) => a + x.units, 0);
-  const due = s.suppliers.reduce(
-    (a, x) => a + Math.max(0, supplierBalance(s, x.id)),
-    0,
-  );
   const chart = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(Date.parse(today()) - (6 - i) * 86400000)
       .toISOString()
@@ -138,49 +131,6 @@ export default function Dashboard() {
           detail="Current position · Acquisition cost"
           color="green"
         />
-        <Stat
-          label="Supplier outstanding"
-          value={money(due)}
-          icon={<Users size={17} />}
-          detail="Current position · Across suppliers"
-          color="amber"
-        />
-        {user?.role === "Owner" && (
-          <>
-            <Stat
-              label="Customer outstanding"
-              value={money(
-                s.sales.reduce(
-                  (sum, sale) => sum + saleSettlement(s, sale).due,
-                  0,
-                ),
-              )}
-              icon={<Users size={17} />}
-              detail={
-                <Link className="link" href="/reports/customer-dues">
-                  Current position · Customer dues
-                </Link>
-              }
-              color="amber"
-            />
-            <Stat
-              label="Customer overdue"
-              value={money(
-                s.sales.reduce(
-                  (sum, sale) =>
-                    sum +
-                    (saleSettlement(s, sale).overdue
-                      ? saleSettlement(s, sale).due
-                      : 0),
-                  0,
-                ),
-              )}
-              icon={<CalendarDays size={17} />}
-              detail="Current position · Past repayment date"
-              color="purple"
-            />
-          </>
-        )}
       </div>
       <QuickActions />
       <div className="dashboard-main">
@@ -288,37 +238,32 @@ export default function Dashboard() {
           )}
         </Section>
         <Section
-          title="Supplier outstanding"
-          subtitle="Current dues, highest balances first"
-          action={<ViewLink href="/reports/supplier-dues" />}
+          title="Recent suppliers"
+          subtitle="Your stock supply partners"
+          action={<ViewLink href="/suppliers" />}
         >
           {!s.suppliers.length && (
-            <div className="empty">No supplier balances yet.</div>
+            <div className="empty">No suppliers yet.</div>
           )}
-          {[...s.suppliers]
-            .sort((a, b) => supplierBalance(s, b.id) - supplierBalance(s, a.id))
-            .slice(0, 4)
-            .map((x, i) => (
-              <Link href={`/suppliers/${x.id}`} className="list-row" key={x.id}>
-                <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-                  <div className="avatar" style={{ borderRadius: 9 }}>
-                    {String(i + 1).padStart(2, "0")}
-                  </div>
-                  <div>
-                    <strong>{x.name}</strong>
-                    <small>
-                      {
-                        s.purchases.filter(
-                          (p) =>
-                            p.supplierId === x.id && purchaseDue(s, p.id) > 0,
-                        ).length
-                      }{" "}
-                      unpaid purchases
-                    </small>
-                  </div>
+          {s.suppliers
+            .slice(-4)
+            .reverse()
+            .map((supplier) => (
+              <Link
+                key={supplier.id}
+                href={`/suppliers/${supplier.id}`}
+                className="list-row"
+              >
+                <div>
+                  <strong>{supplier.name}</strong>
+                  <small>{supplier.phone}</small>
                 </div>
-                <span className="amount">
-                  {money(Math.max(0, supplierBalance(s, x.id)))}
+                <span>
+                  {
+                    s.purchases.filter((p) => p.supplierId === supplier.id)
+                      .length
+                  }{" "}
+                  purchases
                 </span>
               </Link>
             ))}

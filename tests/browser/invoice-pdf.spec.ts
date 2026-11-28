@@ -6,9 +6,7 @@ import { transact } from "../../src/domain/engine";
 import type { DemoState, Command } from "../../src/domain/types";
 import { WORKSPACE_STORAGE } from "../../src/store/workspace";
 
-function invoiceState(
-  kind: "paid" | "credit" | "returned" | "cancelled" | "multipage",
-) {
+function invoiceState(kind: "paid" | "returned" | "cancelled" | "multipage") {
   let state = createSeed("2026-11-27");
   const count = kind === "multipage" ? 18 : 1;
   const devices = state.devices
@@ -37,27 +35,14 @@ function invoiceState(
         price: 11000000,
         discount: 0,
       })),
-      received: kind === "paid" ? total : 6000000,
-      tendered: kind === "paid" ? total : 6000000,
+      received: total,
+      tendered: total,
       method: "Cash",
       reference: "ORIGINAL-PROOF",
-      paymentMode: kind === "paid" ? "Full payment" : "Credit sale",
-      dueDate: kind === "paid" ? "" : date,
+      paymentMode: "Full payment",
     },
   });
   const sale = state.sales.at(-1)!;
-  if (kind !== "paid")
-    run({
-      type: "collectCustomer",
-      customerId: sale.customerId!,
-      date,
-      amount: 3000000,
-      method: "Bank transfer",
-      reference: "COLLECTION-PROOF",
-      paymentDetails: {kind:"bank",bankName:"Proof Bank"},
-      notes: "Private collection note",
-      saleId: sale.id,
-    });
   if (kind === "returned")
     run({
       type: "customerReturn",
@@ -160,13 +145,7 @@ async function readPdf(page: Page, bytes: number[], render = false) {
     { bytes, render },
   );
 }
-for (const kind of [
-  "paid",
-  "credit",
-  "returned",
-  "cancelled",
-  "multipage",
-] as const) {
+for (const kind of ["paid", "returned", "cancelled", "multipage"] as const) {
   test(`downloaded ${kind} invoice keeps selectable text, complete settlements and A4 layout`, async ({
     page,
   }) => {
@@ -178,7 +157,7 @@ for (const kind of [
       (key) => localStorage.getItem(key),
       WORKSPACE_STORAGE,
     );
-    if (["paid", "credit", "multipage"].includes(kind))
+    if (["paid", "multipage"].includes(kind))
       await page
         .locator(".invoice")
         .screenshot({ path: `artifacts/invoice-preview-${kind}.png` });
@@ -193,7 +172,7 @@ for (const kind of [
     const result = await readPdf(
       page,
       [...bytes],
-      ["paid", "credit", "multipage"].includes(kind),
+      ["paid", "multipage"].includes(kind),
     );
     const text = result.pages.flat().join(" ");
     for (const value of [
@@ -203,11 +182,7 @@ for (const kind of [
       "PRODUCT / SPECIFICATIONS",
       "Subtotal",
       "Grand total",
-      "Original payment",
-      "Later collections",
-      "Return due reduction",
-      "Cash refunded",
-      "Current outstanding",
+      "Paid",
       "Settlement as of",
     ])
       expect(text).toContain(value);
@@ -217,9 +192,8 @@ for (const kind of [
       /Acquisition cost|Gross profit|Private customer note|Private collection note/,
     );
     if (kind === "paid") expect(result.count).toBe(1);
-    if (kind === "credit") expect(text).toContain("BDT 20,000");
     if (kind === "returned" || kind === "cancelled")
-      expect(text).toContain("BDT 90,000");
+      expect(text).toContain("BDT 110,000");
     if (kind === "multipage") {
       expect(result.count).toBeGreaterThan(1);
       expect(
@@ -227,7 +201,7 @@ for (const kind of [
           texts.join(" ").includes("PRODUCT / SPECIFICATIONS"),
         ).length,
       ).toBeGreaterThan(1);
-      expect(text).toContain("Payment history");
+      expect(text).toContain("Paid");
     }
     for (const image of result.images)
       await writeFile(
@@ -246,7 +220,7 @@ test("invoice tables and complete totals remain reachable at all nine widths and
   page,
 }) => {
   test.setTimeout(120000);
-  const { state, id } = invoiceState("credit");
+  const { state, id } = invoiceState("paid");
   await open(page, state, id);
   for (const width of [320, 360, 390, 480, 768, 820, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 400 : 900 });
@@ -258,7 +232,7 @@ test("invoice tables and complete totals remain reachable at all nine widths and
     const table = page.locator(".invoice-table");
     await expect(table.locator("th")).toHaveCount(5);
     await table.evaluate((el) => (el.scrollLeft = el.scrollWidth));
-    await expect(page.locator(".invoice-total")).toContainText("BDT 20,000");
+    await expect(page.locator(".invoice-total")).toContainText("BDT 110,000");
     if ([390, 1280].includes(width))
       await page
         .locator(".invoice")
@@ -282,16 +256,12 @@ test("invoice tables and complete totals remain reachable at all nine widths and
     id,
     "Invoice Proof Customer",
     "PRODUCT / SPECIFICATIONS",
-    "Current outstanding",
-    "20,000",
-    "Payment history",
+    "Paid",
+    "110,000",
   ])
     expect(printedText).toContain(value);
   expect(printedText).not.toMatch(/Acquisition cost|Gross profit|Manage tabs/);
-  const historyPage = proof.pages.find((items) =>
-    items.join(" ").includes("Payment history"),
-  );
-  expect(historyPage?.join(" ")).toContain("ORIGINAL-PROOF");
+  expect(printedText).toContain("ORIGINAL-PROOF");
   for (const image of proof.images)
     await writeFile(
       `artifacts/invoice-print-${image.page}.png`,

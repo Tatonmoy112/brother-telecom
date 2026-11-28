@@ -7,21 +7,21 @@ export function validatePaymentDetails(
   reference: string,
   details?: PaymentDetails,
 ) {
-  if (amount <= 0 || method === "Cash") return;
-  if (!reference.trim())
-    throw new Error("Transaction ID is required for non-cash payments.");
+  // Method-only settlement is supported. Validate metadata only when supplied.
+  if (!details || amount <= 0 || method === "Cash") return;
   if (
     method === "Bank transfer" &&
-    (details?.kind !== "bank" || !details.bankName.trim())
+    (details.kind !== "bank" || !details.bankName.trim())
   )
-    throw new Error("Bank name is required for bank transfers.");
+    throw new Error("Bank name is required when bank tracking is supplied.");
   if (
     method === "Mobile wallet" &&
-    (details?.kind !== "mobile" || !details.providerName.trim())
+    (details.kind !== "mobile" || !details.providerName.trim())
   )
     throw new Error(
-      "MFS/provider name is required for mobile-wallet payments.",
+      "Provider name is required when wallet tracking is supplied.",
     );
+  void reference;
 }
 
 export function paymentDescription(details?: PaymentDetails, masked = false) {

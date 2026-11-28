@@ -1,12 +1,7 @@
 import { withPaymentTracking } from "./payment-tracking";
 import { validateWorkspace } from "../../src/domain/validation";
 import { migrateCustomers } from "../../src/domain/customers";
-import {
-  makeImei,
-  purchaseDue,
-  today,
-  transact,
-} from "../../src/domain/engine";
+import { makeImei, today, transact } from "../../src/domain/engine";
 import type { Command, DemoState, Method } from "../../src/domain/types";
 
 export const SEED_REVISION = 2;
@@ -193,7 +188,7 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
               "Payment references required for bank settlements.",
               "Mixed-brand supplier; confirm warranty terms per shipment.",
             ][index % 3],
-            opening: index === 0 ? 1800000 : index === 3 ? 2750000 : 0,
+            opening: 0,
             openingDate: day(90),
           },
         },
@@ -254,7 +249,7 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
             storage: ["128 GB", "256 GB", "512 GB"][option],
             color: ["Black", "Blue", "White"][(index + option) % 3],
             region: ["Global", "Indian", "USA"][option],
-            ram: brandName === "Apple" ? "" : option === 0 ? "8 GB" : "12 GB",
+            ram: option === 0 ? "8 GB" : "12 GB",
             code: `BT-${String(index + 6).padStart(2, "0")}-${option + 1}`,
             suggestedPrice: (sellingPrice + option * 6500) * 100,
             active: true,
@@ -291,17 +286,9 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
         Math.round(
           (variant.suggestedPrice * (0.82 + (index % 4) * 0.015)) / 100,
         ) * 100;
-      const discount = index % 5 === 0 ? 125000 : 0;
-      const incidental = index % 3 === 0 ? 75000 : 0;
-      const total = rate * quantity - discount + incidental;
-      const paid =
-        index % 4 === 0
-          ? total
-          : index % 4 === 1
-            ? Math.floor(total * 0.6)
-            : index % 4 === 2
-              ? Math.floor(total * 0.35)
-              : 0;
+      const discount = 0;
+      const incidental = 0;
+      const paid = rate * quantity;
       const reference = run(
         {
           type: "purchase",
@@ -317,7 +304,7 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
             discount,
             incidental,
             paid,
-            method: method(index + 1),
+            method: "Cash",
             reference: paid ? `SETTLEMENT-${String(index + 101)}` : "",
             lines: [
               {
@@ -325,6 +312,7 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
                 quantity,
                 rate,
                 devices: Array.from({ length: quantity }, (_, deviceIndex) => ({
+                  targetPrice: variant.suggestedPrice,
                   imei1: imei(),
                   imei2: (index + deviceIndex) % 3 ? imei() : "",
                   serial: `BT${day(offset).replaceAll("-", "")}${String(index * 5 + deviceIndex + 101).padStart(5, "0")}`,
@@ -349,59 +337,7 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
       devices.forEach((device) => addedDevices.add(device.id));
       if ([8, 9, 10, 11, 12, 13].includes(index)) reserved.add(devices[0].id);
     });
-    if (index % 5 === 2 && index % 4 !== 0)
-      schedule(offset - 7, 2, () => {
-        const purchase = state.purchases.find(
-          (record) => record.id === purchases.get(index),
-        )!;
-        const amount = Math.floor(purchaseDue(state, purchase.id) / 3);
-        if (amount)
-          run(
-            {
-              type: "pay",
-              supplierId: purchase.supplierId,
-              purchaseId: purchase.id,
-              amount,
-              date: day(Math.max(0, offset - 7)),
-              method: method(index),
-              reference: `PAYMENT-${String(index + 301)}`,
-              notes:
-                "Scheduled supplier settlement against the referenced bill.",
-            },
-            Math.max(0, offset - 7),
-          );
-      });
   }
-  schedule(88, 2, () => {
-    const purchase = state.purchases.find(
-      (record) => record.id === purchases.get(0),
-    )!;
-    run(
-      {
-        type: "amendPurchase",
-        purchaseId: purchase.id,
-        total: purchase.total + 45000,
-        date: day(88),
-        reason:
-          "Courier charge added after receipt of the final supplier bill.",
-      },
-      88,
-    );
-  });
-  schedule(70, 2, () =>
-    run(
-      {
-        type: "pay",
-        supplierId: suppliers[0],
-        amount: 600000,
-        date: day(70),
-        method: method(1),
-        reference: "OPENING-SETTLEMENT-01",
-        notes: "Part settlement of the opening account balance.",
-      },
-      70,
-    ),
-  );
   for (let index = 0; index < 95; index++) {
     const offset = 85 - Math.floor((index * 85) / 94);
     schedule(offset, 3, () => {
@@ -448,7 +384,14 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
       const exchangeReturnId = index === 40 ? returns.get(36) : undefined;
       const reference = run(
         {
-          type: "sale",
+          type: "saleEntry",
+          newCustomer: {
+            name: customers[index % customers.length],
+            phone: `019${String(23001000 + index * 137).padStart(8, "0")}`,
+            address: "Dhaka",
+            email: "",
+            notes: "",
+          },
           input: {
             date: day(offset),
             customer: customers[index % customers.length],
@@ -458,10 +401,7 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
                 : `01${[7, 8, 9, 6][index % 4]}${String(23001000 + index * 137).padStart(8, "0")}`,
             lines,
             received: total,
-            tendered:
-              method(index) === "Cash"
-                ? Math.ceil(total / 100000) * 100000
-                : total,
+            tendered: total,
             method: method(index),
             reference:
               method(index) === "Cash"
@@ -545,7 +485,7 @@ export function enrichSeed(previous: DemoState, anchor = today()): DemoState {
           type: "supplierReturn",
           deviceId: device.id,
           amount: device.cost,
-          settlement: index === 8 ? "Refund" : "Credit",
+          settlement: "Refund",
           reason:
             "Camera module failed incoming quality inspection; supplier accepted the return.",
           method: method(1),

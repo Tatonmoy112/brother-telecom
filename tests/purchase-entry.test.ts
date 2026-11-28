@@ -36,7 +36,7 @@ function input(): PurchaseEntryInput {
     notes: "",
     discount: 0,
     incidental: 0,
-    paid: 12000000,
+    paid: 20000000,
     method: "Cash",
     reference: "BANK-900",
     lines: [
@@ -45,6 +45,7 @@ function input(): PurchaseEntryInput {
         quantity: 2,
         rate: 10000000,
         devices: [90000, 90001].map((n) => ({
+          targetPrice: 11000000,
           imei1: makeImei(n),
           imei2: "",
           serial: "",
@@ -69,8 +70,8 @@ describe("purchase entry with inline records", () => {
     expect(before).toEqual(original);
     const purchase = state.purchases.find((record) => record.id === reference)!;
     expect(purchase.total).toBe(20000000);
-    expect(purchaseDue(state, reference)).toBe(8000000);
-    expect(supplierBalance(state, purchase.supplierId)).toBe(8000000);
+    expect(purchaseDue(state, reference)).toBe(0);
+    expect(supplierBalance(state, purchase.supplierId)).toBe(0);
     expect(state.suppliers.at(-1)).toMatchObject({
       name: "New Wholesale Partner",
       opening: 0,

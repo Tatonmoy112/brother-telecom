@@ -45,9 +45,6 @@ describe("expanded workspace activity", () => {
     expect(state.sales.some((sale) => sale.lines.length > 1)).toBe(true);
     expect(state.sales.some((sale) => sale.status === "Cancelled")).toBe(true);
     expect(state.sales.some((sale) => sale.exchangeReturnId)).toBe(true);
-    expect(state.returns.some((record) => record.settlement === "Credit")).toBe(
-      true,
-    );
     expect(state.returns.some((record) => record.settlement === "Refund")).toBe(
       true,
     );
@@ -55,20 +52,13 @@ describe("expanded workspace activity", () => {
       true,
     );
     expect(state.purchases.some((record) => record.amendments.length)).toBe(
-      true,
+      false,
     );
     const dues = state.purchases.map((purchase) =>
       purchaseDue(state, purchase.id),
     );
     expect(dues.some((due) => due === 0)).toBe(true);
-    expect(
-      state.purchases.some((purchase, i) => dues[i] === purchase.total),
-    ).toBe(true);
-    expect(
-      state.purchases.some(
-        (purchase, i) => dues[i] > 0 && dues[i] < purchase.total,
-      ),
-    ).toBe(true);
+    expect(dues.every((due) => due === 0)).toBe(true);
     expect(
       new Set(financialEvents(state).map((event) => event.date)).size,
     ).toBeGreaterThan(70);
@@ -159,7 +149,7 @@ describe("expanded workspace activity", () => {
           notes: "Saved before enrichment",
           discount: 0,
           incidental: 0,
-          paid: 6000000,
+          paid: 10000000,
           method: "Cash",
           reference: "SAVED-SETTLEMENT",
           lines: [
@@ -169,6 +159,7 @@ describe("expanded workspace activity", () => {
               rate: 10000000,
               devices: [
                 {
+                  targetPrice: 11000000,
                   imei1: makeImei(80000),
                   imei2: "",
                   serial: "MY-SERIAL",
@@ -195,6 +186,7 @@ describe("expanded workspace activity", () => {
         type: "sale",
         input: {
           date: today(),
+          customerId: legacy.customers![0].id,
           customer: "My saved customer",
           phone: "01800000123",
           lines: [{ deviceId: device.id, price: 11000000, discount: 0 }],

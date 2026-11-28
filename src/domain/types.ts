@@ -79,6 +79,7 @@ export interface Variant {
   attributes: string;
 }
 export interface Device {
+  targetPrice?: number;
   id: string;
   variantId: string;
   supplierId: string;
@@ -296,6 +297,7 @@ export interface DemoState {
   processed: string[];
 }
 export interface DeviceInput {
+  targetPrice?: number;
   imei1: string;
   imei2: string;
   serial: string;
@@ -321,6 +323,7 @@ export interface PurchaseInput {
   reference: string;
 }
 export interface SaleInput {
+  discount?: number;
   paymentDetails?: PaymentDetails;
   date: string;
   customer: string;

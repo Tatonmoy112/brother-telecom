@@ -1,151 +1,69 @@
-import { test, expect, type Page } from "@playwright/test";
-import { createSeed } from "../fixtures/seed";
+import { test, expect } from "@playwright/test";
+import {
+  enter,
+  savePurchase,
+  saleDraft,
+  confirmSale,
+  state,
+} from "../fixtures/transactions";
 import { selectOption } from "../fixtures/select";
-import { today, transact, supplierBalance } from "../../src/domain/engine";
-import { saleSettlement } from "../../src/domain/customers";
-import { WORKSPACE_STORAGE } from "../../src/store/workspace";
-import type { DemoState } from "../../src/domain/types";
-const saved = (page: Page): Promise<DemoState> =>
-  page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key)!).data,
-    WORKSPACE_STORAGE,
-  );
-function fixture() {
-  const original = createSeed();
-  const device = original.devices.find(
-    (d) => d.variantId === "variant-1" && d.status === "In Stock",
-  )!;
-  const result = transact(
-    original,
-    "owner",
-    {
-      type: "saleEntry",
-      newCustomer: {
-        name: "Tracking Customer",
-        phone: "01933110022",
-        email: "",
-        address: "Dhaka",
-        notes: "",
-      },
-      input: {
-        date: today(),
-        customer: "",
-        phone: "",
-        paymentMode: "Credit sale",
-        dueDate: today(),
-        lines: [{ deviceId: device.id, price: 11000000, discount: 0 }],
-        received: 6000000,
-        tendered: 6000000,
-        method: "Cash",
-        reference: "",
-      },
-    },
-    crypto.randomUUID(),
-  );
-  return { data: result.state, saleId: result.reference };
-}
-async function load(page: Page, data: DemoState, route: string) {
-  await page.addInitScript(
-    ({ key, data }) => {
-      if (!localStorage.getItem(key))
-        localStorage.setItem(key, JSON.stringify({ data, userId: "owner" }));
-    },
-    { key: WORKSPACE_STORAGE, data },
-  );
-  await page.goto(route);
-}
-test("mobile-wallet customer collections store transaction details and receipts mask the receiving number", async ({
+test("non-cash sale uses method-only payment and cancellation refunds the full receipt", async ({
   page,
 }) => {
-  const { data, saleId } = fixture();
-  await load(page, data, `/sales/${saleId}`);
-  await page
-    .getByRole("button", { name: "Collect payment", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Collect customer payment",
-    exact: true,
-  });
-  await dialog.getByLabel("Collection amount", { exact: true }).fill("30000");
+  await enter(page);
+  await savePurchase(page);
+  await saleDraft(page);
   await selectOption(
-    dialog
-      .locator(".field")
-      .filter({ hasText: /Collection method/ })
-      .getByRole("combobox"),
+    page.getByRole("combobox", { name: "Payment method", exact: true }),
     "Mobile wallet",
   );
-  await dialog
-    .getByRole("combobox", { name: "MFS / provider name", exact: true })
-    .fill("bKash");
-  await dialog
-    .getByLabel("Transaction ID", { exact: true })
-    .fill("MFS-COLLECTION-UI");
-  await dialog
-    .getByLabel("Receiving wallet / mobile number", { exact: true })
-    .fill("01700123456");
-  await dialog
-    .getByRole("button", { name: "Save collection", exact: true })
+  await confirmSale(page);
+  const posted = await state(page);
+  const sale = posted.sales[0];
+  expect(sale.paymentDetails).toBeUndefined();
+  await page.goto(`/sales/${sale.id}`);
+  await page.getByRole("button", { name: "Cancel sale", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Reason *", { exact: true })
+    .fill("Customer cancelled");
+  await selectOption(
+    page.getByRole("combobox", { name: "Refund method", exact: true }),
+    "Cash",
+  );
+  await page
+    .getByRole("button", { name: "Authorize cancellation", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/customers\/payments\/COL-/);
-  await expect(page.locator(".invoice")).toContainText("bKash");
-  await expect(page.locator(".invoice")).not.toContainText("01700123456");
-  const after = await saved(page);
-  expect(
-    saleSettlement(
-      after,
-      after.sales.find((s) => s.id === saleId)!,
-    ).due,
-  ).toBe(2000000);
-  expect(after.payments.at(-1)?.paymentDetails).toMatchObject({
-    kind: "mobile",
-    walletNumber: "01700123456",
-  });
+  const after = await state(page);
+  expect(after.sales[0].status).toBe("Cancelled");
+  expect(after.payments.find((p) => p.kind === "Customer refund")?.amount).toBe(
+    sale.total,
+  );
 });
-test("bank supplier payments preserve account numbers, allocations and printed receipt details", async ({
+
+test("supplier returns refund the settled Cash purchase immediately", async ({
   page,
 }) => {
-  const data = createSeed();
-  const supplier = data.suppliers.find(
-    (s) => supplierBalance(data, s.id) > 1000000,
-  )!;
-  const before = supplierBalance(data, supplier.id);
-  await load(page, data, "/suppliers/payments");
-  await selectOption(
-    page.getByRole("combobox", { name: "Select supplier", exact: true }),
-    supplier.id,
-  );
-  await page.getByLabel("Payment amount *", { exact: true }).fill("10000");
-  await selectOption(
-    page.getByRole("combobox", { name: "Select payment method", exact: true }),
-    "Bank transfer",
-  );
-  await page.getByLabel("Bank name", { exact: true }).fill("City Bank");
+  await enter(page);
+  await savePurchase(page);
+  const before = await state(page);
+  await page.goto(`/inventory/devices/${before.devices[0].id}`);
+  await page.getByRole("button", { name: "Stock action", exact: true }).click();
   await page
-    .getByLabel("Transaction ID", { exact: true })
-    .fill("BANK-SUPPLIER-UI");
-  await page
-    .getByLabel("Receiving account number", { exact: true })
-    .fill("000123456789");
-  await page.getByLabel("Branch", { exact: true }).fill("Dhanmondi");
-  await page
-    .getByRole("button", { name: "Record payment", exact: true })
+    .getByRole("button", {
+      name: "Return to original supplier instead",
+      exact: true,
+    })
     .click();
-  const receipt = page.getByRole("dialog", {
-    name: "Supplier payment receipt",
-    exact: true,
-  });
-  await expect(receipt).toContainText("City Bank");
-  const after = await saved(page);
-  expect(supplierBalance(after, supplier.id)).toBe(before - 1000000);
-  expect(after.payments.at(-1)?.reference).toBe("BANK-SUPPLIER-UI");
-  expect(after.payments.at(-1)?.paymentDetails).toMatchObject({
-    kind: "bank",
-    accountNumber: "000123456789",
-    branch: "Dhanmondi",
-  });
-  const csv = page.waitForEvent("download");
-  await receipt
-    .getByRole("button", { name: "Download receipt", exact: true })
-    .click();
-  expect((await csv).suggestedFilename()).toMatch(/\.csv$/);
+  await page
+    .getByLabel("Return reason *", { exact: true })
+    .fill("Factory defect");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const after = await state(page);
+  expect(after.devices[0].status).toBe("Returned to Supplier");
+  expect(after.payments.find((p) => p.kind === "Supplier refund")?.amount).toBe(
+    before.devices[0].cost,
+  );
+  expect(after.returns[0].settlement).toBe("Refund");
 });

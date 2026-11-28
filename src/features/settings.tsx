@@ -54,7 +54,10 @@ const auditAction = (action: string) => auditActionLabels[action] ?? action;
 export default function Settings() {
   const { s, run, reset } = useDemo();
   const [tab, setTab] = useState("Business details");
-  const [form, setForm] = useState<BusinessSettings>(s.settings);
+  const [form, setForm] = useState<BusinessSettings>({
+    ...s.settings,
+    allowAdvances: false,
+  });
   const [resetOpen, setResetOpen] = useState(false);
   const [editUser, setEditUser] = useState<User | "new" | null>(null);
   const [search, setSearch] = useState("");
@@ -66,7 +69,7 @@ export default function Settings() {
   ) => setForm({ ...form, [k]: v });
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    run({ type: "settings", record: form });
+    run({ type: "settings", record: { ...form, allowAdvances: false } });
   };
   function logo(file?: File) {
     if (!file) return;
@@ -247,28 +250,6 @@ export default function Settings() {
                             {m}
                           </span>
                         ))}
-                      </Field>
-                      <Field
-                        label="Supplier advances"
-                        className="span-2"
-                        hint="Off by default. When enabled, overpayments create a separately identified supplier advance balance."
-                      >
-                        <span
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 9,
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={form.allowAdvances}
-                            onChange={(e) =>
-                              update("allowAdvances", e.target.checked)
-                            }
-                          />
-                          Allow owner-authorized supplier advances
-                        </span>
                       </Field>
                       <Field label="Warranty text" className="span-2">
                         <textarea

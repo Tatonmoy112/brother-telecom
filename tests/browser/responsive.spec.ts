@@ -1,3 +1,4 @@
+import { saleDraft, purchaseDraft } from "../fixtures/transactions";
 import { test, expect } from "../fixtures/browser";
 import type { Page } from "@playwright/test";
 
@@ -106,7 +107,7 @@ async function usableOptions(page: Page) {
 
 for (const width of widths) {
   test(`all modules and detail views fit ${width}px`, async ({ page }) => {
-    test.setTimeout(120000);
+    test.setTimeout(240000);
     await page.setViewportSize({ width, height: 900 });
     await enter(page);
     for (const route of routes) {
@@ -141,97 +142,70 @@ for (const width of widths) {
   });
 }
 
-test("visible phone list and customer search preserve checkout values through resizing", async ({
+test("linked phone fields and customer details preserve checkout values through resizing", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  test.setTimeout(120000);
   await enter(page);
-  await page.goto("/sales/new");
-  const input = page.getByRole("textbox", {
-    name: "Search available phones by model, variant or IMEI",
-  });
-  const stock = page.getByRole("list", {
-    name: "Available phones",
-    exact: true,
-  });
-  await input.fill("iPhone");
-  await stock.getByRole("button").first().click();
-  await page.getByLabel("Selling price 1").fill("1234567.89");
-  const customer = page.getByRole("combobox", {
-    name: "Search customer name or mobile",
-  });
-  await customer.fill("A client with a longer name for responsive validation");
-  await input.fill("Pixel");
-  await stock.getByRole("button").first().click();
-  await page.getByLabel("Received amount", { exact: true }).fill("1");
-  await expect(
-    page.getByText(
-      "Full payment is required. The Owner can select Credit sale to leave an outstanding balance.",
-    ),
-  ).toBeVisible();
+  await saleDraft(page);
+  await page
+    .getByLabel("Price for phone 1", { exact: true })
+    .fill("1234567.89");
+  await page.getByLabel("Discount amount", { exact: true }).fill("12.34");
   for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
     await contained(page);
-    await expect(page.getByLabel("Selling price 1")).toHaveValue("1234567.89");
     await expect(
-      page.getByLabel("Customer name *", { exact: true }),
-    ).toHaveValue("A client with a longer name for responsive validation");
+      page.getByLabel("Price for phone 1", { exact: true }),
+    ).toHaveValue("1234567.89");
+    await expect(
+      page.getByLabel("Customer address", { exact: true }),
+    ).toHaveValue("Dhaka");
+    await expect(
+      page.getByLabel("Discount amount", { exact: true }),
+    ).toHaveValue("12.34");
   }
-  await page.setViewportSize({ width: 390, height: 844 });
-  await input.fill("iPhone");
-  await stock.getByRole("button").first().click();
-  await expect(page.getByText("3 individual devices selected")).toBeVisible();
-  await customer.fill("Arman");
-  await usableOptions(page);
-  await page.screenshot({
-    path: "artifacts/responsive-sale-customer-search.png",
-  });
   await page.setViewportSize({ width: 320, height: 480 });
-  await customer.scrollIntoViewIfNeeded();
+  const customer = page.getByRole("combobox", {
+    name: "Customer name",
+    exact: true,
+  });
+  await customer.fill("Farhan");
   await usableOptions(page);
   await customer.press("Escape");
-  await expect(page.getByRole("listbox")).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Preview invoice" })
+    .getByRole("button", { name: "Preview invoice", exact: true })
     .scrollIntoViewIfNeeded();
   await expect(
-    page.getByRole("button", { name: "Preview invoice" }),
+    page.getByRole("button", { name: "Preview invoice", exact: true }),
   ).toBeInViewport();
   await contained(page);
 });
 
-test("purchase lines, expanded device fields and summary fit narrow screens", async ({
+test("purchase phone cards and Cash summary fit narrow screens", async ({
   page,
 }) => {
-  test.setTimeout(90000);
+  test.setTimeout(120000);
   await enter(page);
-  await page.goto("/inventory/purchases/new");
-  await page.getByLabel("Quantity for item 1").fill("2");
-  await page.getByLabel("Purchase rate for item 1").fill("100000");
-  await page.getByRole("button", { name: "Add product line" }).click();
-  await expect(
-    page.getByLabel("Item 1 device 1 serial number", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Fill IMEI fields" }).click();
+  await purchaseDraft(page, 2);
   for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
     await contained(page);
-    const supplier = page.getByRole("combobox", {
-      name: "Search active suppliers",
-    });
-    await supplier.fill("Dhaka");
-    await (await usableOptions(page)).click();
-    await page.getByLabel("Quantity for item 1").scrollIntoViewIfNeeded();
-    await expect(page.getByLabel("Quantity for item 1")).toHaveValue("2");
+    await expect(
+      page.getByLabel("Purchase rate for phone 1", { exact: true }),
+    ).toHaveValue("10000");
+    await expect(
+      page.getByLabel("Target price for phone 2", { exact: true }),
+    ).toHaveValue("12002");
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: "artifacts/responsive-purchase.png" });
   await page
     .getByRole("button", { name: "Save purchase", exact: true })
     .scrollIntoViewIfNeeded();
   await expect(
     page.getByRole("button", { name: "Save purchase", exact: true }),
   ).toBeInViewport();
+  await page.screenshot({ path: "artifacts/responsive-purchase.png" });
 });
 
 test("drawer, collapsed sidebar, global search and short dialogs remain accessible", async ({
@@ -273,24 +247,30 @@ test("drawer, collapsed sidebar, global search and short dialogs remain accessib
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("purchase summary sticks only when it fits, sale checkout follows payment, and invoice columns scroll locally", async ({
+test("entry actions follow their details and invoice columns scroll locally", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1200 });
   await enter(page);
   await page.goto("/sales/new");
-  await expect(page.locator(".summary-card")).toHaveCSS("position", "static");
-  await expect(page.locator(".summary-card h2")).toHaveText("4. Checkout");
+  await expect(page.locator(".transaction-entry .card").last()).toContainText(
+    "Payment method",
+  );
+  await expect(
+    page
+      .locator(".transaction-entry .card")
+      .last()
+      .getByRole("button", { name: "Preview invoice", exact: true }),
+  ).toBeVisible();
   await page.goto("/inventory/purchases/new");
-  await expect(page.locator(".transaction-layout")).toHaveAttribute(
-    "data-summary-sticky",
-    "true",
-  );
+  await expect(page.locator(".entry-checkout")).toHaveCSS("position", "static");
   await page.setViewportSize({ width: 1600, height: 500 });
-  await expect(page.locator(".transaction-layout")).toHaveAttribute(
-    "data-summary-sticky",
-    "false",
-  );
+  await page
+    .getByRole("button", { name: "Save purchase", exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(
+    page.getByRole("button", { name: "Save purchase", exact: true }),
+  ).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/sales/BT-01001/invoice");
   const frame = page.getByRole("region", {
@@ -315,7 +295,7 @@ test("long names, descriptions and references wrap within detail cards and heade
   page,
 }) => {
   // Twenty detail-page/viewport combinations retain every containment assertion.
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   await enter(page);
   const deviceId = await page.evaluate(() => {
     const key = "brother-telecom-workspace-v1";

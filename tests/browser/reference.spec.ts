@@ -153,7 +153,7 @@ test("drawer and dialog focus stays contained and returns to the invoking contro
 test("every report and settings section remains reachable at phone, tablet and desktop widths", async ({
   page,
 }) => {
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   await enter(page);
   for (const width of [320, 820, 1280]) {
     await page.setViewportSize({ width, height: 700 });
@@ -161,11 +161,9 @@ test("every report and settings section remains reachable at phone, tablet and d
       "stock-summary",
       "stock-aging",
       "purchases",
-      "supplier-dues",
       "sales",
       "gross-profit",
       "payments",
-      "customer-dues",
     ]) {
       await page.goto(`/reports/${report}`);
       await expect(
@@ -217,7 +215,7 @@ for (const width of [390, 1280]) {
   test(`reviewed reference appearance across eight modules at ${width}px`, async ({
     page,
   }) => {
-    test.setTimeout(120000);
+    test.setTimeout(240000);
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await enter(page);

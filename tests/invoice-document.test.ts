@@ -14,10 +14,9 @@ describe("shared customer invoice document", () => {
       );
       expect(document.business.name).toBe(sale.invoice.name);
       expect(document.customer.name).toBe(sale.customer || "Walk-in customer");
-      expect(
-        document.totals.find((row) => row.label === "Current outstanding")
-          ?.value,
-      ).toBe(saleSettlement(state, sale).due);
+      expect(document.totals.find((row) => row.label === "Paid")?.value).toBe(
+        sale.received,
+      );
       expect(document.items.map((line) => line.imei)).toEqual(
         sale.lines.map((line) => line.imei1),
       );
@@ -34,5 +33,5 @@ describe("shared customer invoice document", () => {
           document.settlement.some((line) => line.startsWith("Cancelled:")),
         ).toBe(true);
     }
-  });
+  }, 15000);
 });

@@ -1,5 +1,6 @@
 "use client";
 import { use } from "react";
+import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { PageHead } from "@/components/ui";
 import Dashboard from "@/features/dashboard";
@@ -14,11 +15,17 @@ import Settings from "@/features/settings";
 
 function Content({ slug }: { slug: string[] }) {
   const [module, section, id, extra] = slug;
+  if (module === "reports" && section === "customer-dues")
+    redirect("/reports/sales");
+  if (module === "reports" && section === "supplier-dues")
+    redirect("/reports/purchases");
   if (module === "dashboard" && !section) return <Dashboard />;
   if (module === "suppliers" && !id)
     return <Suppliers key={section} id={section} />;
-  if (module === "customers" && section === "payments" && id && !extra) return <Customers key={id} receiptId={id} />;
-  if (module === "customers" && !id) return <Customers key={section} id={section} />;
+  if (module === "customers" && section === "payments" && id && !extra)
+    return <Customers key={id} receiptId={id} />;
+  if (module === "customers" && !id)
+    return <Customers key={section} id={section} />;
   if (module === "products" && !id)
     return <Products key={section} id={section} />;
   if (module === "inventory") {

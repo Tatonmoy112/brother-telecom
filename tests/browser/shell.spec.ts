@@ -170,7 +170,7 @@ test("shell controls preserve sale and purchase drafts and never change business
     WORKSPACE_STORAGE,
   );
   await page
-    .getByLabel("Customer notes", { exact: true })
+    .getByLabel("Customer address", { exact: true })
     .fill("Keep this unfinished sale");
   await page.getByRole("button", { name: /^Account menu:/ }).click();
   await page.keyboard.press("Tab");
@@ -180,11 +180,11 @@ test("shell controls preserve sale and purchase drafts and never change business
   await page.setViewportSize({ width: 390, height: 700 });
   await page.getByRole("button", { name: "Toggle navigation" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByLabel("Customer notes", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Customer address", { exact: true })).toHaveValue(
     "Keep this unfinished sale",
   );
   await page.goto("/inventory/purchases/new");
-  const notes = page.getByLabel("Purchase notes", { exact: true });
+  const notes = page.getByLabel("Bill number", { exact: true });
   await notes.fill("Keep this unfinished purchase");
   await page.getByRole("button", { name: /^Account menu:/ }).click();
   await page.keyboard.press("Escape");

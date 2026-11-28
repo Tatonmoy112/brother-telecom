@@ -57,6 +57,7 @@ export function DeviceActions({
   if (mode === "supplier")
     return (
       <FormDialog
+        key="supplier-return"
         title="Return device to supplier"
         renderFields={(values, change) => (
           <PaymentDetailsFields
@@ -72,18 +73,9 @@ export function DeviceActions({
         fields={[
           {
             name: "amount",
-            label: "Credit / refund amount",
+            label: "Refund amount",
             type: "money",
             required: true,
-          },
-          {
-            name: "settlement",
-            label: "Settlement",
-            type: "select",
-            options: [
-              { value: "Credit", label: "Reduce unpaid purchase balance" },
-              { value: "Refund", label: "Receive refund on settled purchase" },
-            ],
           },
           { name: "date", label: "Return date", type: "date", required: true },
           {
@@ -104,7 +96,7 @@ export function DeviceActions({
         ]}
         initial={{
           amount: device.cost,
-          settlement: "Credit",
+          settlement: "Refund",
           date: today(),
           method: "Cash",
         }}
@@ -113,7 +105,7 @@ export function DeviceActions({
             type: "supplierReturn",
             deviceId: device.id,
             amount: Number(v.amount),
-            settlement: v.settlement as "Credit" | "Refund",
+            settlement: "Refund",
             reason: v.reason,
             method: v.method as Method,
             paymentDetails: details.forMethod(v.method as Method),
@@ -126,8 +118,8 @@ export function DeviceActions({
           {device.imei1} ·{" "}
           {s.suppliers.find((x) => x.id === device.supplierId)?.name}
           <br />
-          Credit is limited to the unpaid balance of the original purchase;
-          refunds require that purchase to be settled.
+          The original purchase must be settled. The refund is recorded
+          immediately.
         </div>
       </FormDialog>
     );
@@ -287,6 +279,14 @@ export function DeviceDetails({ id }: { id: string }) {
               <div>
                 <dt>Other attributes</dt>
                 <dd>{variant.attributes || "—"}</dd>
+              </div>
+              <div>
+                <dt>Target price</dt>
+                <dd>
+                  {d.targetPrice === undefined
+                    ? "Not recorded"
+                    : money(d.targetPrice)}
+                </dd>
               </div>
               <div>
                 <dt>Received</dt>
@@ -469,6 +469,11 @@ export default function Inventory({
       (!modelId || modelFor(s, d.variantId)?.id === modelId),
   );
   const columns: Column<Device>[] = [
+    {
+      label: "Target price",
+      render: (d) =>
+        d.targetPrice === undefined ? "Not recorded" : money(d.targetPrice),
+    },
     {
       label: "Device / product",
       render: (d) => (
@@ -743,6 +748,7 @@ export default function Inventory({
                       "IMEI 1",
                       "IMEI 2",
                       "Status",
+                      "Target price BDT",
                       ...(owner ? ["Supplier", "Cost BDT"] : []),
                     ],
                     devices.map((d) => [
@@ -752,6 +758,7 @@ export default function Inventory({
                       d.imei1,
                       d.imei2,
                       d.status,
+                      d.targetPrice === undefined ? "" : d.targetPrice / 100,
                       ...(owner
                         ? [
                             s.suppliers.find((x) => x.id === d.supplierId)

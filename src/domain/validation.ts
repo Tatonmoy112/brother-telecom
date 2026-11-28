@@ -50,6 +50,9 @@ export function validateWorkspace(state: DemoState) {
       modelIds.has(variant.modelId),
     ), "Unlinked product catalog record.");
   for (const device of state.devices) {
+    require(device.targetPrice === undefined ||
+      (Number.isSafeInteger(device.targetPrice) &&
+        device.targetPrice > 0), "Invalid device target price.");
     require(variantIds.has(device.variantId) &&
       supplierIds.has(device.supplierId) &&
       !!purchases

@@ -116,7 +116,7 @@ export function createLegacySeed(anchor = today()): DemoState {
         notes:
           "Wholesale supply partner. Confirm model and region availability before ordering.",
         active: true,
-        opening: i === 4 ? 2500000 : 0,
+        opening: 0,
         openingDate: day(120),
       },
     }),
@@ -147,8 +147,8 @@ export function createLegacySeed(anchor = today()): DemoState {
     }),
   );
   const variants = [
-    ["model-1", "256 GB", "Silver", "Global", "", 11000000],
-    ["model-1", "512 GB", "Black", "USA", "", 14200000],
+    ["model-1", "256 GB", "Silver", "Global", "8 GB", 11000000],
+    ["model-1", "512 GB", "Black", "USA", "8 GB", 14200000],
     ["model-2", "256 GB", "Titanium", "Global", "12 GB", 11200000],
     ["model-3", "128 GB", "Black", "Global", "12 GB", 6800000],
     ["model-4", "256 GB", "Blue", "Indian", "8 GB", 3400000],
@@ -178,11 +178,12 @@ export function createLegacySeed(anchor = today()): DemoState {
     variantId: string,
     qty: number,
     rate: number,
-    paid: number,
+    _paid: number,
     offset: number,
-    method: Method = "Bank transfer",
-  ) =>
-    run({
+    _method: Method = "Bank transfer",
+  ) => {
+    void _method;
+    return run({
       type: "purchase",
       input: {
         supplierId,
@@ -191,8 +192,8 @@ export function createLegacySeed(anchor = today()): DemoState {
         notes: "",
         discount: 0,
         incidental: 0,
-        paid,
-        method,
+        paid: rate * qty,
+        method: "Cash",
         reference: "",
         lines: [
           {
@@ -200,6 +201,7 @@ export function createLegacySeed(anchor = today()): DemoState {
             rate,
             quantity: qty,
             devices: Array.from({ length: qty }, () => ({
+              targetPrice: rate + 1000000,
               imei1: makeImei(deviceNumber++),
               imei2: "",
               serial: "",
@@ -210,6 +212,7 @@ export function createLegacySeed(anchor = today()): DemoState {
         ],
       },
     });
+  };
   for (let i = 0; i < 5; i++)
     purchase(
       `supplier-${i + 1}`,
@@ -237,7 +240,14 @@ export function createLegacySeed(anchor = today()): DemoState {
     )!;
     const sale = run(
       {
-        type: "sale",
+        type: "saleEntry",
+        newCustomer: {
+          name: customer,
+          phone: `018${String(count).padStart(8, "0")}`,
+          address: "Dhaka",
+          email: "",
+          notes: "",
+        },
         input: {
           date: day(offset),
           customer,
@@ -290,9 +300,25 @@ export function createLegacySeed(anchor = today()): DemoState {
     method: "Bank transfer",
     date: day(1),
   });
+  (s.customers ?? []).forEach((customer, index) => {
+    const oldId = customer.id;
+    customer.id = `CUSTOMER-M1-${index + 1}`;
+    s.sales.forEach((sale) => {
+      if (sale.customerId === oldId) sale.customerId = customer.id;
+    });
+    s.payments.forEach((payment) => {
+      if (payment.customerId === oldId) payment.customerId = customer.id;
+    });
+  });
   return s;
 }
 
+const seedCache = new Map<string, DemoState>();
 export function createSeed(anchor = today()): DemoState {
-  return migrateCustomers(enrichSeed(createLegacySeed(anchor), anchor));
+  if (!seedCache.has(anchor))
+    seedCache.set(
+      anchor,
+      migrateCustomers(enrichSeed(createLegacySeed(anchor), anchor)),
+    );
+  return structuredClone(seedCache.get(anchor)!);
 }

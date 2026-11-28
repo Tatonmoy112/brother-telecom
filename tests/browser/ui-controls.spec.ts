@@ -354,7 +354,7 @@ test("tab popovers and standard/searchable menus remain contained at every width
   for (const width of [320, 390, 820, 1280, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 400 : 760 });
     const supplier = page.getByRole("combobox", {
-      name: "Search active suppliers",
+      name: "Supplier name",
       exact: true,
     });
     await supplier.click();

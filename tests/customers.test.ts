@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createLegacySeed, createSeed } from "./fixtures/seed";
 import { enrichSeed } from "./fixtures/seed-expansion";
-import {
-  financialEvents,
-  saleFinancials,
-  today,
-  transact,
-} from "../src/domain/engine";
+import { today, transact } from "../src/domain/engine";
 import {
   buildCustomerLedger,
-  customerBalance,
   migrateCustomers,
   normalizeMobile,
   saleSettlement,
@@ -21,7 +15,7 @@ import type { Command, DemoState, SaleInput } from "../src/domain/types";
 
 const base = createSeed();
 const contact = {
-  name: "Credit customer",
+  name: "Payment customer",
   phone: "+880 1711-223344",
   email: "",
   address: "Dhanmondi, Dhaka",
@@ -49,12 +43,11 @@ function input(s = base, patch: Partial<SaleInput> = {}): SaleInput {
     customer: "",
     phone: "",
     lines: [{ deviceId: devices[0].id, price: 11000000, discount: 0 }],
-    received: 6000000,
-    tendered: 6000000,
+    received: 11000000,
+    tendered: 11000000,
     method: "Cash",
     reference: "INITIAL",
-    paymentMode: "Credit sale",
-    dueDate: day(7),
+    paymentMode: "Full payment",
     ...patch,
   };
 }
@@ -68,7 +61,7 @@ function credit(patch: Partial<SaleInput> = {}) {
 }
 
 describe("customer identity and atomic checkout", () => {
-  it("rejects credit invoice totals outside safe integer money precision", () => {
+  it("rejects invoice totals outside safe integer money precision", () => {
     const devices = base.devices
       .filter((d) => d.variantId === "variant-1" && d.status === "In Stock")
       .slice(0, 2);
@@ -130,7 +123,7 @@ describe("customer identity and atomic checkout", () => {
         newCustomer: contact,
         input: input(base, { dueDate: day(-3) }),
       }),
-    ).toThrow(/Repayment/);
+    ).toThrow(/disabled/);
     expect(JSON.stringify(base)).toBe(snapshot);
   });
   it("freezes invoice customer details while future sales use the edited profile", () => {
@@ -178,11 +171,14 @@ describe("customer identity and atomic checkout", () => {
         registered.state,
         {
           type: "sale",
-          input: input(registered.state, { customerId: "staff-contact" }),
+          input: input(registered.state, {
+            customerId: "staff-contact",
+            paymentMode: "Credit sale",
+          }),
         },
         "staff",
       ),
-    ).toThrow(/Owner/);
+    ).toThrow(/disabled/);
     expect(() =>
       run(
         registered.state,
@@ -211,282 +207,31 @@ describe("customer identity and atomic checkout", () => {
   });
 });
 
-describe("credit settlements and lifecycle", () => {
-  it("separates overdue payment status from lifecycle and calculates cash change against the collection", () => {
-    const first = credit({ dueDate: day(-1), tendered: 7000000 });
-    expect(first.sale.status).toBe("Completed");
-    expect(saleSettlement(first.state, first.sale).status).toBe("Overdue");
-    expect(saleSettlement(first.state, first.sale, day(-1)).status).toBe(
-      "Partially Paid",
-    );
-    expect(first.sale.tendered - first.sale.received).toBe(1000000);
-  });
-  it("posts 110,000 revenue and 10,000 profit, then collects 30,000 without adding revenue", () => {
+describe("immediate settlement", () => {
+  it("records the entire invoice payment and no outstanding balance", () => {
     const first = credit();
-    expect(saleSettlement(first.state, first.sale).due).toBe(5000000);
-    expect(saleFinancials(first.state, first.sale).profit).toBe(1000000);
-    expect(saleSettlement(first.state, first.sale).status).toBe(
-      "Partially Paid",
+    expect(saleSettlement(first.state, first.sale).due).toBe(0);
+    expect(saleSettlement(first.state, first.sale).collections).toBe(
+      first.sale.total,
     );
-    const result = run(first.state, {
-      type: "collectCustomer",
-      customerId: first.sale.customerId!,
-      date: day(-1),
-      amount: 3000000,
-      method: "Bank transfer",
-      reference: "BANK-1",
-      paymentDetails: {kind:"bank",bankName:"Test Bank"},
-      notes: "",
-    });
-    expect(customerBalance(result.state, first.sale.customerId!)).toBe(2000000);
-    expect(saleFinancials(result.state, first.sale).profit).toBe(1000000);
-    expect(financialEvents(result.state)).toEqual(financialEvents(first.state));
-    expect(saleSettlement(result.state, first.sale, day(-2)).due).toBe(5000000);
-    expect(() => validateCustomers(result.state)).not.toThrow();
   });
-  it("applies a 110,000 return to 100,000 due and refunds 10,000 on a two-device 220,000 invoice", () => {
-    const devices = base.devices
-      .filter(
-        (d) =>
-          d.variantId === "variant-1" &&
-          d.status === "In Stock" &&
-          d.acquired <= day(-2),
-      )
-      .slice(0, 2);
-    const first = credit({
-      lines: devices.map((d) => ({
-        deviceId: d.id,
-        price: 11000000,
-        discount: 0,
-      })),
-      received: 12000000,
-      tendered: 12000000,
-    });
-    const result = run(first.state, {
-      type: "customerReturn",
-      saleId: first.sale.id,
-      deviceId: devices[0].id,
-      imei: devices[0].imei1,
-      amount: 11000000,
-      reason: "Charging fault",
-      method: "Cash",
-      date: today(),
-    });
-    expect(result.state.returns.at(-1)).toMatchObject({
-      amount: 11000000,
-      dueReduction: 10000000,
-      cashRefund: 1000000,
-    });
-    expect(saleSettlement(result.state, first.sale)).toMatchObject({
-      due: 0,
-      refunds: 1000000,
-      returnValue: 11000000,
-    });
-    expect(
-      result.state.devices.find((d) => d.id === devices[0].id)?.status,
-    ).toBe("Quarantined");
-    expect(() => validateCustomers(result.state)).not.toThrow();
+  it("blocks credit and later collection commands", () => {
     expect(() =>
-      run(result.state, {
-        type: "customerReturn",
+      credit({ paymentMode: "Credit sale", received: 0, tendered: 0 }),
+    ).toThrow(/Credit sales are disabled/);
+    const first = credit();
+    expect(() =>
+      run(first.state, {
+        type: "collectCustomer",
+        customerId: first.sale.customerId!,
         saleId: first.sale.id,
-        deviceId: devices[0].id,
-        imei: devices[0].imei1,
-        amount: 11000000,
-        reason: "Again",
-        method: "Cash",
         date: today(),
+        amount: 100,
+        method: "Cash",
+        reference: "",
+        notes: "",
       }),
-    ).toThrow(/already/);
-  });
-  it("does not manufacture zero payments and cancels unpaid sales on the explicit cancellation date", () => {
-    const first = credit({ received: 0, tendered: 0 });
-    expect(
-      first.state.payments.filter((p) => p.saleId === first.sale.id),
-    ).toHaveLength(0);
-    const cancelled = run(first.state, {
-      type: "cancelSale",
-      saleId: first.sale.id,
-      reason: "Changed order",
-      date: day(-1),
-    });
-    const sale = cancelled.state.sales.at(-1)!;
-    expect(sale.cancellation).toMatchObject({
-      date: day(-1),
-      dueCleared: 11000000,
-      refunded: 0,
-    });
-    expect(
-      financialEvents(cancelled.state).find(
-        (e) => e.saleId === sale.id && e.type === "Cancellation",
-      )?.date,
-    ).toBe(day(-1));
-    expect(saleSettlement(cancelled.state, sale).due).toBe(0);
-    expect(saleSettlement(cancelled.state, sale, day(-2)).due).toBe(11000000);
-    expect(() => validateCustomers(cancelled.state)).not.toThrow();
-  });
-  it("cancels after later collections, refunding only actual net receipts", () => {
-    const first = credit();
-    const collected = run(first.state, {
-      type: "collectCustomer",
-      customerId: first.sale.customerId!,
-      date: day(-1),
-      amount: 3000000,
-      method: "Cash",
-      reference: "",
-      notes: "",
-    });
-    const cancelled = run(collected.state, {
-      type: "cancelSale",
-      saleId: first.sale.id,
-      reason: "Order cancelled",
-      date: today(),
-    });
-    expect(cancelled.state.sales.at(-1)?.cancellation).toMatchObject({
-      dueCleared: 2000000,
-      refunded: 9000000,
-    });
-    expect(
-      saleSettlement(cancelled.state, cancelled.state.sales.at(-1)!),
-    ).toMatchObject({ due: 0, netCollected: 0 });
-    expect(() => validateCustomers(cancelled.state)).not.toThrow();
-  });
-  it("unpaid returns reduce dues without refunding money or offsetting other invoices", () => {
-    const first = credit({ received: 0, tendered: 0 });
-    const second = run(first.state, {
-      type: "sale",
-      input: input(first.state, {
-        customerId: first.sale.customerId,
-        received: 0,
-        tendered: 0,
-      }),
-    });
-    const line = first.sale.lines[0];
-    const returned = run(second.state, {
-      type: "customerReturn",
-      saleId: first.sale.id,
-      deviceId: line.deviceId,
-      imei: line.imei1,
-      amount: 11000000,
-      reason: "Inspection",
-      method: "Cash",
-      date: today(),
-    });
-    expect(returned.state.returns.at(-1)?.cashRefund).toBe(0);
-    expect(customerBalance(returned.state, first.sale.customerId!)).toBe(
-      11000000,
-    );
-    expect(() => validateCustomers(returned.state)).not.toThrow();
-  });
-  it("allocates oldest first and rejects stale balances, excess, future and backdated collections", () => {
-    const first = credit();
-    const second = run(first.state, {
-      type: "sale",
-      input: input(first.state, {
-        customerId: first.sale.customerId,
-        date: day(-1),
-        received: 0,
-        tendered: 0,
-      }),
-    });
-    const command: Command = {
-      type: "collectCustomer",
-      customerId: first.sale.customerId!,
-      date: today(),
-      amount: 6000000,
-      method: "Cash",
-      reference: "",
-      notes: "",
-    };
-    const collected = run(second.state, command);
-    expect(collected.state.payments.at(-1)?.customerAllocations).toEqual([
-      { saleId: first.sale.id, amount: 5000000 },
-      { saleId: second.reference, amount: 1000000 },
-    ]);
-    expect(() =>
-      run(collected.state, {
-        ...command,
-        expectedDues: [{ saleId: first.sale.id, amount: 5000000 }],
-      }),
-    ).toThrow(/changed/);
-    expect(() =>
-      run(collected.state, { ...command, amount: 999999999 }),
-    ).toThrow(/exceeds/);
-    expect(() => run(collected.state, { ...command, date: day(1) })).toThrow(
-      /future/,
-    );
-    expect(() =>
-      run(collected.state, { ...command, date: day(-1), amount: 1 }),
-    ).toThrow(/latest settlement/);
-    expect(() => validateCustomers(collected.state)).not.toThrow();
-  });
-  it("allows inactive customers to settle old dues but cannot post new invoices for them", () => {
-    const first = credit();
-    const customer = first.state.customers!.find(
-      (c) => c.id === first.sale.customerId,
-    )!;
-    const inactive = run(first.state, {
-      type: "customer",
-      record: { ...customer, active: false },
-    });
-    expect(() =>
-      run(inactive.state, {
-        type: "sale",
-        input: input(inactive.state, { customerId: customer.id }),
-      }),
-    ).toThrow(/active customer/);
-    const settled = run(inactive.state, {
-      type: "collectCustomer",
-      customerId: customer.id,
-      date: today(),
-      amount: 5000000,
-      method: "Cash",
-      reference: "",
-      notes: "",
-    });
-    expect(customerBalance(settled.state, customer.id)).toBe(0);
-  });
-  it("keeps linked exchanges independent and protects duplicate transaction keys", () => {
-    const first = credit({ received: 0, tendered: 0 });
-    const l = first.sale.lines[0];
-    const returned = run(first.state, {
-      type: "customerReturn",
-      saleId: first.sale.id,
-      deviceId: l.deviceId,
-      imei: l.imei1,
-      amount: 11000000,
-      reason: "Exchange model",
-      method: "Cash",
-      date: today(),
-    });
-    const replacement = run(
-      returned.state,
-      {
-        type: "sale",
-        input: input(returned.state, {
-          date: today(),
-          customerId: first.sale.customerId,
-          exchangeReturnId: returned.reference,
-        }),
-      },
-      "owner",
-      "replacement",
-    );
-    expect(replacement.state.returns.at(-1)?.exchangeSaleId).toBe(
-      replacement.reference,
-    );
-    expect(customerBalance(replacement.state, first.sale.customerId!)).toBe(
-      5000000,
-    );
-    expect(() =>
-      run(
-        replacement.state,
-        { type: "sale", input: input(replacement.state) },
-        "owner",
-        "replacement",
-      ),
-    ).toThrow(/already been submitted/);
-    expect(() => validateCustomers(replacement.state)).not.toThrow();
+    ).toThrow(/disabled/);
   });
 });
 

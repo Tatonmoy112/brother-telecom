@@ -41,26 +41,10 @@ export function invoiceDocument(
       value: sale.lines.reduce((sum, line) => sum + line.discount, 0),
     },
     { label: "Grand total", value: sale.total, total: true },
-    { label: "Original payment", value: sale.received },
-    ...(sale.method === "Cash"
-      ? [
-          { label: "Cash tendered", value: sale.tendered },
-          { label: "Original change", value: sale.tendered - sale.received },
-        ]
+    { label: "Paid", value: sale.received },
+    ...(settlement.refunds > 0
+      ? [{ label: "Refunded", value: settlement.refunds }]
       : []),
-    { label: "Later collections", value: settlement.later },
-    { label: "Return value", value: settlement.returnValue },
-    { label: "Return due reduction", value: settlement.dueReduction },
-    { label: "Cash refunded", value: settlement.refunds },
-    ...(sale.cancellation
-      ? [
-          {
-            label: "Cancellation due cleared",
-            value: sale.cancellation.dueCleared,
-          },
-        ]
-      : []),
-    { label: "Current outstanding", value: settlement.due, total: true },
   ];
   return {
     id: sale.id,
@@ -104,7 +88,7 @@ export function invoiceDocument(
     })),
     settlement: [
       `Payment status: ${settlement.status}`,
-      ...(sale.dueDate ? [`Repayment date: ${dateLabel(sale.dueDate)}`] : []),
+
       ...(sale.cancellation
         ? [`Cancelled: ${dateLabel(sale.cancellation.date)}`]
         : []),

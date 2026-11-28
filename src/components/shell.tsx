@@ -387,7 +387,7 @@ export function QuickActions() {
       </Link>
       <Link className="btn" href="/suppliers/payments">
         <CreditCard size={14} />
-        Pay supplier
+        Payment history
       </Link>
       <Button
         variant="secondary"
