@@ -99,14 +99,18 @@ Limit to state plainly: one application server has no automatic failover. If it 
 brother-telecom/
 ├─ apps/
 │  ├─ web/            Next.js application
-│  ├─ api/            NestJS application (also runs as worker)
-│  └─ demo/           the confirmed demo, frozen (behavioural reference; used by differential tests)
+│  └─ api/            NestJS application (also runs as worker)
 ├─ packages/
 │  ├─ domain/         pure business rules, no I/O
-│  └─ contracts/      Zod schemas and TypeScript types for every request and response
+│  ├─ contracts/      Zod schemas and TypeScript types for every request and response
+│  └─ config/         shared TypeScript and ESLint presets
+├─ infra/             Dockerfiles, Compose, proxy config
+├─ tools/             repository scripts (docs check, OpenAPI generation)
 ├─ docs/              this document set
-└─ infra/             Dockerfiles, Compose, proxy config, CI workflows
+└─ .github/           CI workflows, templates
 ```
+
+The confirmed demo is not in this tree: it stays on the `main` branch at the tag `demo-v1-confirmed` and is read from there when its code, tests or CSS are needed.
 
 pnpm workspaces. `domain` depends on nothing. `contracts` depends on `domain`. `web` and `api` depend on both. `web` never imports from `api`.
 

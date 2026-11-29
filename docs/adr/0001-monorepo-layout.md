@@ -20,16 +20,18 @@ Production code lives in one pnpm-workspace monorepo:
 |---|---|---|
 | `apps/web` | Next.js web app | `packages/contracts`, `packages/domain` |
 | `apps/api` | NestJS API | `packages/contracts`, `packages/domain` |
-| `packages/contracts` | Zod schemas for every request and response, the permission enum, error codes; TypeScript types are inferred from the schemas | nothing internal |
-| `packages/domain` | Pure rules ported from the demo: IMEI Luhn check, mobile normalisation, `distribute`, sale totals, device and sale state transitions, invoice document builder | `packages/contracts` types only |
-| `apps/demo` | The demo, frozen at the confirmed commit (`15b56a7`, tagged `demo-v1-confirmed`) | nothing from the workspace |
+| `packages/contracts` | Zod schemas for every request and response, the permission enum, error codes; TypeScript types are inferred from the schemas | `packages/domain` |
+| `packages/domain` | Pure rules ported from the demo: IMEI Luhn check, mobile normalisation, `distribute`, sale totals, device and sale state transitions, invoice document builder | nothing |
+| `packages/config` | Shared TypeScript and ESLint presets | nothing |
+
+The confirmed demo is **not** part of the production tree. It stays on the `main` branch, frozen at commit `15b56a7` and tagged `demo-v1-confirmed`. Production work happens on the `v2` branch. (Amended 2026-11-29: the first version of this ADR kept the demo as `apps/demo`.)
 
 Rules:
 
 - `packages/domain` has no I/O, no clock and no database access. The current date is passed in.
 - `apps/web` and `apps/api` never import from each other.
-- `apps/demo` is never edited except to keep it running; it is excluded from production builds and images.
-- One TypeScript, ESLint and Prettier configuration at the root; Node 22 LTS.
+- The demo is read from the tag when needed, for example `git show demo-v1-confirmed:src/domain/engine.ts` or `git worktree add ../bt-demo demo-v1-confirmed`. It is never copied into `v2`.
+- One TypeScript, ESLint and Prettier configuration, held in `packages/config`; Node 22.12 or later (development uses Node 24). Tooling is recorded in ADR-0018.
 
 ## Consequences
 

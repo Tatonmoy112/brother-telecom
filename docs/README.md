@@ -1,6 +1,6 @@
 # Brother Telecom production system: document set
 
-This folder defines the production rebuild of the Brother Telecom shop management system. The client confirmed the workflow using the demo in this repository (`src/`, commit `15b56a7`). The demo is the behavioural and visual reference; these documents are the specification for building it properly.
+This folder defines the production rebuild of the Brother Telecom shop management system. The client confirmed the workflow using the demo, which is kept on the `main` branch at the tag `demo-v1-confirmed` (commit `15b56a7`). This branch, `v2`, holds the production system. The demo is the behavioural and visual reference; these documents are the specification for building it properly.
 
 No production code is written until the gates in [13-delivery-plan.md](13-delivery-plan.md) are passed.
 
@@ -33,12 +33,14 @@ No production code is written until the gates in [13-delivery-plan.md](13-delive
 | 13 | [Delivery plan](13-delivery-plan.md) | Project lead, client | Draft |
 | 14 | [Decisions and open questions](14-decisions-and-open-questions.md) | Client, project lead | Draft |
 | 15 | [Traceability matrix](15-traceability-matrix.md) | QA, project lead | Draft |
+| 16 | [Engineering standards](16-engineering-standards.md) | Everyone who writes code | In force |
+| 17 | [Technology stack](17-tech-stack.md) | Engineering, operations | In force |
 | — | [adr/](adr/) | Engineering | Draft |
 | — | [legacy/](legacy/) | Reference only | Superseded |
 
 "Draft" means written and internally consistent but not yet reviewed by the client. Every assumption that still needs a client answer is marked inline as `[ASSUMED Q-nn]` and listed in document 14.
 
-Client readers need 01, 02, 12, 13 and 14. Engineers start at 03 and read through 09.
+Client readers need 01, 02, 12, 13 and 14. Engineers start at 03 and read through 09, and follow 16 when writing code.
 
 ## Identifier conventions
 
@@ -110,6 +112,8 @@ NFR categories (`<CAT>`): `PERF`, `AVL`, `SEC`, `USE`, `CAP`, `OPS`, `MNT`.
 | Idempotency key | A unique value sent with a save request so a retried request cannot create a second record |
 
 ## Source of truth in the demo
+
+Paths below are in the demo at the tag `demo-v1-confirmed`. Read a file with `git show demo-v1-confirmed:<path>`.
 
 | Topic | Demo file |
 |---|---|

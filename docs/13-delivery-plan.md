@@ -79,7 +79,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| Repository | pnpm workspace with `apps/web`, `apps/api`, `packages/contracts`, `packages/domain`; lint, format and typecheck configuration; module dependency-rule check |
+| Repository | **Done on branch `v2` (2026-11-29):** pnpm workspace with `apps/web`, `apps/api`, `packages/contracts`, `packages/domain`, `packages/config`; folder structure; lint, format, typecheck, commit and unused-code rules; module dependency-rule check; CI and security workflow definitions (documents 16 and 17, ADR-0018). Remaining: branch protection on GitHub |
 | API | NestJS skeleton; infrastructure modules `db`, `clock`, `idempotency`, `numbering`; error format; request ID and logging; health endpoints; migration tooling; tables `document_counters`, `idempotency_keys`, `audit_log`, `files` |
 | Web | Next.js skeleton; application shell, navigation, page header, UI kit, date picker, selects, tables and dialogs ported from the demo with its layout CSS; API client and query layer |
 | Domain package | Money, date, mobile and IMEI functions ported from the demo with their unit tests |

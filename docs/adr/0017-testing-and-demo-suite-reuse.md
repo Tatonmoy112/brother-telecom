@@ -31,7 +31,7 @@ Rewriting the system risks quietly changing confirmed behaviour. The tests are t
 3. **Fixtures** (`seed.ts`, `seed-expansion.ts`, `transactions.ts`) become database builders that create the same dataset through services.
 4. **Playwright workflow specs** are kept; `localStorage` seeding is replaced by API seeding and a real login. **Layout specs** and screenshot baselines are kept as a visual regression gate, since the UI is ported unchanged (ADR-0016).
 5. **Not carried over as is:** `workspace.test.ts` and `workspace.spec.ts` (browser storage, tab sync, reset) are rewritten as session and persistence tests. Tests that exist only for deferred features or legacy credit data are parked with a note.
-6. **Differential test.** A scripted sequence of commands runs through the demo's `transact()` (`apps/demo`) and through the API; the resulting states are normalised and compared. An explicit allow-list names every intentional difference (the resolved contradictions C-01 to C-17 in document 14). Any other difference fails the build.
+6. **Differential test.** A scripted sequence of commands runs through the demo's `transact()` (checked out from the tag `demo-v1-confirmed` into a temporary git worktree) and through the API; the resulting states are normalised and compared. An explicit allow-list names every intentional difference (the resolved contradictions C-01 to C-17 in document 14). Any other difference fails the build.
 
 **New tests the demo could not have**
 
@@ -61,7 +61,7 @@ Rewriting the system risks quietly changing confirmed behaviour. The tests are t
 - The differential harness and its allow-list are extra code that must be maintained until v1 ships; it is retired after acceptance.
 - Real-database tests are slower than the demo's in-memory ones; containers are reused per suite and suites run in parallel.
 - Screenshot baselines are sensitive to fonts and browser versions; CI pins both.
-- Keeping `apps/demo` runnable has a small ongoing cost.
+- The differential test depends on the `demo-v1-confirmed` tag being present in the repository the CI job clones, and on the demo's dependencies still installing.
 
 ## Alternatives considered
 

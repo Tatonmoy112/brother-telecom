@@ -23,6 +23,7 @@ New records start from [0000-template.md](0000-template.md).
 | [ADR-0015](0015-hosting-and-backups.md) | Hosting and backups | Accepted | Docker images on one VM behind a reverse proxy, managed PostgreSQL with point-in-time recovery, off-site dumps |
 | [ADR-0016](0016-frontend-architecture.md) | Frontend architecture | Accepted | Next.js App Router as an authenticated client app with TanStack Query; demo components and CSS ported |
 | [ADR-0017](0017-testing-and-demo-suite-reuse.md) | Testing and demo-suite reuse | Accepted | Demo rule tests move to `packages/domain`; engine tests become API integration tests on real Postgres; Playwright specs kept |
+| [ADR-0018](0018-toolchain-and-quality-gates.md) | Toolchain and quality gates | Accepted | pnpm workspaces without a task runner, strict TypeScript 6, one flat ESLint configuration with boundary policies, hooks, supply-chain rules and CI merge gates |
 
 ## Conventions
 
