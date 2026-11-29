@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Dependency rules (docs/16-engineering-standards.md, "Dependencies")
+saveExact: true
+engineStrict: true
+strictPeerDependencies: false
+# Do not install a version published less than 7 days ago (supply-chain protection).
+minimumReleaseAge: 10080
+allowBuilds:
+  core-js: false
+  cpu-features: false
+  esbuild: true
+  protobufjs: false
+  ssh2: false

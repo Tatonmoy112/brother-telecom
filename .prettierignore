@@ -1,0 +1,15 @@
+node_modules
+dist
+.next
+.turbo
+coverage
+playwright-report
+test-results
+pnpm-lock.yaml
+
+# Documents are hand-formatted (wide tables); checked by `pnpm docs:check` instead.
+docs
+
+# Generated SQL migrations
+apps/api/drizzle/**/*.sql
+apps/api/drizzle/meta

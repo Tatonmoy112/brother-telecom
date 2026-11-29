@@ -1,0 +1,200 @@
+// Generates docs/api/openapi.yaml from the endpoint table in docs/07-api-specification.md.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const specPath = process.argv[2] ?? "docs/07-api-specification.md";
+const outPath = process.argv[3] ?? "docs/api/openapi.yaml";
+const md = fs.readFileSync(specPath, "utf8");
+
+const tagNames = {
+  AUTH: "Access",
+  SET: "Settings and files",
+  SUP: "Suppliers",
+  CUS: "Customers",
+  CAT: "Catalog",
+  INV: "Inventory",
+  PUR: "Purchases",
+  SAL: "Sales",
+  RET: "Returns and cancellation",
+  PAY: "Payments",
+  RPT: "Reports",
+  DSH: "Dashboard",
+  AUD: "Audit",
+  MIG: "Import",
+};
+const bodies = {
+  "API-AUTH-01": "LoginRequest",
+  "API-AUTH-04": "ChangePasswordRequest",
+  "API-AUTH-06": "UserCreate",
+  "API-AUTH-07": "UserUpdate",
+  "API-AUTH-08": "ResetPasswordRequest",
+  "API-SET-02": "BusinessSettingsUpdate",
+  "API-SET-03": "InvoicingSettingsUpdate",
+  "API-SET-04": "InventorySettingsUpdate",
+  "API-SUP-02": "SupplierInput",
+  "API-SUP-04": "SupplierInput",
+  "API-CUS-02": "CustomerInput",
+  "API-CUS-04": "CustomerInput",
+  "API-CAT-02": "BrandInput",
+  "API-CAT-03": "BrandInput",
+  "API-CAT-05": "ModelInput",
+  "API-CAT-07": "ModelInput",
+  "API-CAT-09": "VariantInput",
+  "API-CAT-10": "VariantInput",
+  "API-INV-09": "AdjustmentRequest",
+  "API-INV-14": "VerificationScans",
+  "API-PUR-02": "PurchaseRequest",
+  "API-PUR-05": "SupplierReturnRequest",
+  "API-SAL-02": "SaleRequest",
+  "API-SAL-03": "SaleRequest",
+  "API-RET-01": "CustomerReturnRequest",
+  "API-RET-02": "CancelSaleRequest",
+};
+const responses = {
+  "API-AUTH-01": "CurrentUser",
+  "API-AUTH-03": "CurrentUser",
+  "API-SAL-02": "SalePreview",
+  "API-SAL-03": "SaleConfirmed",
+  "API-SAL-05": "InvoiceDocument",
+};
+const multipart = new Set(["API-SET-06", "API-MIG-01"]);
+const binary = new Set([
+  "API-SET-07",
+  "API-SUP-09",
+  "API-CUS-07",
+  "API-INV-04",
+  "API-PUR-04",
+  "API-SAL-06",
+  "API-RPT-02",
+  "API-AUD-03",
+]);
+
+const rows = [];
+for (const line of md.split(/\r?\n/)) {
+  if (!line.startsWith("| API-")) continue;
+  const cells = line
+    .split(/(?<!\\)\|/)
+    .slice(1, -1)
+    .map((c) => c.trim());
+  if (cells.length !== 6) throw new Error(`Bad row: ${line}`);
+  const mp = cells[1].match(/^`(GET|POST|PATCH|PUT) ([^`]+)`$/);
+  if (!mp) throw new Error(`Bad method/path: ${line}`);
+  const [id, , purpose, perm, idem, reqs] = cells;
+  const mod = id.split("-")[1],
+    method = mp[1],
+    rawPath = mp[2];
+  const [pathOnly, query] = rawPath.replace(/\\\|/g, "|").split("?");
+  rows.push({
+    id,
+    mod,
+    method: method.toLowerCase(),
+    path: pathOnly,
+    query,
+    purpose,
+    perm: perm.replace(/`/g, ""),
+    idem: idem.includes("✔"),
+    reqs,
+  });
+}
+if (rows.length < 80) throw new Error(`Too few endpoints parsed: ${rows.length}`);
+
+const q = (s) => JSON.stringify(s);
+const opId = (r) => r.id.toLowerCase().replace(/-/g, "_");
+const paths = new Map();
+for (const r of rows) {
+  if (!paths.has(r.path)) paths.set(r.path, []);
+  paths.get(r.path).push(r);
+}
+
+let out = `# Generated from docs/07-api-specification.md by the endpoint table. In the production repository this file
+# is generated from the Zod schemas in packages/contracts; until then, edit document 07 and regenerate.
+openapi: 3.1.0
+info:
+  title: Brother Telecom API
+  version: 1.0.0
+  description: Shop management API. Conventions, idempotency, errors and field visibility are described in docs/07-api-specification.md.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+tags:
+${Object.values(tagNames)
+  .map((t) => `  - name: ${q(t)}`)
+  .join("\n")}
+paths:
+`;
+
+for (const [p, ops] of paths) {
+  out += `  ${q(p)}:\n`;
+  const params = [...p.matchAll(/\{(\w+)\}/g)].map((x) => x[1]);
+  if (params.length) {
+    out += `    parameters:\n`;
+    for (const name of params) {
+      const isEnum = name === "report" || name === "kind";
+      out += `      - name: ${name}\n        in: path\n        required: true\n        schema: ${isEnum ? "{ type: string }" : "{ type: string, format: uuid }"}\n`;
+    }
+  }
+  for (const r of ops) {
+    const isList =
+      r.method === "get" &&
+      !/\}$/.test(r.path) &&
+      !binary.has(r.id) &&
+      ![
+        "API-AUTH-03",
+        "API-SET-01",
+        "API-SET-05",
+        "API-INV-05",
+        "API-DSH-01",
+        "API-INV-08",
+        "API-INV-02",
+      ].includes(r.id);
+    out += `    ${r.method}:\n`;
+    out += `      operationId: ${opId(r)}\n`;
+    out += `      summary: ${q(r.purpose.replace(/`/g, "").replace(/ ◆/g, ""))}\n`;
+    out += `      tags: [${q(tagNames[r.mod])}]\n`;
+    out += `      x-api-id: ${r.id}\n`;
+    out += `      x-permission: ${q(r.perm)}\n`;
+    if (r.reqs.trim()) out += `      x-requirements: ${q(r.reqs.trim())}\n`;
+    if (r.perm === "public") out += `      security: []\n`;
+    const ps = [];
+    if (r.idem) ps.push(`        - $ref: "#/components/parameters/IdempotencyKey"`);
+    if (r.method === "patch") ps.push(`        - $ref: "#/components/parameters/IfMatch"`);
+    if (isList)
+      ps.push(
+        ...["Page", "PageSize", "Sort", "Search"].map(
+          (n) => `        - $ref: "#/components/parameters/${n}"`,
+        ),
+      );
+    if (r.query) {
+      for (const part of r.query.split("&")) {
+        const [name, vals] = part.split("=");
+        const en =
+          vals && vals.includes("|") ? `, enum: [${vals.split("|").map(q).join(", ")}]` : "";
+        ps.push(
+          `        - name: ${name}\n          in: query\n          schema: { type: string${en} }`,
+        );
+      }
+    }
+    if (ps.length) out += `      parameters:\n${ps.join("\n")}\n`;
+    if (multipart.has(r.id)) {
+      out += `      requestBody:\n        required: true\n        content:\n          multipart/form-data:\n            schema:\n              type: object\n              required: [file]\n              properties:\n                file: { type: string, format: binary }\n`;
+    } else if (bodies[r.id]) {
+      out += `      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: "#/components/schemas/${bodies[r.id]}" }\n`;
+    }
+    const ok = r.method === "post" && r.idem ? "201" : "200";
+    out += `      responses:\n        ${q(ok)}:\n          description: Success\n`;
+    if (binary.has(r.id)) {
+      out += `          content:\n            application/octet-stream:\n              schema: { type: string, format: binary }\n`;
+    } else {
+      const ref = responses[r.id] ?? (isList ? "ListResponse" : "Resource");
+      out += `          content:\n            application/json:\n              schema: { $ref: "#/components/schemas/${ref}" }\n`;
+    }
+    out += `        default:\n          $ref: "#/components/responses/Problem"\n`;
+  }
+}
+
+out += fs.readFileSync(path.join(here, "openapi-components.yaml"), "utf8");
+fs.writeFileSync(outPath, out);
+console.log("endpoints:", rows.length, "paths:", paths.size);

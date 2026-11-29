@@ -1,0 +1,9 @@
+{
+  "extends": "@bt/config/tsconfig/next.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src", "e2e", "playwright.config.ts"]
+}

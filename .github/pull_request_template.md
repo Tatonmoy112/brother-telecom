@@ -1,0 +1,26 @@
+## What and why
+
+<!-- One or two sentences. Link the requirement: FR-…, API-…, or the issue. -->
+
+Requirement:
+
+## Checklist
+
+- [ ] The change matches the requirement in `docs/03-srs.md` (or the requirement is updated in this PR)
+- [ ] Tests added or updated: unit for rules, integration for endpoints, failing test first for bug fixes
+- [ ] Documents updated in this PR where behaviour changed (`03-srs`, `06-database-design`, `07-api-specification`)
+- [ ] No new `any`, `!`, `@ts-ignore`, `eslint-disable` without a written reason
+- [ ] Inputs validated with a schema from `@bt/contracts`; every new route declares a permission
+- [ ] Restricted fields (cost, supplier, profit) cannot reach a user without `cost.view`
+- [ ] Money is `bigint` poisha end to end; no clock access outside the clock module
+- [ ] Migration (if any) is forward-only, reviewed as SQL, and works with the previous release
+- [ ] No secrets, personal data or tokens in code, logs, tests or fixtures
+- [ ] `pnpm check` passes locally
+
+## Security impact
+
+<!-- None / describe. Anything touching sign-in, permissions, money, files or exports needs a second look. -->
+
+## How to verify
+
+<!-- Steps a reviewer can follow. -->

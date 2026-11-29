@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "rules": {
+    "dependencies": "warn",
+    "devDependencies": "warn"
+  },
+  "workspaces": {
+    ".": {
+      "entry": ["tools/*.mjs"]
+    },
+    "apps/api": {
+      "entry": ["src/index.ts"]
+    },
+    "apps/web": {
+      "entry": ["src/lib/index.ts"]
+    }
+  }
+}

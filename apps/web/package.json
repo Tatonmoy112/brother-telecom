@@ -1,0 +1,35 @@
+{
+  "name": "@bt/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e": "playwright test --pass-with-no-tests"
+  },
+  "dependencies": {
+    "@bt/contracts": "workspace:*",
+    "@bt/domain": "workspace:*",
+    "@fontsource/outfit": "5.3.0",
+    "@hookform/resolvers": "7.0.8",
+    "@tanstack/react-query": "5.108.2",
+    "jspdf": "4.2.1",
+    "lucide-react": "1.77.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.92.0",
+    "react-hot-toast": "2.6.1",
+    "recharts": "3.11.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@bt/config": "workspace:*",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5"
+  }
+}

@@ -1,0 +1,8 @@
+# Review ownership. Replace the handle below with the team's real reviewers when the team is formed.
+*                       @Tatonmoy112
+
+# Changes here alter rules for everyone and need the lead's review.
+/packages/config/       @Tatonmoy112
+/.github/               @Tatonmoy112
+/docs/                  @Tatonmoy112
+/apps/api/drizzle/      @Tatonmoy112

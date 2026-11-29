@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ttf binary
+*.woff2 binary
+*.pdf binary
+*.xlsx binary
+pnpm-lock.yaml linguist-generated=true
+docs/api/openapi.yaml linguist-generated=true

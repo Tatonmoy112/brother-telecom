@@ -1,0 +1,43 @@
+{
+  "name": "brother-telecom",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Brother Telecom shop management system",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/domain && tsc --noEmit -p packages/contracts && tsc --noEmit -p apps/api && tsc --noEmit -p apps/web",
+    "build": "pnpm -r --if-present run build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "knip": "knip",
+    "docs:check": "node tools/check-docs.mjs docs",
+    "docs:openapi": "node tools/gen-openapi.mjs",
+    "check": "prettier --check . && eslint . --max-warnings 0 && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/domain && tsc --noEmit -p packages/contracts && tsc --noEmit -p apps/api && tsc --noEmit -p apps/web && vitest run && knip && node tools/check-docs.mjs docs",
+    "services:up": "docker compose -f infra/compose/docker-compose.yml up -d",
+    "services:down": "docker compose -f infra/compose/docker-compose.yml down",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@bt/config": "workspace:*",
+    "@commitlint/cli": "21.2.4",
+    "@commitlint/config-conventional": "21.2.4",
+    "@types/node": "^24.19.2",
+    "@vitest/coverage-v8": "5.1.1",
+    "eslint": "10.15.0",
+    "husky": "9.1.7",
+    "knip": "6.47.0",
+    "lint-staged": "17.6.2",
+    "prettier": "3.10.1",
+    "typescript": "~6.0.3",
+    "vitest": "5.1.1"
+  }
+}
