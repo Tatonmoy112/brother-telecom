@@ -1,0 +1,173 @@
+# 15. Traceability matrix
+
+This matrix shows that everything the client confirmed in the demo is carried into the production design, and that every requirement has an endpoint, a table and a test. It is maintained with the documents it links: a change to a requirement updates its row here in the same pull request.
+
+Dispositions: **Kept** (same behaviour), **Changed** (deliberately different; reason referenced), **Deferred** (designed for, not in v1), **Dropped**.
+
+## 1. Demo commands
+
+Source: the `Command` union in `src/domain/types.ts` and the cases of `transact()` in `src/domain/engine.ts`.
+
+| Demo command | Disposition | Business rules | Requirements | Endpoint | Tables | LLD | Tests |
+|---|---|---|---|---|---|---|---|
+| `purchaseEntry`, `purchase` | Kept; Changed: C-11, C-14, C-17 | BR-PUR-01 to 05, 07; BR-INV-01, 02 | FR-PUR-001 to 010 | API-PUR-02 | `purchases`, `purchase_lines`, `devices`, `device_imeis`, `device_events`, `payments`, `payment_allocations` | 08 §2.1 | TC-PUR-01 to 12, 16 |
+| `saleEntry`, `sale` | Kept; Changed: C-03, C-04 | BR-SAL-01 to 10 | FR-SAL-001 to 018 | API-SAL-02, API-SAL-03 | `sales`, `sale_lines`, `devices`, `device_events`, `payments`, `payment_allocations`, `document_counters` | 08 §3.1 to 3.3 | TC-SAL-01 to 15 |
+| `customerReturn` | Kept; Changed: Q-05 | BR-RET-01 to 05, 08 | FR-RET-001 to 005 | API-RET-01 | `customer_returns`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.4 | TC-RET-01 to 07, 09 |
+| Exchange (`sale` with `exchangeReturnId`) | Kept; Changed: C-09 | BR-RET-06 | FR-RET-006 to 009 | API-SAL-03, API-RET-03 | `sales.exchange_of_return_id` | 08 §3.1, 3.3 | TC-RET-08, TC-SAL-19 |
+| `cancelSale` | Kept | BR-RET-07, 08 | FR-RET-010 to 012 | API-RET-02 | `sale_cancellations`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.5 | TC-SAL-18 to 20 |
+| `supplierReturn` (refund) | Kept; Changed: C-10 | BR-PUR-06 | FR-PUR-013 to 015 | API-PUR-05 | `supplier_returns`, `devices`, `device_events`, `payments` | 08 §2.2 | TC-PUR-13 to 15 |
+| `supplierReturn` (credit) | Deferred | — | SRS §16 | — | `supplier_returns.settlement` reserved | 06 §9 | TC-PAY-03 |
+| `adjust` | Kept; Changed: C-10 | BR-INV-03, 04 | FR-INV-014 to 018 | API-INV-09, API-INV-10 | `stock_adjustments`, `devices`, `device_events` | 08 §4.1 | TC-INV-01 to 04, 11 |
+| `customer` | Kept; Changed: C-01 | BR-SAL-01, BR-GEN-06 | FR-CUS-001 to 004 | API-CUS-01 to 07 | `customers` | 08 §5 | TC-CUS-01 to 06 |
+| `supplier` | Kept; Changed: C-01, C-05 | BR-PUR-01 | FR-SUP-001 to 005 | API-SUP-01 to 09 | `suppliers` | 08 §5 | TC-SUP-01 to 05 |
+| `brand`, `model`, `variant` | Kept; Changed: C-02, C-12 | BR-CAT-01 | FR-CAT-001 to 007 | API-CAT-01 to 10 | `brands`, `models`, `variants` | 08 §5 | TC-CAT-01 to 07 |
+| `settings` | Kept; Changed: C-04, C-12 | BR-SAL-07, 09; BR-INV-06 | FR-SET-001 to 004, FR-SAL-019 | API-SET-01 to 07 | `business_settings`, `document_counters`, `payment_methods`, `attribute_values`, `files` | 08 §5 | TC-SET-01 to 07 |
+| `user` | Changed: real accounts | BR-AUTH-01 to 05 | FR-AUTH-001 to 013 | API-AUTH-01 to 09 | `users`, `user_permissions`, `sessions` | 08 §5, §6 | TC-AUTH-01 to 12 |
+| `pay` | Deferred | — | SRS §16 | — | `payments`, `payment_allocations` ready | 06 §9 | TC-PAY-03 |
+| `collectCustomer` | Deferred | — | SRS §16 | — | same | 06 §9 | TC-PAY-03 |
+| `amendPurchase` | Deferred | — | SRS §16 | — | — | — | TC-PAY-03 |
+| Account pick / switch (`login`) | Dropped; replaced by sign-in | BR-AUTH-01 | FR-AUTH-001 to 004 | API-AUTH-01, 02 | `sessions` | 08 §6 | TC-AUTH-01 |
+| `reset` (Reset workspace) | Dropped: C-07 | BR-GEN-05 | FR-SET-004 | — | — | — | TC-AUD-03 |
+
+## 2. Demo cross-cutting mechanisms
+
+| Demo mechanism | Source | Disposition | Production | Tests |
+|---|---|---|---|---|
+| Integer poisha money | `engine.ts` | Kept | FR-GEN-001; `*_minor bigint` (06 §1); ADR-0008 | TC-SAL-02, TC-RPT-08 |
+| Proportional allocation `distribute` | `engine.ts:73-92` | Kept | SRS §13.1; `allocate` (08 §1.1) | TC-SAL-02 |
+| IMEI Luhn and uniqueness | `engine.ts:46-58`, `654-688` | Kept | FR-PUR-004; `device_imeis` unique (06 §4.5); ADR-0005 | TC-PUR-05, 06, 16 |
+| Mobile normalisation | `customers.ts:11-17` | Kept | FR-GEN-007; CHECK on `phone` | TC-CUS-01 |
+| Asia/Dhaka "today" | `customers.ts:5-20` | Kept | FR-GEN-003; `Clock` | TC-SAL-14 |
+| No future dates; not before last device event | `engine.ts:396-415` | Kept; Changed: C-14 | FR-GEN-004 to 006; `devices.last_event_on` | TC-PUR-09, TC-INV-03, TC-RET-05 |
+| Permission gate per command | `engine.ts:271-284` | Changed: finer permissions | 09; 08 §6.3; ADR-0011 | TC-AUTH-06, 07 |
+| Staff see own sales only | `engine.ts:188-190` | Kept | FR-SAL-024; row rule (09); 08 §1.6 | TC-AUTH-09 |
+| Cost, supplier, profit hidden from staff | `features/*.tsx` | Changed: enforced on the server | BR-AUTH-04; 07 §1.5; 08 §1.6 | TC-AUTH-08, TC-INV-10 |
+| Request key in `processed[]` | `engine.ts:264-267` | Changed: replay returns the stored response | FR-GEN-010; `idempotency_keys`; ADR-0007 | TC-SAL-12, 13; TC-X-02 |
+| Whole-workspace snapshot check | `store/provider.tsx:122-149` | Changed | FR-GEN-011 (version / If-Match); row locks (06 §7) | TC-X-03, TC-SAL-09, 10 |
+| `validateWorkspace()` | `validation.ts` | Changed | Constraints and reconciliation R-01 to R-08 (06 §6) | TC-X-04 |
+| Audit entry per command | `engine.ts:1398-1408` | Changed: C-07 | FR-AUD-001 to 004; `audit_log`; ADR-0010 | TC-AUD-01 to 05 |
+| Snapshots on the sale | `engine.ts:866-884` | Kept; logo by reference | FR-SAL-014; `sales`, `sale_lines` | TC-SET-05, TC-CUS-05 |
+| Invoice numbering | `engine.ts:860-865` | Kept; Changed: collision caught in settings | FR-SAL-017 to 019; `document_counters`; ADR-0006 | TC-SAL-11, TC-SET-02 |
+| Financial events | `engine.ts:204-254` | Kept; Changed: Q-05 | SRS §13.3; `v_financial_events`; ADR-0012 | TC-RPT-02, 03 |
+| localStorage persistence, cross-tab sync | `store/workspace.ts` | Dropped | PostgreSQL | — |
+| Customer migration from legacy sales | `customers.ts:196-243` | Dropped | Demo data is not migrated (12) | — |
+| UI tab preferences | `lib/ui-preferences.ts` | Kept | UC-41; browser storage | TC-X-05 |
+
+## 3. Demo screens
+
+Source: `src/app/[...slug]/page.tsx` and `src/features/`. Screen IDs are defined in PRD §6.
+
+| Demo route | Screen | Disposition | Use cases | Requirements | Endpoints | Tests |
+|---|---|---|---|---|---|---|
+| `/` (account cards) | SCR-AUTH-01 | Changed: sign-in form | UC-01 | FR-AUTH-001 to 003 | API-AUTH-01 | TC-AUTH-01, 02 |
+| — | SCR-AUTH-02 | New | UC-04 | FR-AUTH-008, 011 | API-AUTH-04 | TC-AUTH-11 |
+| `/dashboard` | SCR-DSH-01 | Kept; Changed: C-13 | UC-36 | FR-DSH-001 to 007 | API-DSH-01 | TC-DSH-01 to 04 |
+| `/suppliers` | SCR-SUP-01 | Kept | UC-05 | FR-SUP-001, 002 | API-SUP-01, 02, 04, 09 | TC-SUP-01, 02, 05 |
+| `/suppliers/:id` | SCR-SUP-02 | Changed: no Ledger tab | UC-06 | FR-SUP-003 | API-SUP-03, 05 to 07 | TC-SUP-04 |
+| `/suppliers/payments` | SCR-SUP-03 | Kept | UC-07 | FR-SUP-004 | API-PAY-01 | TC-PAY-01 |
+| `/products` | SCR-CAT-01 | Kept | UC-08, UC-10 | FR-CAT-001 to 004, 006, 007 | API-CAT-01 to 10 | TC-CAT-01 to 07 |
+| `/products/:modelId` | SCR-CAT-02 | Kept; Changed: units sold definition | UC-09 | FR-CAT-005 | API-CAT-06 | TC-CAT-04 |
+| `/inventory` | SCR-INV-01 | Kept | UC-16 | FR-INV-005 to 008, 012 | API-INV-01, 04 to 06 | TC-INV-06, 09, 10 |
+| `/inventory/verification` | SCR-INV-02 | Changed: session saved (Q-17) | UC-19 | FR-INV-019 to 022 | API-INV-11 to 15 | TC-INV-08 |
+| `/inventory/adjustments` | SCR-INV-03 | Kept | UC-20 | FR-INV-017 | API-INV-10 | TC-INV-02 |
+| `/inventory/models/:modelId` | SCR-INV-04 | Kept | UC-16 | FR-INV-009 | API-INV-01, 07 | TC-INV-06 |
+| `/inventory/devices/:deviceId` | SCR-INV-05, SCR-INV-06 | Kept | UC-17, UC-18 | FR-INV-010, 011, 014 to 018 | API-INV-03, 09 | TC-INV-01 to 05 |
+| Stock action → supplier return | SCR-PUR-04 | Kept | UC-14 | FR-PUR-013 to 015 | API-PUR-05 | TC-PUR-13 to 15 |
+| `/inventory/purchases` | SCR-PUR-01 | Changed: no status column (C-08) | UC-13 | FR-PUR-011 | API-PUR-01, 04 | TC-PUR-01 |
+| `/inventory/purchases/new` | SCR-PUR-02 | Kept; Changed: C-17 | UC-11, UC-12 | FR-PUR-001 to 009 | API-PUR-02, API-SUP-08, API-SET-05 | TC-PUR-01 to 12, 17 |
+| `/inventory/purchases/:id` | SCR-PUR-03 | Kept | UC-13 | FR-PUR-012 | API-PUR-03 | TC-PUR-01 |
+| `/customers` | SCR-CUS-01, SCR-CUS-03 | Kept; Changed: C-01 | UC-21 | FR-CUS-001, 002, 004 | API-CUS-01, 02, 04, 07 | TC-CUS-01 to 04 |
+| `/customers/:id` | SCR-CUS-02 | Changed: no Ledger tab | UC-22 | FR-CUS-003 | API-CUS-03, 05, 06 | TC-CUS-06 |
+| `/customers/payments/:id` | — | Dropped: C-08 | — | SRS §16 | — | TC-PAY-05 |
+| `/sales` | SCR-SAL-01 | Kept | UC-28 | FR-SAL-024, 025 | API-SAL-01, 06 | TC-AUTH-09 |
+| `/sales/new`, `/sales/new/:deviceId` | SCR-SAL-02, SCR-SAL-03 | Kept; Changed: C-03 | UC-23 to 26 | FR-SAL-001 to 016 | API-SAL-02, 03, API-INV-08, API-SET-05 | TC-SAL-01 to 15, 21 |
+| `/sales/new/exchange/:returnId` | SCR-RET-02 | Kept | UC-31 | FR-RET-006 to 009 | API-RET-03, API-SAL-03 | TC-RET-08 |
+| `/sales/:id` | SCR-SAL-04 | Kept | UC-29 | FR-SAL-026 | API-SAL-04 | TC-SAL-16 |
+| `/sales/:id/invoice` | SCR-SAL-05 | Kept | UC-27 | FR-SAL-020 to 023 | API-SAL-05 | TC-SAL-16, 17, 20 |
+| Return dialog | SCR-RET-01 | Kept; Changed: C-03 | UC-30 | FR-RET-001 to 005 | API-RET-01 | TC-RET-01 to 06 |
+| Cancel dialog | SCR-RET-03 | Kept; Changed: C-09 | UC-32 | FR-RET-010 to 012 | API-RET-02 | TC-SAL-18, 19 |
+| `/reports/:reportId` | SCR-RPT-01 | Kept; Changed: C-10, C-15, C-16 | UC-33 to 35 | FR-RPT-001 to 010 | API-RPT-01, 02 | TC-RPT-01 to 10 |
+| `/reports/customer-dues`, `/reports/supplier-dues` | — | Deferred (redirect kept) | — | SRS §16 | — | TC-PAY-05 |
+| `/settings` business, invoicing, inventory | SCR-SET-01 to 03 | Kept; Changed: C-04, C-12 | UC-37 to 39 | FR-SET-001 to 003 | API-SET-01 to 06 | TC-SET-01 to 07 |
+| `/settings` users | SCR-AUTH-03 | Changed: login, password | UC-03 | FR-AUTH-006, 007, 012 | API-AUTH-05 to 09 | TC-AUTH-05, 11 |
+| `/settings` audit history | SCR-AUD-01 | Changed: C-07 | UC-40 | FR-AUD-001 to 004 | API-AUD-01 to 03 | TC-AUD-01 to 05 |
+| `/settings` workspace data | — | Dropped: C-07 | — | FR-SET-004 | — | TC-AUD-03 |
+| Top-bar IMEI search | SCR-GEN-01 | Kept | UC-15 | FR-INV-013 | API-INV-02 | TC-INV-07 |
+| Access denied, not found, error | SCR-GEN-02 | Kept; connection-lost state new | — | FR-AUTH-010 | — | TC-AUTH-10, TC-X-08 |
+| Manage tabs | — | Kept | UC-41 | — | — | TC-X-05 |
+| — | Import screens | New | — | FR-MIG-001 to 005 | API-MIG-01, 02 | TC-X-11 and UAT |
+
+## 4. Demo reports and exports
+
+| Demo output | Disposition | Requirement | Endpoint | Source view or table | Tests |
+|---|---|---|---|---|---|
+| Stock Summary | Kept | FR-RPT-005 | API-RPT-01 | `v_stock_summary` | TC-RPT-01 |
+| Stock Aging | Kept | FR-RPT-006 | API-RPT-01 | `v_stock_summary` | TC-RPT-01 |
+| Purchase Report | Kept | FR-RPT-007 | API-RPT-01 | `purchases`, `v_purchase_settlement` | TC-RPT-03 |
+| Sales Report | Kept; Changed: C-16, Q-06 | FR-RPT-008 | API-RPT-01 | `v_financial_events` | TC-RPT-02, TC-SAL-22 |
+| Gross Profit | Kept; Changed: C-10 | FR-RPT-009 | API-RPT-01 | `v_financial_events`, `v_stock_losses` | TC-RPT-02, TC-INV-04, TC-PUR-15 |
+| Daily Payment Summary | Kept; Changed: C-15 | FR-RPT-010 | API-RPT-01 | `payments` | TC-RPT-04 |
+| Customer Dues, Supplier Dues | Deferred | SRS §16 | — | `v_sale_settlement`, `v_purchase_settlement` ready | — |
+| Report print, Excel, CSV | Kept | FR-RPT-002, 003 | API-RPT-02 | — | TC-RPT-06, 10 |
+| List CSV exports (suppliers, customers, devices, purchases, sales, audit) | Kept; Changed: generated on the server | FR-SUP-002, FR-CUS-002, FR-INV-008, FR-PUR-011, FR-SAL-025, FR-AUD-004 | API-SUP-09, API-CUS-07, API-INV-04, API-PUR-04, API-SAL-06, API-AUD-03 | — | TC-RPT-06, 07 |
+| Invoice print and PDF | Kept | FR-SAL-020 to 022 | API-SAL-05 | `sales`, `sale_lines` snapshots | TC-SAL-16, 17 |
+| Purchase summary print | Kept | FR-PUR-012 | API-PUR-03 | — | TC-PUR-01 |
+
+## 5. Demo test suites
+
+Detailed reuse is in [10-test-strategy.md](10-test-strategy.md).
+
+| Demo tests | Covers | Disposition |
+|---|---|---|
+| `tests/domain.test.ts`, `immediate-payment.test.ts` | Engine rules, immediate payment | Adapted to API integration tests (TC-PUR, TC-SAL, TC-RET, TC-INV) |
+| `tests/customers.test.ts` | Customer rules, settlement | Adapted (TC-CUS); credit cases deferred |
+| `tests/purchase-entry.test.ts` | Inline supplier and product creation | Adapted (TC-PUR-02 to 04, 11) |
+| Pure-rule tests (IMEI, allocation, mobile, payment details, invoice document) | Domain functions | Kept in `packages/domain` |
+| `tests/workspace.test.ts` | localStorage load and migrate | Dropped |
+| `tests/browser/*` workflow specs | Checkout, purchase entry, customers, transaction controls, invoice PDF, access | Kept with API seeding (TC-SAL, TC-PUR, TC-AUTH-10) |
+| `tests/browser/*` layout specs | Laptop layout, responsive widths, screenshots, wording | Kept (TC-X-05, 06, 12) |
+
+## 6. Non-functional requirements
+
+| NFR group | Mechanism | Verification |
+|---|---|---|
+| NFR-PERF-01 to 08 | Indexes (06 §4), paging, SQL aggregation (08 §7), short counter lock (06 §7) | TC-X-09, TC-RPT-09 |
+| NFR-AVL-01 to 05 | Managed database, health checks, release procedure (11), connection-lost state (05 B.7) | TC-X-08, TC-X-10 |
+| NFR-AVL-06 to 08 | Idempotency keys, device row locks, counter in transaction (06 §7) | TC-SAL-10 to 13 |
+| NFR-SEC-01 to 12 | 09; guards and presenters (08 §1.6, §6); append-only audit | TC-AUTH-01 to 12, TC-AUD-03 |
+| NFR-USE-01 to 11 | Ported demo layout and components (05 B.7); invoice renderer | TC-X-05 to 07, TC-SAL-17 |
+| NFR-CAP-01 to 06 | Single-server sizing (11); load test data set | TC-X-09 |
+| NFR-OPS-01 to 09 | Logging, health, alerts, reconciliation, backups, restore drill (11; 08 §9) | TC-X-04, TC-X-10 |
+| NFR-MNT-01 to 07 | Monorepo, CI checks, migrations (05 B.1, 06 §8, 11) | TC-X-11; CI pipeline |
+
+## 7. Business goals
+
+| Goal | Satisfied by |
+|---|---|
+| BG-01 Know every phone | FR-INV-001 to 013; `devices`, `device_events` |
+| BG-02 Sell quickly and correctly | FR-SAL-001 to 018; NFR-PERF-03, NFR-AVL-07 |
+| BG-03 True gross profit | SRS §13; FR-RPT-008, 009; FR-DSH-002 |
+| BG-04 Private figures | BR-AUTH-04; 09 field visibility; NFR-SEC-06 |
+| BG-05 Accountability | FR-GEN-012, 014; FR-AUD-001 to 004 |
+| BG-06 Protected data | NFR-AVL-02, 03; NFR-OPS-06, 07 |
+| BG-07 Existing computers | NFR-USE-01 to 04 |
+
+## 8. Coverage summary
+
+| Check | Result |
+|---|---|
+| Demo commands with a disposition | 18 of 18 |
+| Demo routes with a disposition | All routes in `src/app/[...slug]/page.tsx` |
+| Demo reports with a disposition | 8 of 8 (6 kept, 2 deferred) |
+| Contradictions C-01 to C-17 referenced by a requirement | All; see SRS **Δ** markers |
+| Requirement groups with at least one endpoint | All except `FR-GEN` (cross-cutting, realised in 08 §1) |
+| Requirement groups with at least one test case | All |
+| Endpoints citing a requirement | 80 of 80 (document 07 §2) |
+
+## 9. Open items
+
+| Item | Blocks | Owner |
+|---|---|---|
+| 24 client questions still on defaults (document 14 Part A) | Final sign-off of 01, 03, 06, 12 | Client |
+| Requirement-level test mapping (each `FR-…-nnn` to specific `TC-` IDs) is at group level in document 10 | Completed during M0 when test files are created | QA |
+| Import screens have no PRD screen IDs yet | PRD update once the import file formats in 12 are agreed (Q-13, Q-14) | Project lead |

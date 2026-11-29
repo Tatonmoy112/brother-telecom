@@ -1,3 +1,5 @@
+> **SUPERSEDED.** This document describes an earlier, larger scope (credit sales, customer collections, supplier dues). It is kept for reference only. The current baseline is [01-business-analysis-and-brd.md](../01-business-analysis-and-brd.md); open decisions are tracked in [14-decisions-and-open-questions.md](../14-decisions-and-open-questions.md).
+
 # Demo requirements and acceptance map
 
 Source: `Brother_Telecom_Functional_Specification.md`. Status describes frontend demo capability, not production backend completion.

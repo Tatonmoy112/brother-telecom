@@ -1,0 +1,65 @@
+# ADR-0015: Hosting and backups
+
+**Status:** Accepted (2026-11-29). Sizing, targets and account ownership are assumptions pending Q-20 and Q-21.
+
+## Context
+
+The demo has no server: data lives in one browser's `localStorage`, and the README states there is no shared database and no backup. Clearing the browser loses the business.
+
+Production holds the shop's stock, sales and refund records. The old spec required daily encrypted backups and a tested restore, and listed "backup restore" as an acceptance scenario. The system is used by one shop in Dhaka with at most about ten users `[ASSUMED Q-16]`, online only `[ASSUMED Q-19]`. The budget and who owns the accounts are not yet known `[ASSUMED Q-21]`, so the baseline should be cheap, simple to operate by a small team, and easy to move.
+
+## Decision
+
+**Runtime**
+
+- Two Docker images, `web` (Next.js) and `api` (NestJS), built in CI from the monorepo (ADR-0001).
+- One virtual machine runs both containers with Docker Compose behind a reverse proxy (Caddy) that terminates TLS with automatic certificates and routes `/api` to the API and everything else to the web app, giving one origin (ADR-0011).
+- Region: Singapore, the nearest major region to Dhaka. `[ASSUMED Q-21]`
+- **Managed PostgreSQL** with automated backups and point-in-time recovery, in the same region, reachable only from the VM.
+- S3-compatible object storage for files (ADR-0014).
+- Environments: `production` and `staging` (same shape, smaller size, never holds production data unmasked). Local development uses Docker Compose with Postgres and MinIO.
+- Configuration and secrets come from environment variables injected at deploy time; nothing secret is in the repository or the images.
+
+**Release**
+
+- GitHub Actions: lint, typecheck, unit tests, integration tests against a Postgres service, end-to-end tests, then build and push images.
+- Deploy: run migrations as a separate step with the migration role (ADR-0004), then replace containers. Migrations are backward compatible with the previous release so a failed deploy can roll back the containers alone.
+- Scheduled jobs (nightly reconciliation, idempotency-key purge, orphan-file clean-up) run from the API container's scheduler.
+
+**Backups** `[ASSUMED Q-20]`
+
+| Item | Mechanism | Target |
+|---|---|---|
+| Database, continuous | Provider point-in-time recovery | Lose at most 15 minutes of data (RPO) |
+| Database, off-site | Nightly `pg_dump`, encrypted, to object storage in a **different account or provider** | 30 daily copies kept |
+| Files | Bucket versioning plus nightly sync to the off-site location | Same retention |
+| Restore | Written runbook; full restore into staging rehearsed every quarter | Service restored within 4 hours (RTO) |
+
+**Monitoring.** External uptime check on a health endpoint; error tracking in web and API; alerts for failed backups, failed reconciliation, disk and database thresholds, sent to the Owner and the developer.
+
+## Consequences
+
+**Good**
+- Low monthly cost and few moving parts; one person can operate it.
+- The database, the part that must not be lost, is on a managed service with tested recovery, and a second copy exists outside that provider.
+- Everything is containers plus standard Postgres and S3, so moving provider is a configuration exercise.
+
+**Bad**
+- The single VM is a single point of failure: if it dies the shop cannot sell until it is rebuilt. Rebuilding from images takes minutes, and data is not on the VM, but there is no automatic failover. This is the main risk accepted here; it is stated against NFR-AVL.
+- Shop internet outages stop all work, since there is no offline mode.
+- Latency from Dhaka to Singapore adds tens of milliseconds per request; acceptable against NFR-PERF.
+- Brief downtime during deploys unless a rolling restart is configured.
+
+## Alternatives considered
+
+- **Platform-as-a-service** (Vercel for web, a managed container host for the API). Less to operate. Rejected as the baseline: two vendors, higher cost at steady load, and a cross-origin setup that complicates cookies. Remains a valid choice if the client prefers it.
+- **Kubernetes or a multi-node cluster.** Rejected: operational weight far beyond one shop.
+- **Self-managed PostgreSQL on the VM.** Cheapest. Rejected: backup and recovery of the one irreplaceable asset would depend on home-made scripts.
+- **A server in the shop.** Rejected: power, theft and hardware-failure risk, and no remote access for the Owner.
+- **A Bangladesh-hosted provider.** Lower latency; to be reconsidered if the client requires local hosting. `[ASSUMED Q-21]`
+
+## Related
+
+- ADR-0001, ADR-0004, ADR-0011, ADR-0012, ADR-0014
+- Documents 04 (availability, RPO, RTO), 11 (runbooks), 12 (cutover)
+- NFR-AVL, NFR-OPS and NFR-SEC categories; Q-19, Q-20, Q-21

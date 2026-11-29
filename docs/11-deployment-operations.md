@@ -1,0 +1,251 @@
+# 11. Deployment and operations
+
+This document describes where the system runs, how a change reaches production, and how the system is kept healthy. Targets come from [04-nfr.md](04-nfr.md); the architecture is in [05-architecture.md](05-architecture.md).
+
+Hosting ownership and budget are open `[ASSUMED Q-21]`: the client owns the hosting, domain and storage accounts, and the baseline is one small server plus a managed database.
+
+## 1. Environments
+
+| Environment | Purpose | Data | Where |
+|---|---|---|---|
+| Local | Development | Seed data from the test builders | Developer machine: Docker Compose with PostgreSQL and MinIO; web and API run with hot reload |
+| CI | Automated checks | Created and destroyed per run | GitHub Actions with a PostgreSQL service container |
+| Staging | Client review, UAT, release rehearsal, restore drills | Generated dataset; never a copy of production customer data unless masked | Same shape as production, smaller server |
+| Production | The shop | Real | Section 2 |
+
+Staging and production use separate databases, storage buckets, secrets and domains (for example `staging.<domain>` and `app.<domain>`).
+
+## 2. Production topology
+
+```mermaid
+flowchart TB
+  user[Shop browsers and phones] -->|HTTPS 443| proxy
+  subgraph vm[Application server: one VM, Docker]
+    proxy[Reverse proxy: TLS, compression, security headers]
+    web[web container: Next.js, apps/web]
+    api[api container: NestJS, apps/api]
+    jobs[api container in worker mode: scheduled jobs]
+    proxy -->|/| web
+    proxy -->|/api| api
+  end
+  api --> db[(Managed PostgreSQL: point-in-time recovery)]
+  jobs --> db
+  api --> s3[(S3-compatible storage: files bucket)]
+  jobs -->|nightly dump| backup[(Backup bucket in a separate account)]
+  api --> obs[Logs, error tracking, uptime monitor]
+  web --> obs
+```
+
+| Component | Baseline | Notes |
+|---|---|---|
+| Application server | 1 VM, 2 vCPU, 4 GB RAM, 40 GB disk, Singapore region | Runs the proxy, `web`, `api` and the worker as containers |
+| Reverse proxy | Caddy | Automatic TLS certificates; serves web and API under one origin, so no cross-origin setup is needed |
+| `web` | Next.js image built from `apps/web` | Stateless |
+| `api` | NestJS image built from `apps/api` | Stateless; the same image runs as the worker with `APP_MODE=worker` |
+| Database | Managed PostgreSQL 16, 2 vCPU, 4 GB RAM, private network only | Point-in-time recovery, 7-day window at minimum |
+| File storage | S3-compatible bucket, private | Shop logo and product images; served through the API |
+| Backup storage | Second bucket in a separate account, write-only credentials from production | Nightly dumps, 30-day retention `[ASSUMED Q-20]` |
+
+The VM holds no data that cannot be rebuilt: it can be replaced from images and configuration.
+
+## 3. Configuration and secrets
+
+Configuration is by environment variable. Values are stored in the hosting provider's secret store or an encrypted env file on the server; never in the repository (NFR-SEC-10). The API validates all variables at start-up and refuses to start if one is missing or malformed.
+
+| Variable | Used by | Secret | Purpose |
+|---|---|---|---|
+| `NODE_ENV` | web, api | No | `production` |
+| `APP_MODE` | api | No | `api` or `worker` |
+| `APP_BASE_URL` | web, api | No | Public URL, used for the origin check and links |
+| `API_INTERNAL_URL` | web | No | Address of the API inside the Docker network |
+| `PORT` | web, api | No | Listening port |
+| `TZ` | web, api | No | `Asia/Dhaka` |
+| `DATABASE_URL` | api | Yes | Application database account (no rights to change or delete audit rows) |
+| `DATABASE_MIGRATION_URL` | release step | Yes | Schema-owner account, used only by migrations |
+| `DATABASE_POOL_MAX` | api | No | Connection pool size (default 10) |
+| `SESSION_COOKIE_NAME` | api | No | Cookie name |
+| `SESSION_IDLE_MINUTES` | api | No | Idle timeout (default 720) |
+| `SESSION_ABSOLUTE_DAYS` | api | No | Maximum session life (default 7) |
+| `SESSION_TOKEN_PEPPER` | api | Yes | Mixed into the stored session-token hash |
+| `LOGIN_MAX_FAILURES` | api | No | Failures before lockout (default 5) |
+| `LOGIN_LOCK_MINUTES` | api | No | Lockout length (default 15) |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | api | No | File storage location |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api | Yes | File storage credentials |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET` | worker | No | Backup location |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | worker | Yes | Write-only backup credentials |
+| `BACKUP_ENCRYPTION_KEY` | worker | Yes | Encrypts dumps before upload. A copy is held offline by the client |
+| `IDEMPOTENCY_RETENTION_DAYS` | worker | No | Default 30 |
+| `LOG_LEVEL` | web, api | No | Default `info` |
+| `ERROR_TRACKING_DSN` | web, api | Yes | Error-tracking project address |
+| `ALERT_WEBHOOK_URL` | worker | Yes | Where job failures are posted |
+| `RELEASE_VERSION` | web, api | No | Git commit of the image, shown in logs and the health endpoint |
+| `INITIAL_OWNER_LOGIN`, `INITIAL_OWNER_PASSWORD` | release step, first deploy only | Yes | Creates the first Owner account; removed afterwards |
+
+## 4. CI/CD pipeline
+
+GitHub Actions. Every pull request runs the checks; a merge to `main` deploys to staging; production is a manual, approved promotion of the same images.
+
+```mermaid
+flowchart LR
+  pr[Pull request] --> lint[Lint and format]
+  lint --> types[Typecheck]
+  types --> unit[Unit tests: packages/domain, contracts]
+  unit --> integ[API integration tests with PostgreSQL]
+  integ --> e2e[End-to-end tests: Playwright against built web and api]
+  e2e --> audit[Dependency and secret scan]
+  audit --> build[Build Docker images, tag with commit]
+  build -->|merge to main| stg[Deploy to staging: migrate, then start]
+  stg --> smoke1[Smoke tests]
+  smoke1 -->|manual approval| snap[Pre-release database snapshot]
+  snap --> prod[Deploy to production: migrate, then start]
+  prod --> smoke2[Smoke tests and health check]
+```
+
+| Stage | What runs | Fails the build when |
+|---|---|---|
+| Lint and format | ESLint, Prettier, module dependency-rule check | Any error (NFR-MNT-01, NFR-MNT-05) |
+| Typecheck | `tsc --noEmit` across the workspace | Any error |
+| Unit | Vitest in `packages/domain` and `packages/contracts` | A test fails or domain coverage is under 90% (NFR-MNT-02) |
+| Integration | API tests against a real PostgreSQL service, migrations applied from empty, including the concurrency tests | A test fails |
+| End-to-end | Playwright workflow specs and layout baselines | A test fails or a screenshot differs |
+| Scan | Dependency audit, secret scan | A high or critical finding (NFR-SEC-10, NFR-SEC-11) |
+| Build | `web` and `api` images, tagged with the commit hash, pushed to the registry | Build fails |
+| Deploy | Section 6 | Migration or smoke test fails |
+
+Migrations run as a separate release step with `DATABASE_MIGRATION_URL`, before the new containers start. The application never changes the schema at start-up.
+
+## 5. Backup and restore
+
+### 5.1 What is backed up
+
+| Data | Method | Frequency | Kept |
+|---|---|---|---|
+| Database | Managed point-in-time recovery | Continuous | 7 days |
+| Database | Encrypted `pg_dump`, uploaded to the backup bucket | Nightly at 03:00 Asia/Dhaka | 30 days `[ASSUMED Q-20]` |
+| Database | Provider snapshot | Before every production release | 7 days |
+| Files bucket | Bucket versioning plus nightly sync to the backup bucket | Nightly | 30 days |
+| Configuration and secrets | Encrypted copy held by the client and the developer | On change | Current and previous |
+
+The worker reports success or failure of each nightly backup. A failure, or no report by 04:00, raises an alert (NFR-OPS-03).
+
+### 5.2 Restore runbook
+
+Use point-in-time recovery when the fault time is known and within 7 days. Otherwise use the latest good nightly dump.
+
+1. Declare the incident and tell the Owner the system is unavailable. Put the proxy into maintenance mode.
+2. Record the last time data is known to be good.
+3. **Point-in-time:** create a new database instance restored to that time. **From dump:** create an empty instance, download and decrypt the dump, restore it with `pg_restore`.
+4. Run the integrity check (the nightly reconciliation job) against the restored database. It must pass.
+5. Compare with the Owner: last invoice number, count of devices In Stock, and total stock cost value.
+6. Point `DATABASE_URL` at the restored instance and restart `api` and the worker.
+7. Run the smoke tests. Remove maintenance mode.
+8. List the transactions entered after the recovery point (from paper invoices or the Owner's memory) and re-enter them. Check the next invoice number with the Owner before the first new sale.
+9. Keep the faulty instance for 14 days for investigation, then delete it.
+10. Write the incident record: cause, time lost, data re-entered, follow-up actions.
+
+### 5.3 Restore drill
+
+Run before go-live and once every quarter (NFR-OPS-07), in staging.
+
+| Step | Pass condition |
+|---|---|
+| Restore last night's production dump into a fresh staging database | Restore completes without error |
+| Run the reconciliation job | Zero mismatches |
+| Compare row counts for `devices`, `sales`, `payments`, `audit_log` with production at dump time | Equal |
+| Log in and open the last invoice | Invoice renders with logo and correct totals |
+| Record elapsed time from start to usable system | ≤ 4 hours (NFR-AVL-03) |
+
+Mask customer names and mobiles in the staging copy after the drill, or drop the database.
+
+## 6. Release and rollback
+
+### 6.1 Release procedure
+
+1. All checks are green on `main` and the release has run in staging for at least one working day.
+2. Agree a time outside shop hours (NFR-AVL-04) and tell the Owner.
+3. Approve the production deployment in GitHub Actions.
+4. The pipeline takes a database snapshot, runs migrations, pulls the new images, restarts `api`, the worker and `web`, and waits for the readiness check.
+5. Smoke tests run: log in, open inventory, open the last invoice, preview (not confirm) a sale.
+6. Record the release: version, time, migrations applied.
+
+### 6.2 Migration rules
+
+- Migrations move forward only. A fault is fixed with a new migration.
+- Every migration must work with the previous release still running (add first, remove one release later), so the application can be rolled back without touching the schema.
+- A destructive change (dropping a column or table) is a separate migration released at least one release after the code stopped using it.
+
+### 6.3 Rollback
+
+| Situation | Action | Target |
+|---|---|---|
+| New release is faulty, data is sound | Redeploy the previous image tags. The schema stays as it is | ≤ 15 minutes (NFR-OPS-09) |
+| A migration failed part-way | Migrations run in a transaction, so nothing was applied. Fix and release again | — |
+| A migration damaged data | Restore from the pre-release snapshot using the runbook in 5.2, then redeploy the previous images | ≤ 4 hours |
+
+## 7. Monitoring and alerting
+
+| Signal | Source | Alert when | Sent to |
+|---|---|---|---|
+| Site reachable | External uptime monitor on `/` and `/api/health/ready`, every minute | Two failed checks in a row | Owner and developer `[ASSUMED Q-20]` |
+| API errors | Error tracking and request logs | 5xx rate above 2% for 5 minutes | Developer |
+| Slow requests | Request logs | 95th percentile above 2 s for 10 minutes | Developer |
+| Database | Provider metrics | CPU, storage or connections above 80% | Developer |
+| Server | Host metrics | Disk or memory above 80% | Developer |
+| Nightly backup | Worker job result | Failure or no result by 04:00 | Owner and developer |
+| Nightly reconciliation | Worker job result | Any mismatch | Owner and developer |
+| TLS certificate | Uptime monitor | Under 14 days to expiry | Developer |
+| Repeated login failures | Audit entries | More than 20 lockouts in an hour | Developer |
+
+Health endpoints:
+
+| Endpoint | Returns healthy when |
+|---|---|
+| `GET /api/health/live` | The process is running |
+| `GET /api/health/ready` | The database answers and migrations are at the expected version |
+
+Logs are JSON, one line per request, with request ID, user ID, route, status, duration and release version (NFR-OPS-01). They are kept 90 days.
+
+## 8. Scheduled jobs
+
+Run by the worker container. Times are Asia/Dhaka.
+
+| Job | When | What it does |
+|---|---|---|
+| Reconciliation | 02:00 daily | Checks that every device's status agrees with its latest event and its open sale line; every sale total equals its lines; every sale and purchase is fully allocated by payments; invoice numbers have no gaps or duplicates; IMEIs are unique in `device_imeis`. Alerts on any mismatch |
+| Database dump | 03:00 daily | Encrypted dump to the backup bucket; deletes dumps older than 30 days |
+| Files sync | 03:30 daily | Copies new files to the backup bucket |
+| Purge idempotency keys | 04:00 daily | Deletes `idempotency_keys` rows older than `IDEMPOTENCY_RETENTION_DAYS` |
+| Purge sessions | 04:10 daily | Deletes `sessions` rows expired more than 30 days ago |
+
+No job ever deletes business records or `audit_log` rows.
+
+## 9. Routine operations
+
+| Task | Who | How |
+|---|---|---|
+| Unlock a locked staff account | Owner | Settings → Users → Unlock, or wait 15 minutes. Recorded in the audit history |
+| Reset a staff password | Owner | Settings → Users → Reset password; the user must change it at next login |
+| Owner is locked out or forgot the password | Developer | Command-line tool on the server (`api` image, `owner:reset-password`), run after confirming identity with the client by phone. Recorded in the audit history |
+| Deactivate a leaver | Owner | Settings → Users → Active off. Takes effect on their next request |
+| Change the invoice prefix or next number | Owner | Settings → Invoice & payments. The system rejects a number that would collide with an existing invoice. Stored in `document_counters` |
+| Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_no`; the nightly reconciliation reports the same check. Correct only through the settings screen so the change is audited |
+| Add or disable a payment method | Owner | Settings → Invoice & payments. Cash cannot be disabled |
+| Check a nightly job | Developer | Job log in the worker container; last-run status on the health dashboard |
+| Rotate secrets | Developer | Database passwords, storage keys and `SESSION_TOKEN_PEPPER` once a year and when a team member leaves. Rotating the pepper signs every user out |
+| Operating system and image updates | Developer | Monthly, outside shop hours, staging first |
+| Storage and growth review | Developer | Monthly check against NFR-CAP-04 |
+| Restore drill | Developer | Quarterly (section 5.3) |
+
+## 10. Go-live readiness checklist
+
+- [ ] Production and staging environments built from the same configuration
+- [ ] TLS certificate valid; HTTP redirects to HTTPS
+- [ ] All variables in section 3 set; first-owner variables removed after first login
+- [ ] Application database account cannot update or delete `audit_log`
+- [ ] Point-in-time recovery enabled; first nightly dump present in the backup bucket
+- [ ] Restore drill passed and timed
+- [ ] Uptime monitor and every alert in section 7 tested with a deliberate failure
+- [ ] Load test passed on production-sized data
+- [ ] Rollback rehearsed in staging
+- [ ] Offline copy of `BACKUP_ENCRYPTION_KEY` held by the client
+- [ ] Cutover steps in [12-data-migration-cutover.md](12-data-migration-cutover.md) scheduled

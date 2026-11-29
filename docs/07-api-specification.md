@@ -1,0 +1,408 @@
+# 07. API specification
+
+This document is the single home of the HTTP interface between the web application and the API. The machine-readable contract is [api/openapi.yaml](api/openapi.yaml); request and response types are implemented once as Zod schemas in `packages/contracts` and the OpenAPI file is generated from them during the build. If this document and the generated file disagree, the schemas win and this document is corrected.
+
+Requirements come from [03-srs.md](03-srs.md); permissions from [09-security.md](09-security.md); tables from [06-database-design.md](06-database-design.md).
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Base path | `/api/v1` on the same origin as the web application |
+| Format | JSON, UTF-8. Property names in `camelCase` |
+| Authentication | Session cookie set by `POST /auth/login`. No tokens in JavaScript |
+| Origin check | Mutating requests must carry an `Origin` header equal to the application's origin |
+| IDs | UUID strings. Display codes (`invoiceNo`, `purchaseNo`, `code`) are separate fields |
+| Money | Integer poisha in fields ending `Minor`, e.g. `totalMinor: 11000000` for ৳110,000.00 |
+| Dates | Business dates as `YYYY-MM-DD`. Timestamps as ISO 8601 UTC |
+| Enumerations | Lower snake case, e.g. `in_stock`, `bank_transfer`, `partially_returned` |
+| Request ID | Every response carries `X-Request-Id` |
+
+### 1.1 Lists
+
+Query parameters: `page` (from 1), `pageSize` (default 25, maximum 100), `sort` (field, prefix `-` for descending), `q` (search text) and the filters listed per endpoint.
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "pageSize": 25,
+  "total": 132,
+  "summary": {}
+}
+```
+
+`summary` carries list-level figures such as totals for the current filter. Totals always cover every matching row, not only the page.
+
+### 1.2 Idempotency
+
+Every `POST` that creates or changes business data requires the header `Idempotency-Key: <uuid>`. The web application creates the key when a form or dialog opens and reuses it for retries.
+
+```mermaid
+sequenceDiagram
+    participant W as Web
+    participant A as API
+    participant D as Database
+    W->>A: POST /sales (Idempotency-Key: K)
+    A->>D: BEGIN, business writes, store K with response, COMMIT
+    A--xW: response lost (network)
+    W->>A: POST /sales (Idempotency-Key: K) retry
+    A->>D: find K
+    A-->>W: same 201 response as the first time
+```
+
+| Case | Result |
+|---|---|
+| Key not seen before | Request is processed |
+| Same key, same body | The stored response is returned; nothing new is created |
+| Same key, different body | `422 IDEMPOTENCY_CONFLICT` |
+| Key missing | `400 IDEMPOTENCY_KEY_REQUIRED` |
+
+Only successful outcomes are stored. A request that failed validation can be corrected and sent again with the same key.
+
+### 1.3 Editing master data
+
+`GET` of a single master record returns `ETag: "<version>"` and a `version` field. `PATCH` requires `If-Match: "<version>"`. If the record has changed, the API answers `412 STALE_VERSION`.
+
+`PATCH` bodies contain only the fields to change.
+
+### 1.4 Errors
+
+Errors use `application/problem+json`:
+
+```json
+{
+  "type": "https://brother-telecom/errors/DEVICE_NOT_AVAILABLE",
+  "title": "This device is no longer in stock.",
+  "status": 409,
+  "code": "DEVICE_NOT_AVAILABLE",
+  "requestId": "01JE…",
+  "errors": [
+    { "path": "lines[1].deviceId", "code": "DEVICE_NOT_AVAILABLE", "message": "This device is no longer in stock." }
+  ]
+}
+```
+
+`code` values and messages are listed in SRS §15. `errors` is present when the problem can be tied to fields; `path` uses the request body's property names so the form can show the message beside the field.
+
+| Status | Meaning |
+|---|---|
+| 400 | Malformed request |
+| 401 | Not signed in or session expired |
+| 403 | Signed in but not allowed |
+| 404 | Not found, or not visible to this user |
+| 409 | Conflicts with current data (duplicate, wrong status) |
+| 412 | Stale version on `PATCH` |
+| 422 | Fails a business rule or validation |
+| 423 | Account locked |
+| 429 | Rate limited |
+
+### 1.5 Field visibility
+
+Responses contain only the fields the caller is permitted to see. Fields marked ◆ below are returned only with `cost.view`. They are omitted, not nulled.
+
+### 1.6 Limits
+
+Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Upload 2 MB.
+
+## 2. Endpoint catalogue
+
+"Perm" is the permission required; `any` means any signed-in user; `owner` means role Owner. "Idem" marks endpoints that require `Idempotency-Key`.
+
+### 2.1 Access (`AUTH`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-AUTH-01 | `POST /auth/login` | Sign in; sets the session cookie; returns user and permissions | public | | FR-AUTH-001 to 003, 009, 012 |
+| API-AUTH-02 | `POST /auth/logout` | End the session | any | | FR-AUTH-004 |
+| API-AUTH-03 | `GET /auth/me` | Current user, role, permissions, `mustChangePassword` | any | | FR-AUTH-005, 011 |
+| API-AUTH-04 | `POST /auth/password` | Change own password | any | | FR-AUTH-008, 011 |
+| API-AUTH-05 | `GET /users` | List users | `users.manage` | | FR-AUTH-006 |
+| API-AUTH-06 | `POST /users` | Create a user | `users.manage` | ✔ | FR-AUTH-006 |
+| API-AUTH-07 | `PATCH /users/{id}` | Edit name, role, active, purchase entry | `users.manage` | | FR-AUTH-006, 007 |
+| API-AUTH-08 | `POST /users/{id}/reset-password` | Set a temporary password | `users.manage` | | FR-AUTH-012 |
+| API-AUTH-09 | `POST /users/{id}/unlock` | Clear a lockout | `users.manage` | | FR-AUTH-012 |
+
+### 2.2 Settings and files (`SET`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-SET-01 | `GET /settings` | All settings sections | `settings.manage` | | FR-SET-001 |
+| API-SET-02 | `PATCH /settings/business` | Name, phone, address, logo file | `settings.manage` | | FR-SET-001, 002 |
+| API-SET-03 | `PATCH /settings/invoicing` | Prefix, next number, methods, warranty, terms | `settings.manage` | | FR-SET-001, FR-SAL-019 |
+| API-SET-04 | `PATCH /settings/inventory` | Threshold, aging boundaries, suggestion lists | `settings.manage` | | FR-SET-001 |
+| API-SET-05 | `GET /lookups` | Enabled payment methods, suggestion lists, business name, today's business date | any | | FR-CAT-007, FR-SAL-009 |
+| API-SET-06 | `POST /files` | Upload an image (multipart); returns `fileId` | `settings.manage` or `catalog.manage` | | FR-CAT (model image), FR-SET (logo) |
+| API-SET-07 | `GET /files/{id}` | Serve an image | any | | |
+
+### 2.3 Suppliers (`SUP`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-SUP-01 | `GET /suppliers` | List; filters `status` | `cost.view` | | FR-SUP-002 |
+| API-SUP-02 | `POST /suppliers` | Create | `catalog.manage` | ✔ | FR-SUP-001 |
+| API-SUP-03 | `GET /suppliers/{id}` | Profile header and cards | `cost.view` | | FR-SUP-003 |
+| API-SUP-04 | `PATCH /suppliers/{id}` | Edit | `catalog.manage` | | FR-SUP-001 |
+| API-SUP-05 | `GET /suppliers/{id}/purchases` | Purchases tab | `cost.view` | | FR-SUP-003 |
+| API-SUP-06 | `GET /suppliers/{id}/payments` | Payments tab | `cost.view` | | FR-SUP-003 |
+| API-SUP-07 | `GET /suppliers/{id}/devices` | Devices tab | `cost.view` | | FR-SUP-003 |
+| API-SUP-08 | `GET /suppliers/lookup` | Active suppliers for the purchase form: id, name, phone, address | `purchase.create` | | FR-PUR-001 |
+| API-SUP-09 | `GET /suppliers/export` | CSV of the filtered list | `cost.view` | | FR-SUP-002 |
+
+### 2.4 Customers (`CUS`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-CUS-01 | `GET /customers` | List; filters `status` | `sales.create` | | FR-CUS-002 |
+| API-CUS-02 | `POST /customers` | Create | `sales.create` | ✔ | FR-CUS-001 |
+| API-CUS-03 | `GET /customers/{id}` | Profile header and cards (scoped to own sales for staff) | `sales.create` | | FR-CUS-003 |
+| API-CUS-04 | `PATCH /customers/{id}` | Edit; `isActive` needs Owner | `sales.create` | | FR-CUS-001 |
+| API-CUS-05 | `GET /customers/{id}/sales` | Sales tab (own sales for staff) | `sales.create` | | FR-CUS-003 |
+| API-CUS-06 | `GET /customers/{id}/payments` | Payments tab | `cost.view` | | FR-CUS-003 |
+| API-CUS-07 | `GET /customers/export` | CSV | `sales.create` | | FR-CUS-002 |
+
+### 2.5 Catalog (`CAT`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-CAT-01 | `GET /brands` | List; `includeInactive` | `sales.create` | | FR-CAT-004 |
+| API-CAT-02 | `POST /brands` | Create | `catalog.manage` | ✔ | FR-CAT-001 |
+| API-CAT-03 | `PATCH /brands/{id}` | Edit | `catalog.manage` | | FR-CAT-001 |
+| API-CAT-04 | `GET /models` | List with variant and available counts; filters `brandId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
+| API-CAT-05 | `POST /models` | Create | `catalog.manage` | ✔ | FR-CAT-002 |
+| API-CAT-06 | `GET /models/{id}` | Detail with cards and variants (stock value ◆) | `purchase.create` | | FR-CAT-005 |
+| API-CAT-07 | `PATCH /models/{id}` | Edit | `catalog.manage` | | FR-CAT-002 |
+| API-CAT-08 | `GET /variants` | List; filters `modelId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
+| API-CAT-09 | `POST /variants` | Create | `catalog.manage` | ✔ | FR-CAT-003 |
+| API-CAT-10 | `PATCH /variants/{id}` | Edit | `catalog.manage` | | FR-CAT-003 |
+
+### 2.6 Inventory (`INV`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-INV-01 | `GET /devices` | Device list; filters `status`, `supplierId` ◆, `brandId`, `modelId`, `variantId`, `region`, `storage`, `color`, `receivedFrom`, `receivedTo` | `sales.create` | | FR-INV-006, 008, 009 |
+| API-INV-02 | `GET /devices/search?imei=` | Global IMEI search, up to 7 | `sales.create` | | FR-INV-013 |
+| API-INV-03 | `GET /devices/{id}` | Details, timeline, linked sales | `sales.create` | | FR-INV-010 |
+| API-INV-04 | `GET /devices/export` | CSV of the filtered list | `sales.create` | | FR-INV-008 |
+| API-INV-05 | `GET /inventory/summary` | Header cards | `sales.create` | | FR-INV-005 |
+| API-INV-06 | `GET /inventory/models` | Stock overview rows | `sales.create` | | FR-INV-007, 012 |
+| API-INV-07 | `GET /inventory/models/{modelId}` | Supplier ◆ and variant breakdowns | `sales.create` | | FR-INV-009 |
+| API-INV-08 | `GET /inventory/sellable` | Options for the sale cascade. Parameters: `brandId`, `modelId`, `storage`, `ram`, `color`, `exclude` (device IDs). Returns the next level's options, or matching devices at the last level | `sales.create` | | FR-SAL-002 |
+| API-INV-09 | `POST /devices/{id}/adjustments` | Stock action | `inventory.adjust` | ✔ | FR-INV-014 to 016 |
+| API-INV-10 | `GET /adjustments` | Adjustment history | `inventory.adjust` | | FR-INV-017 |
+| API-INV-11 | `POST /stock-verifications` | Start a session | `inventory.adjust` | ✔ | FR-INV-019 |
+| API-INV-12 | `GET /stock-verifications` | List sessions | `inventory.adjust` | | FR-INV-021 |
+| API-INV-13 | `GET /stock-verifications/{id}` | Session with counts, missing and unexpected | `inventory.adjust` | | FR-INV-020 |
+| API-INV-14 | `PUT /stock-verifications/{id}/scans` | Replace the scanned IMEI list; returns the comparison | `inventory.adjust` | | FR-INV-019, 020 |
+| API-INV-15 | `POST /stock-verifications/{id}/close` | Close and store the result | `inventory.adjust` | | FR-INV-021 |
+
+### 2.7 Purchases (`PUR`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-PUR-01 | `GET /purchases` | History; filters `supplierId`, `from`, `to` | `purchase.create` | | FR-PUR-011 |
+| API-PUR-02 | `POST /purchases` | Record a purchase | `purchase.create` | ✔ | FR-PUR-001 to 009 |
+| API-PUR-03 | `GET /purchases/{id}` | Detail (device cost ◆, payments ◆) | `purchase.create` | | FR-PUR-012 |
+| API-PUR-04 | `GET /purchases/export` | CSV | `purchase.create` | | FR-PUR-011 |
+| API-PUR-05 | `POST /devices/{id}/supplier-return` | Return to supplier | `inventory.adjust` | ✔ | FR-PUR-013 to 015 |
+
+### 2.8 Sales (`SAL`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-SAL-01 | `GET /sales` | History; filters `status`, `method`, `from`, `to`. Staff: own sales | `sales.create` | | FR-SAL-024 |
+| API-SAL-02 | `POST /sales/preview` | Validate and return the invoice document; saves nothing | `sales.create` | | FR-SAL-011 |
+| API-SAL-03 | `POST /sales` | Confirm a sale (also used for a replacement sale with `exchangeReturnId`, which needs `sales.refund`) | `sales.create` | ✔ | FR-SAL-001 to 018, FR-RET-006 to 008 |
+| API-SAL-04 | `GET /sales/{id}` | Detail: cards, lines, returns (profit ◆) | `sales.create` | | FR-SAL-026 |
+| API-SAL-05 | `GET /sales/{id}/invoice` | Invoice document JSON | `sales.create` | | FR-SAL-020 to 023 |
+| API-SAL-06 | `GET /sales/export` | CSV | `cost.view` | | FR-SAL-025 |
+
+### 2.9 Returns and cancellation (`RET`)
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-RET-01 | `POST /sales/{id}/returns` | Customer return of one line | `sales.refund` | ✔ | FR-RET-001 to 005 |
+| API-RET-02 | `POST /sales/{id}/cancel` | Cancel the sale | `sales.refund` | ✔ | FR-RET-009 to 012 |
+| API-RET-03 | `GET /returns/{id}` | A customer return, with whether a replacement sale exists | `sales.refund` | | FR-RET-006 |
+
+### 2.10 Payments, reports, dashboard, audit, import
+
+| ID | Method and path | Purpose | Perm | Idem | Requirements |
+|---|---|---|---|---|---|
+| API-PAY-01 | `GET /payments` | Payment history; filters `party` (`supplier`, `customer`), `kind`, `method`, `from`, `to` | `cost.view` | | FR-SUP-004, FR-PAY-002 |
+| API-RPT-01 | `GET /reports/{report}` | One report page with headline and totals. `report` is `stock-summary`, `stock-aging`, `purchases`, `sales`, `gross-profit`, `payments` | `reports.view` | | FR-RPT-001, 004 to 010 |
+| API-RPT-02 | `GET /reports/{report}/export?format=csv\|xlsx` | Full export | `reports.view` | | FR-RPT-002, 003 |
+| API-DSH-01 | `GET /dashboard?period=today\|7d\|30d` | All dashboard data | `reports.view` | | FR-DSH-001 to 007 |
+| API-AUD-01 | `GET /audit` | Audit history; filters `from`, `to`, `action`, `actorId` | `settings.manage` | | FR-AUD-004 |
+| API-AUD-02 | `GET /audit/{id}` | One entry with before and after | `settings.manage` | | FR-AUD-004 |
+| API-AUD-03 | `GET /audit/export` | CSV | `settings.manage` | | FR-AUD-004 |
+| API-MIG-01 | `POST /imports/{kind}?dryRun=true\|false` | Import a file (multipart). `kind` is `suppliers`, `catalog`, `customers`, `opening-stock` | owner | ✔ | FR-MIG-001 to 005 |
+| API-MIG-02 | `GET /imports` | Import history | owner | | FR-MIG-005 |
+
+### 2.11 Operations (outside `/api/v1`)
+
+| Path | Purpose |
+|---|---|
+| `GET /api/health/live` | Process is running |
+| `GET /api/health/ready` | Database reachable and migrations current |
+
+## 3. Key request and response bodies
+
+Full schemas are in [api/openapi.yaml](api/openapi.yaml). The bodies below are the ones that carry business rules.
+
+### 3.1 `POST /purchases`
+
+```json
+{
+  "supplier": { "id": "…" },
+  "purchasedOn": "2026-11-29",
+  "billNo": "BILL-0001",
+  "lines": [
+    {
+      "variant": { "id": "…" },
+      "imei1": "356938035643809",
+      "imei2": null,
+      "rateMinor": 9500000,
+      "targetPriceMinor": 11000000
+    },
+    {
+      "variant": {
+        "new": { "brand": "Apple", "model": "iPhone 17 Pro", "storage": "256 GB", "ram": "8 GB", "color": "Silver", "region": "" }
+      },
+      "imei1": "490154203237518",
+      "rateMinor": 9600000,
+      "targetPriceMinor": 11200000
+    }
+  ]
+}
+```
+
+`supplier` is either `{ "id" }` or `{ "new": { "name", "phone", "address" } }`. `variant` is either `{ "id" }` or `{ "new": {…} }`; a `new` variant is matched to an existing one first and created only if none matches. Creating anything new needs `catalog.manage`.
+
+Response `201`: the purchase as returned by `GET /purchases/{id}`.
+
+### 3.2 `POST /sales/preview` and `POST /sales`
+
+```json
+{
+  "customer": { "id": "…" },
+  "lines": [
+    { "deviceId": "…", "priceMinor": 11000000 },
+    { "deviceId": "…", "priceMinor": 4500000 }
+  ],
+  "discountMinor": 50000,
+  "payment": {
+    "method": "mobile_wallet",
+    "reference": "8N7A6B5C",
+    "details": { "kind": "mobile", "providerName": "bKash", "walletNumber": "01712345678" }
+  },
+  "exchangeReturnId": null
+}
+```
+
+`customer` is either `{ "id" }` or `{ "new": { "name", "phone", "address" } }`. There is no date field: the API uses today's business date.
+
+Preview response `200`:
+
+```json
+{
+  "invoice": { "…": "invoice document, invoiceNo null, preview true" },
+  "totals": { "subtotalMinor": 15500000, "discountMinor": 50000, "totalMinor": 15450000 }
+}
+```
+
+Confirm response `201`: `{ "id", "invoiceNo", "invoice": {…} }`.
+
+### 3.3 Invoice document
+
+Returned by preview, confirm and `GET /sales/{id}/invoice`. Built only from the sale's snapshots.
+
+```json
+{
+  "preview": false,
+  "invoiceNo": "BT-01001",
+  "date": "2026-11-29",
+  "status": "completed",
+  "business": { "name": "Brother Telecom", "address": "…", "phone": "…", "logoUrl": "/api/v1/files/…" },
+  "billTo": { "name": "…", "phone": "…", "address": "…", "email": null },
+  "payment": { "method": "mobile_wallet", "reference": "8N7A6B5C", "account": "bKash ••••5678", "deviceCount": 2 },
+  "lines": [
+    { "description": "iPhone 17 Pro · 256 GB / Silver / Global / 8 GB", "imei": "356938035643809", "warranty": "…", "quantity": 1, "priceMinor": 11000000, "discountMinor": 35484, "amountMinor": 10964516 }
+  ],
+  "totals": { "subtotalMinor": 15500000, "discountMinor": 50000, "grandTotalMinor": 15450000, "paidMinor": 15450000, "refundedMinor": 0 },
+  "history": [],
+  "cancellation": null,
+  "warrantyText": "…",
+  "termsText": "…"
+}
+```
+
+### 3.4 `POST /sales/{id}/returns`
+
+```json
+{
+  "saleLineId": "…",
+  "verifyImei": "356938035643809",
+  "valueMinor": 10964516,
+  "returnedOn": "2026-11-29",
+  "reason": "Display fault",
+  "refund": { "method": "cash", "reference": "", "details": null }
+}
+```
+
+Response `201`: `{ "id", "returnNo", "sale": { "id", "status" }, "refundPaymentNo" }`. To continue an exchange, the web application opens the sale form with `exchangeReturnId` set to `id`.
+
+### 3.5 `POST /sales/{id}/cancel`
+
+```json
+{ "reason": "Entered against the wrong customer", "refund": { "method": "cash" } }
+```
+
+### 3.6 `POST /devices/{id}/adjustments`
+
+```json
+{ "action": "write_off", "adjustedOn": "2026-11-29", "reason": "Water damage, not repairable" }
+```
+
+### 3.7 `POST /devices/{id}/supplier-return`
+
+```json
+{ "amountMinor": 9500000, "returnedOn": "2026-11-29", "reason": "Dead on arrival", "refund": { "method": "cash" } }
+```
+
+### 3.8 `GET /devices/{id}` (two shapes)
+
+Without `cost.view`:
+
+```json
+{ "id": "…", "code": "DEV-000412", "status": "in_stock", "imei1": "…", "imei2": null,
+  "brand": "Apple", "model": "iPhone 17 Pro", "storage": "256 GB", "ram": "8 GB", "color": "Silver", "region": "Global",
+  "condition": "new", "targetPriceMinor": 11000000, "acquiredOn": "2026-11-20", "ageDays": 9,
+  "events": [ { "on": "2026-11-20", "type": "purchased", "toStatus": "in_stock" } ],
+  "sales": [] }
+```
+
+With `cost.view`, these are added: `supplier { id, name }`, `purchase { id, purchaseNo }`, `costMinor`, `notes`, each event's `reference`, and on each linked sale `grossProfitMinor`.
+
+## 4. Mapping from demo commands
+
+| Demo command (`types.ts`) | Endpoint |
+|---|---|
+| `purchaseEntry`, `purchase` | API-PUR-02 |
+| `saleEntry`, `sale` | API-SAL-02 (preview), API-SAL-03 |
+| `customer` | API-CUS-02, API-CUS-04 |
+| `customerReturn` | API-RET-01 |
+| `cancelSale` | API-RET-02 |
+| `supplierReturn` | API-PUR-05 |
+| `adjust` | API-INV-09 |
+| `supplier` | API-SUP-02, API-SUP-04 |
+| `brand`, `model`, `variant` | API-CAT-02, 03, 05, 07, 09, 10 |
+| `settings` | API-SET-02, 03, 04 |
+| `user` | API-AUTH-06, 07 |
+| `pay`, `collectCustomer`, `amendPurchase` | None (deferred) |
+
+## 5. Versioning and change control
+
+- The path carries the major version (`v1`). Adding fields or endpoints is not a breaking change.
+- Removing or renaming a field, or changing a rule's outcome, needs a new major version or a coordinated release of web and API (they deploy together, so a coordinated release is the normal route).
+- Every change to an endpoint updates the schema in `packages/contracts`, this document and the requirement it serves in the same pull request.

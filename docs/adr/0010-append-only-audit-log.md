@@ -1,0 +1,64 @@
+# ADR-0010: Append-only audit log
+
+**Status:** Accepted (2026-11-29)
+
+## Context
+
+The demo appends one `Audit` entry per committed command: `{id, date, action, reference, reason, actor}` (`src/domain/engine.ts`, end of `transact()`). Its weaknesses (contradiction C-07):
+
+- `date` is always today, with no time, even for a backdated transaction.
+- There are no before or after values, so an edit to a supplier, a price or a setting shows that something changed but not what.
+- Logins, failed logins and permission changes are not recorded, because the demo has no real login.
+- "Reset workspace" erases the whole audit history and is not itself audited (`src/store/provider.tsx`, `src/domain/workspace.ts`).
+- Everything lives in `localStorage`, which anyone can edit.
+
+The system handles cash, refunds and stock write-offs performed by staff the Owner must be able to hold to account. The audit trail has to be trustworthy.
+
+## Decision
+
+**Table.** `audit_log` with columns: `id`, `occurred_at TIMESTAMPTZ`, `actor_id`, `action`, `entity_type`, `entity_id`, `reference` (display code such as the invoice number), `reason`, `before JSONB`, `after JSONB`, `request_id`, `ip`. Indexes on `(entity_type, entity_id)` and `(occurred_at)`.
+
+**Writing**
+
+- `AuditService.record(tx, entry)` is called by the service that makes the change, **inside the same transaction**. A change cannot commit without its audit row, and a rolled-back change leaves none.
+- One row per user action (matching the demo's one entry per command). Records created inline, such as a new customer during a sale, get their own row sharing the same `request_id`.
+- `before` and `after` hold the changed fields only for edits, and a summary (totals, device codes, customer) for transactions.
+- `action` values are a code enum covering every command (`sale.confirm`, `sale.cancel`, `sale.return`, `purchase.create`, `device.adjust`, `device.supplier_return`, `supplier.update`, `settings.update`, `user.update`, …) plus security events: `auth.login`, `auth.login_failed`, `auth.logout`, `auth.password_reset`, `user.permissions_changed`. Security events with no surrounding business transaction are written in their own transaction.
+- `reason` is mandatory wherever the demo required one (return, cancellation, adjustment, supplier return).
+- Never stored: passwords, password hashes, session tokens, full bank or wallet account numbers (masked to the last four digits).
+
+**Immutability**
+
+- The application's database role has `INSERT` and `SELECT` on `audit_log`, and no `UPDATE`, `DELETE` or `TRUNCATE`.
+- A trigger raises an error on any `UPDATE` or `DELETE`, as a second barrier against a misconfigured role.
+- There is **no "Reset workspace" in production**. Seeding and resetting exist only as scripts for development and test databases and refuse to run when the environment is production.
+- Retention: kept for the life of the system; included in every backup.
+
+**Reading.** Users with `settings.manage` see the audit history screen, with search and CSV export as in the demo, plus filters by actor, action and date and a before/after view.
+
+## Consequences
+
+**Good**
+- The Owner can answer "who changed this price, when, and from what" and "who refunded this invoice".
+- The log survives every operation the application can perform.
+- A backdated entry is visible as such: business date on the document, real time in `occurred_at`.
+
+**Bad**
+- The table only grows. At this shop's volume that is a few megabytes a year; partitioning is not needed.
+- `before` and `after` JSON duplicates data and must be reviewed for sensitive fields whenever a table gains a column.
+- A database superuser can still alter the log. Backups and restricted production access are the control (09, 11).
+- Every service method has one more mandatory step; a test asserts that each mutating endpoint produces an audit row.
+
+## Alternatives considered
+
+- **Port the demo's entry as is.** Rejected for the weaknesses above.
+- **Database triggers capturing every row change.** Rejected: triggers do not know the user, the reason or the business action, and produce many low-level rows per sale.
+- **Event sourcing** (the log is the source of truth). Rejected: far more machinery than a single shop needs.
+- **Asynchronous audit through a queue.** Rejected: an entry could be lost after the change commits.
+- **Hash-chained entries for tamper evidence.** Deferred; can be added without changing the table's meaning.
+
+## Related
+
+- ADR-0003, ADR-0008, ADR-0011
+- Documents 06 (`audit_log`), 09 (audit policy), 11 (backups)
+- FR-AUD requirements; NFR-SEC category; contradiction C-07 in document 14

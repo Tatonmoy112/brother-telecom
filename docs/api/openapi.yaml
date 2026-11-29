@@ -1,0 +1,2182 @@
+# Generated from docs/07-api-specification.md by the endpoint table. In the production repository this file
+# is generated from the Zod schemas in packages/contracts; until then, edit document 07 and regenerate.
+openapi: 3.1.0
+info:
+  title: Brother Telecom API
+  version: 1.0.0
+  description: Shop management API. Conventions, idempotency, errors and field visibility are described in docs/07-api-specification.md.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+tags:
+  - name: "Access"
+  - name: "Settings and files"
+  - name: "Suppliers"
+  - name: "Customers"
+  - name: "Catalog"
+  - name: "Inventory"
+  - name: "Purchases"
+  - name: "Sales"
+  - name: "Returns and cancellation"
+  - name: "Payments"
+  - name: "Reports"
+  - name: "Dashboard"
+  - name: "Audit"
+  - name: "Import"
+paths:
+  "/auth/login":
+    post:
+      operationId: api_auth_01
+      summary: "Sign in; sets the session cookie; returns user and permissions"
+      tags: ["Access"]
+      x-api-id: API-AUTH-01
+      x-permission: "public"
+      x-requirements: "FR-AUTH-001 to 003, 009, 012"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/logout":
+    post:
+      operationId: api_auth_02
+      summary: "End the session"
+      tags: ["Access"]
+      x-api-id: API-AUTH-02
+      x-permission: "any"
+      x-requirements: "FR-AUTH-004"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/me":
+    get:
+      operationId: api_auth_03
+      summary: "Current user, role, permissions, mustChangePassword"
+      tags: ["Access"]
+      x-api-id: API-AUTH-03
+      x-permission: "any"
+      x-requirements: "FR-AUTH-005, 011"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUser" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/password":
+    post:
+      operationId: api_auth_04
+      summary: "Change own password"
+      tags: ["Access"]
+      x-api-id: API-AUTH-04
+      x-permission: "any"
+      x-requirements: "FR-AUTH-008, 011"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/users":
+    get:
+      operationId: api_auth_05
+      summary: "List users"
+      tags: ["Access"]
+      x-api-id: API-AUTH-05
+      x-permission: "users.manage"
+      x-requirements: "FR-AUTH-006"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_auth_06
+      summary: "Create a user"
+      tags: ["Access"]
+      x-api-id: API-AUTH-06
+      x-permission: "users.manage"
+      x-requirements: "FR-AUTH-006"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserCreate" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/users/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: api_auth_07
+      summary: "Edit name, role, active, purchase entry"
+      tags: ["Access"]
+      x-api-id: API-AUTH-07
+      x-permission: "users.manage"
+      x-requirements: "FR-AUTH-006, 007"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/users/{id}/reset-password":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_auth_08
+      summary: "Set a temporary password"
+      tags: ["Access"]
+      x-api-id: API-AUTH-08
+      x-permission: "users.manage"
+      x-requirements: "FR-AUTH-012"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/users/{id}/unlock":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_auth_09
+      summary: "Clear a lockout"
+      tags: ["Access"]
+      x-api-id: API-AUTH-09
+      x-permission: "users.manage"
+      x-requirements: "FR-AUTH-012"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/settings":
+    get:
+      operationId: api_set_01
+      summary: "All settings sections"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-01
+      x-permission: "settings.manage"
+      x-requirements: "FR-SET-001"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/settings/business":
+    patch:
+      operationId: api_set_02
+      summary: "Name, phone, address, logo file"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-02
+      x-permission: "settings.manage"
+      x-requirements: "FR-SET-001, 002"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BusinessSettingsUpdate" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/settings/invoicing":
+    patch:
+      operationId: api_set_03
+      summary: "Prefix, next number, methods, warranty, terms"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-03
+      x-permission: "settings.manage"
+      x-requirements: "FR-SET-001, FR-SAL-019"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvoicingSettingsUpdate" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/settings/inventory":
+    patch:
+      operationId: api_set_04
+      summary: "Threshold, aging boundaries, suggestion lists"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-04
+      x-permission: "settings.manage"
+      x-requirements: "FR-SET-001"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InventorySettingsUpdate" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/lookups":
+    get:
+      operationId: api_set_05
+      summary: "Enabled payment methods, suggestion lists, business name, today's business date"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-05
+      x-permission: "any"
+      x-requirements: "FR-CAT-007, FR-SAL-009"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/files":
+    post:
+      operationId: api_set_06
+      summary: "Upload an image (multipart); returns fileId"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-06
+      x-permission: "settings.manage or catalog.manage"
+      x-requirements: "FR-CAT (model image), FR-SET (logo)"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/files/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_set_07
+      summary: "Serve an image"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-07
+      x-permission: "any"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/suppliers":
+    get:
+      operationId: api_sup_01
+      summary: "List; filters status"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-01
+      x-permission: "cost.view"
+      x-requirements: "FR-SUP-002"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_sup_02
+      summary: "Create"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-02
+      x-permission: "catalog.manage"
+      x-requirements: "FR-SUP-001"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierInput" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/suppliers/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_sup_03
+      summary: "Profile header and cards"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-03
+      x-permission: "cost.view"
+      x-requirements: "FR-SUP-003"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: api_sup_04
+      summary: "Edit"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-04
+      x-permission: "catalog.manage"
+      x-requirements: "FR-SUP-001"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/suppliers/{id}/purchases":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_sup_05
+      summary: "Purchases tab"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-05
+      x-permission: "cost.view"
+      x-requirements: "FR-SUP-003"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/suppliers/{id}/payments":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_sup_06
+      summary: "Payments tab"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-06
+      x-permission: "cost.view"
+      x-requirements: "FR-SUP-003"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/suppliers/{id}/devices":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_sup_07
+      summary: "Devices tab"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-07
+      x-permission: "cost.view"
+      x-requirements: "FR-SUP-003"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/suppliers/lookup":
+    get:
+      operationId: api_sup_08
+      summary: "Active suppliers for the purchase form: id, name, phone, address"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-08
+      x-permission: "purchase.create"
+      x-requirements: "FR-PUR-001"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/suppliers/export":
+    get:
+      operationId: api_sup_09
+      summary: "CSV of the filtered list"
+      tags: ["Suppliers"]
+      x-api-id: API-SUP-09
+      x-permission: "cost.view"
+      x-requirements: "FR-SUP-002"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/customers":
+    get:
+      operationId: api_cus_01
+      summary: "List; filters status"
+      tags: ["Customers"]
+      x-api-id: API-CUS-01
+      x-permission: "sales.create"
+      x-requirements: "FR-CUS-002"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_cus_02
+      summary: "Create"
+      tags: ["Customers"]
+      x-api-id: API-CUS-02
+      x-permission: "sales.create"
+      x-requirements: "FR-CUS-001"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/customers/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_cus_03
+      summary: "Profile header and cards (scoped to own sales for staff)"
+      tags: ["Customers"]
+      x-api-id: API-CUS-03
+      x-permission: "sales.create"
+      x-requirements: "FR-CUS-003"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: api_cus_04
+      summary: "Edit; isActive needs Owner"
+      tags: ["Customers"]
+      x-api-id: API-CUS-04
+      x-permission: "sales.create"
+      x-requirements: "FR-CUS-001"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/customers/{id}/sales":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_cus_05
+      summary: "Sales tab (own sales for staff)"
+      tags: ["Customers"]
+      x-api-id: API-CUS-05
+      x-permission: "sales.create"
+      x-requirements: "FR-CUS-003"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/customers/{id}/payments":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_cus_06
+      summary: "Payments tab"
+      tags: ["Customers"]
+      x-api-id: API-CUS-06
+      x-permission: "cost.view"
+      x-requirements: "FR-CUS-003"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/customers/export":
+    get:
+      operationId: api_cus_07
+      summary: "CSV"
+      tags: ["Customers"]
+      x-api-id: API-CUS-07
+      x-permission: "sales.create"
+      x-requirements: "FR-CUS-002"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/brands":
+    get:
+      operationId: api_cat_01
+      summary: "List; includeInactive"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-01
+      x-permission: "sales.create"
+      x-requirements: "FR-CAT-004"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_cat_02
+      summary: "Create"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-02
+      x-permission: "catalog.manage"
+      x-requirements: "FR-CAT-001"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BrandInput" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/brands/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: api_cat_03
+      summary: "Edit"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-03
+      x-permission: "catalog.manage"
+      x-requirements: "FR-CAT-001"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BrandInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/models":
+    get:
+      operationId: api_cat_04
+      summary: "List with variant and available counts; filters brandId, includeInactive"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-04
+      x-permission: "purchase.create"
+      x-requirements: "FR-CAT-004"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_cat_05
+      summary: "Create"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-05
+      x-permission: "catalog.manage"
+      x-requirements: "FR-CAT-002"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelInput" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/models/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_cat_06
+      summary: "Detail with cards and variants (stock value)"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-06
+      x-permission: "purchase.create"
+      x-requirements: "FR-CAT-005"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: api_cat_07
+      summary: "Edit"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-07
+      x-permission: "catalog.manage"
+      x-requirements: "FR-CAT-002"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/variants":
+    get:
+      operationId: api_cat_08
+      summary: "List; filters modelId, includeInactive"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-08
+      x-permission: "purchase.create"
+      x-requirements: "FR-CAT-004"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_cat_09
+      summary: "Create"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-09
+      x-permission: "catalog.manage"
+      x-requirements: "FR-CAT-003"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VariantInput" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/variants/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: api_cat_10
+      summary: "Edit"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-10
+      x-permission: "catalog.manage"
+      x-requirements: "FR-CAT-003"
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VariantInput" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/devices":
+    get:
+      operationId: api_inv_01
+      summary: "Device list; filters status, supplierId, brandId, modelId, variantId, region, storage, color, receivedFrom, receivedTo"
+      tags: ["Inventory"]
+      x-api-id: API-INV-01
+      x-permission: "sales.create"
+      x-requirements: "FR-INV-006, 008, 009"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/devices/search":
+    get:
+      operationId: api_inv_02
+      summary: "Global IMEI search, up to 7"
+      tags: ["Inventory"]
+      x-api-id: API-INV-02
+      x-permission: "sales.create"
+      x-requirements: "FR-INV-013"
+      parameters:
+        - name: imei
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/devices/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_inv_03
+      summary: "Details, timeline, linked sales"
+      tags: ["Inventory"]
+      x-api-id: API-INV-03
+      x-permission: "sales.create"
+      x-requirements: "FR-INV-010"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/devices/export":
+    get:
+      operationId: api_inv_04
+      summary: "CSV of the filtered list"
+      tags: ["Inventory"]
+      x-api-id: API-INV-04
+      x-permission: "sales.create"
+      x-requirements: "FR-INV-008"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/inventory/summary":
+    get:
+      operationId: api_inv_05
+      summary: "Header cards"
+      tags: ["Inventory"]
+      x-api-id: API-INV-05
+      x-permission: "sales.create"
+      x-requirements: "FR-INV-005"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/inventory/models":
+    get:
+      operationId: api_inv_06
+      summary: "Stock overview rows"
+      tags: ["Inventory"]
+      x-api-id: API-INV-06
+      x-permission: "sales.create"
+      x-requirements: "FR-INV-007, 012"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/inventory/models/{modelId}":
+    parameters:
+      - name: modelId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_inv_07
+      summary: "Supplier and variant breakdowns"
+      tags: ["Inventory"]
+      x-api-id: API-INV-07
+      x-permission: "sales.create"
+      x-requirements: "FR-INV-009"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/inventory/sellable":
+    get:
+      operationId: api_inv_08
+      summary: "Options for the sale cascade. Parameters: brandId, modelId, storage, ram, color, exclude (device IDs). Returns the next level's options, or matching devices at the last level"
+      tags: ["Inventory"]
+      x-api-id: API-INV-08
+      x-permission: "sales.create"
+      x-requirements: "FR-SAL-002"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/devices/{id}/adjustments":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_inv_09
+      summary: "Stock action"
+      tags: ["Inventory"]
+      x-api-id: API-INV-09
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-INV-014 to 016"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdjustmentRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/adjustments":
+    get:
+      operationId: api_inv_10
+      summary: "Adjustment history"
+      tags: ["Inventory"]
+      x-api-id: API-INV-10
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-INV-017"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/stock-verifications":
+    post:
+      operationId: api_inv_11
+      summary: "Start a session"
+      tags: ["Inventory"]
+      x-api-id: API-INV-11
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-INV-019"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+    get:
+      operationId: api_inv_12
+      summary: "List sessions"
+      tags: ["Inventory"]
+      x-api-id: API-INV-12
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-INV-021"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/stock-verifications/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_inv_13
+      summary: "Session with counts, missing and unexpected"
+      tags: ["Inventory"]
+      x-api-id: API-INV-13
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-INV-020"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/stock-verifications/{id}/scans":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: api_inv_14
+      summary: "Replace the scanned IMEI list; returns the comparison"
+      tags: ["Inventory"]
+      x-api-id: API-INV-14
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-INV-019, 020"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerificationScans" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/stock-verifications/{id}/close":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_inv_15
+      summary: "Close and store the result"
+      tags: ["Inventory"]
+      x-api-id: API-INV-15
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-INV-021"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/purchases":
+    get:
+      operationId: api_pur_01
+      summary: "History; filters supplierId, from, to"
+      tags: ["Purchases"]
+      x-api-id: API-PUR-01
+      x-permission: "purchase.create"
+      x-requirements: "FR-PUR-011"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_pur_02
+      summary: "Record a purchase"
+      tags: ["Purchases"]
+      x-api-id: API-PUR-02
+      x-permission: "purchase.create"
+      x-requirements: "FR-PUR-001 to 009"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PurchaseRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/purchases/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_pur_03
+      summary: "Detail (device cost, payments)"
+      tags: ["Purchases"]
+      x-api-id: API-PUR-03
+      x-permission: "purchase.create"
+      x-requirements: "FR-PUR-012"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/purchases/export":
+    get:
+      operationId: api_pur_04
+      summary: "CSV"
+      tags: ["Purchases"]
+      x-api-id: API-PUR-04
+      x-permission: "purchase.create"
+      x-requirements: "FR-PUR-011"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/devices/{id}/supplier-return":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_pur_05
+      summary: "Return to supplier"
+      tags: ["Purchases"]
+      x-api-id: API-PUR-05
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-PUR-013 to 015"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierReturnRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales":
+    get:
+      operationId: api_sal_01
+      summary: "History; filters status, method, from, to. Staff: own sales"
+      tags: ["Sales"]
+      x-api-id: API-SAL-01
+      x-permission: "sales.create"
+      x-requirements: "FR-SAL-024"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: api_sal_03
+      summary: "Confirm a sale (also used for a replacement sale with exchangeReturnId, which needs sales.refund)"
+      tags: ["Sales"]
+      x-api-id: API-SAL-03
+      x-permission: "sales.create"
+      x-requirements: "FR-SAL-001 to 018, FR-RET-006 to 008"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaleRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SaleConfirmed" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/preview":
+    post:
+      operationId: api_sal_02
+      summary: "Validate and return the invoice document; saves nothing"
+      tags: ["Sales"]
+      x-api-id: API-SAL-02
+      x-permission: "sales.create"
+      x-requirements: "FR-SAL-011"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaleRequest" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SalePreview" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_sal_04
+      summary: "Detail: cards, lines, returns (profit)"
+      tags: ["Sales"]
+      x-api-id: API-SAL-04
+      x-permission: "sales.create"
+      x-requirements: "FR-SAL-026"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/{id}/invoice":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_sal_05
+      summary: "Invoice document JSON"
+      tags: ["Sales"]
+      x-api-id: API-SAL-05
+      x-permission: "sales.create"
+      x-requirements: "FR-SAL-020 to 023"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvoiceDocument" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/export":
+    get:
+      operationId: api_sal_06
+      summary: "CSV"
+      tags: ["Sales"]
+      x-api-id: API-SAL-06
+      x-permission: "cost.view"
+      x-requirements: "FR-SAL-025"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/{id}/returns":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_ret_01
+      summary: "Customer return of one line"
+      tags: ["Returns and cancellation"]
+      x-api-id: API-RET-01
+      x-permission: "sales.refund"
+      x-requirements: "FR-RET-001 to 005"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerReturnRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/{id}/cancel":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_ret_02
+      summary: "Cancel the sale"
+      tags: ["Returns and cancellation"]
+      x-api-id: API-RET-02
+      x-permission: "sales.refund"
+      x-requirements: "FR-RET-009 to 012"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CancelSaleRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/returns/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_ret_03
+      summary: "A customer return, with whether a replacement sale exists"
+      tags: ["Returns and cancellation"]
+      x-api-id: API-RET-03
+      x-permission: "sales.refund"
+      x-requirements: "FR-RET-006"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/payments":
+    get:
+      operationId: api_pay_01
+      summary: "Payment history; filters party (supplier, customer), kind, method, from, to"
+      tags: ["Payments"]
+      x-api-id: API-PAY-01
+      x-permission: "cost.view"
+      x-requirements: "FR-SUP-004, FR-PAY-002"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/reports/{report}":
+    parameters:
+      - name: report
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: api_rpt_01
+      summary: "One report page with headline and totals. report is stock-summary, stock-aging, purchases, sales, gross-profit, payments"
+      tags: ["Reports"]
+      x-api-id: API-RPT-01
+      x-permission: "reports.view"
+      x-requirements: "FR-RPT-001, 004 to 010"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/reports/{report}/export":
+    parameters:
+      - name: report
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: api_rpt_02
+      summary: "Full export"
+      tags: ["Reports"]
+      x-api-id: API-RPT-02
+      x-permission: "reports.view"
+      x-requirements: "FR-RPT-002, 003"
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: ["csv", "xlsx"] }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/dashboard":
+    get:
+      operationId: api_dsh_01
+      summary: "All dashboard data"
+      tags: ["Dashboard"]
+      x-api-id: API-DSH-01
+      x-permission: "reports.view"
+      x-requirements: "FR-DSH-001 to 007"
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: ["today", "7d", "30d"] }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/audit":
+    get:
+      operationId: api_aud_01
+      summary: "Audit history; filters from, to, action, actorId"
+      tags: ["Audit"]
+      x-api-id: API-AUD-01
+      x-permission: "settings.manage"
+      x-requirements: "FR-AUD-004"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/audit/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_aud_02
+      summary: "One entry with before and after"
+      tags: ["Audit"]
+      x-api-id: API-AUD-02
+      x-permission: "settings.manage"
+      x-requirements: "FR-AUD-004"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/audit/export":
+    get:
+      operationId: api_aud_03
+      summary: "CSV"
+      tags: ["Audit"]
+      x-api-id: API-AUD-03
+      x-permission: "settings.manage"
+      x-requirements: "FR-AUD-004"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/imports/{kind}":
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: api_mig_01
+      summary: "Import a file (multipart). kind is suppliers, catalog, customers, opening-stock"
+      tags: ["Import"]
+      x-api-id: API-MIG-01
+      x-permission: "owner"
+      x-requirements: "FR-MIG-001 to 005"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: dryRun
+          in: query
+          schema: { type: string, enum: ["true", "false"] }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/imports":
+    get:
+      operationId: api_mig_02
+      summary: "Import history"
+      tags: ["Import"]
+      x-api-id: API-MIG-02
+      x-permission: "owner"
+      x-requirements: "FR-MIG-005"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-bt_session
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID created by the client when the form opens; reused for retries.
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Version of the record the user loaded, as returned in ETag.
+      schema: { type: string }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Sort:
+      name: sort
+      in: query
+      description: Field name; prefix with "-" for descending.
+      schema: { type: string }
+    Search:
+      name: q
+      in: query
+      schema: { type: string }
+  responses:
+    Problem:
+      description: Error. See SRS section 15 for codes.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Money:
+      type: integer
+      format: int64
+      description: Amount in poisha (1/100 BDT).
+    BusinessDate:
+      type: string
+      format: date
+      description: Shop-local date (Asia/Dhaka).
+    Imei:
+      type: string
+      pattern: "^[0-9]{15}$"
+    Mobile:
+      type: string
+      description: Bangladesh mobile; normalised by the API to 01XXXXXXXXX.
+    PaymentMethod:
+      type: string
+      enum: [cash, bank_transfer, mobile_wallet]
+    DeviceStatus:
+      type: string
+      enum: [in_stock, sold, quarantined, written_off, returned_to_supplier]
+    SaleStatus:
+      type: string
+      enum: [completed, partially_returned, returned, cancelled]
+    Problem:
+      type: object
+      required: [type, title, status, code, requestId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        requestId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [path, code, message]
+            properties:
+              path: { type: string }
+              code: { type: string }
+              message: { type: string }
+    ListResponse:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { type: object } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        summary: { type: object }
+    Resource:
+      type: object
+      description: Resource representation. Fields depend on the caller's permissions (document 07, section 1.5).
+    LoginRequest:
+      type: object
+      required: [login, password]
+      properties:
+        login: { type: string }
+        password: { type: string }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 10 }
+    ResetPasswordRequest:
+      type: object
+      required: [temporaryPassword]
+      properties:
+        temporaryPassword: { type: string, minLength: 10 }
+    CurrentUser:
+      type: object
+      required: [id, name, role, permissions, mustChangePassword]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [owner, staff] }
+        permissions: { type: array, items: { type: string } }
+        mustChangePassword: { type: boolean }
+    UserCreate:
+      type: object
+      required: [name, login, role, temporaryPassword]
+      properties:
+        name: { type: string, maxLength: 80 }
+        login: { type: string, minLength: 3, maxLength: 40 }
+        role: { type: string, enum: [owner, staff] }
+        temporaryPassword: { type: string, minLength: 10 }
+        allowPurchaseEntry: { type: boolean, default: false }
+        isActive: { type: boolean, default: true }
+    UserUpdate:
+      type: object
+      properties:
+        name: { type: string, maxLength: 80 }
+        role: { type: string, enum: [owner, staff] }
+        allowPurchaseEntry: { type: boolean }
+        isActive: { type: boolean }
+    BusinessSettingsUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        logoFileId: { type: [string, "null"], format: uuid }
+    InvoicingSettingsUpdate:
+      type: object
+      properties:
+        invoicePrefix: { type: string, pattern: "^[A-Za-z0-9-]+$" }
+        nextInvoiceNumber: { type: integer, minimum: 1 }
+        enabledMethods: { type: array, items: { $ref: "#/components/schemas/PaymentMethod" } }
+        warrantyText: { type: string }
+        termsText: { type: string }
+    InventorySettingsUpdate:
+      type: object
+      properties:
+        lowStockThreshold: { type: integer, minimum: 0 }
+        agingDays: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 1 } }
+        suggestions:
+          type: object
+          properties:
+            storage: { type: array, items: { type: string } }
+            ram: { type: array, items: { type: string } }
+            color: { type: array, items: { type: string } }
+            region: { type: array, items: { type: string } }
+    SupplierInput:
+      type: object
+      description: All of name, phone and address are required on create.
+      properties:
+        name: { type: string, maxLength: 120 }
+        contactPerson: { type: string, maxLength: 80 }
+        phone: { $ref: "#/components/schemas/Mobile" }
+        address: { type: string, maxLength: 250 }
+        notes: { type: string, maxLength: 500 }
+        isActive: { type: boolean }
+    CustomerInput:
+      type: object
+      description: All of name, phone and address are required on create. isActive may be changed by the Owner only.
+      properties:
+        name: { type: string, maxLength: 120 }
+        phone: { $ref: "#/components/schemas/Mobile" }
+        address: { type: string, maxLength: 250 }
+        email: { type: [string, "null"], format: email }
+        notes: { type: string, maxLength: 500 }
+        isActive: { type: boolean }
+    BrandInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 60 }
+        isActive: { type: boolean }
+    ModelInput:
+      type: object
+      properties:
+        brandId: { type: string, format: uuid }
+        name: { type: string, maxLength: 80 }
+        notes: { type: string, maxLength: 500 }
+        imageFileId: { type: [string, "null"], format: uuid }
+        isActive: { type: boolean }
+    VariantInput:
+      type: object
+      properties:
+        modelId: { type: string, format: uuid }
+        storage: { type: string, maxLength: 20 }
+        ram: { type: string, maxLength: 20 }
+        color: { type: string, maxLength: 30 }
+        region: { type: string, maxLength: 30 }
+        code: { type: [string, "null"], maxLength: 40 }
+        suggestedPriceMinor: { $ref: "#/components/schemas/Money" }
+        isActive: { type: boolean }
+    PartyRef:
+      description: Either an existing record or the details of a new one.
+      oneOf:
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+        - type: object
+          required: [new]
+          properties:
+            new:
+              type: object
+              required: [name, phone, address]
+              properties:
+                name: { type: string }
+                phone: { $ref: "#/components/schemas/Mobile" }
+                address: { type: string }
+    VariantRef:
+      oneOf:
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+        - type: object
+          required: [new]
+          properties:
+            new:
+              type: object
+              required: [brand, model, storage, ram, color]
+              properties:
+                brand: { type: string }
+                model: { type: string }
+                storage: { type: string }
+                ram: { type: string }
+                color: { type: string }
+                region: { type: string, default: "" }
+    PurchaseRequest:
+      type: object
+      required: [supplier, purchasedOn, billNo, lines]
+      properties:
+        supplier: { $ref: "#/components/schemas/PartyRef" }
+        purchasedOn: { $ref: "#/components/schemas/BusinessDate" }
+        billNo: { type: string, minLength: 1, maxLength: 60 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [variant, imei1, rateMinor, targetPriceMinor]
+            properties:
+              variant: { $ref: "#/components/schemas/VariantRef" }
+              imei1: { $ref: "#/components/schemas/Imei" }
+              imei2:
+                oneOf:
+                  - { $ref: "#/components/schemas/Imei" }
+                  - { type: "null" }
+              rateMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
+              targetPriceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
+    PaymentInput:
+      type: object
+      required: [method]
+      properties:
+        method: { $ref: "#/components/schemas/PaymentMethod" }
+        reference: { type: string, maxLength: 80 }
+        details:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [kind]
+              properties:
+                kind: { const: bank }
+                bankName: { type: string }
+                accountNumber: { type: string }
+                accountName: { type: string }
+                branch: { type: string }
+            - type: object
+              required: [kind]
+              properties:
+                kind: { const: mobile }
+                providerName: { type: string }
+                walletNumber: { type: string }
+                accountName: { type: string }
+    SaleRequest:
+      type: object
+      required: [customer, lines, payment]
+      properties:
+        customer: { $ref: "#/components/schemas/PartyRef" }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [deviceId, priceMinor]
+            properties:
+              deviceId: { type: string, format: uuid }
+              priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
+        discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
+        payment: { $ref: "#/components/schemas/PaymentInput" }
+        exchangeReturnId: { type: [string, "null"], format: uuid }
+    InvoiceDocument:
+      type: object
+      required: [preview, invoiceNo, date, status, business, billTo, payment, lines, totals]
+      properties:
+        preview: { type: boolean }
+        invoiceNo: { type: [string, "null"] }
+        date: { $ref: "#/components/schemas/BusinessDate" }
+        status: { $ref: "#/components/schemas/SaleStatus" }
+        business:
+          type: object
+          properties:
+            name: { type: string }
+            address: { type: string }
+            phone: { type: string }
+            logoUrl: { type: [string, "null"] }
+        billTo:
+          type: object
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            address: { type: string }
+            email: { type: [string, "null"] }
+        payment:
+          type: object
+          properties:
+            method: { $ref: "#/components/schemas/PaymentMethod" }
+            reference: { type: string }
+            account: { type: [string, "null"], description: Masked account details. }
+            deviceCount: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              description: { type: string }
+              imei: { $ref: "#/components/schemas/Imei" }
+              warranty: { type: string }
+              quantity: { const: 1 }
+              priceMinor: { $ref: "#/components/schemas/Money" }
+              discountMinor: { $ref: "#/components/schemas/Money" }
+              amountMinor: { $ref: "#/components/schemas/Money" }
+        totals:
+          type: object
+          properties:
+            subtotalMinor: { $ref: "#/components/schemas/Money" }
+            discountMinor: { $ref: "#/components/schemas/Money" }
+            grandTotalMinor: { $ref: "#/components/schemas/Money" }
+            paidMinor: { $ref: "#/components/schemas/Money" }
+            refundedMinor: { $ref: "#/components/schemas/Money" }
+        history: { type: array, items: { type: object } }
+        cancellation: { type: [object, "null"] }
+        warrantyText: { type: string }
+        termsText: { type: string }
+    SalePreview:
+      type: object
+      required: [invoice, totals]
+      properties:
+        invoice: { $ref: "#/components/schemas/InvoiceDocument" }
+        totals: { type: object }
+    SaleConfirmed:
+      type: object
+      required: [id, invoiceNo, invoice]
+      properties:
+        id: { type: string, format: uuid }
+        invoiceNo: { type: string }
+        invoice: { $ref: "#/components/schemas/InvoiceDocument" }
+    CustomerReturnRequest:
+      type: object
+      required: [saleLineId, verifyImei, valueMinor, returnedOn, reason, refund]
+      properties:
+        saleLineId: { type: string, format: uuid }
+        verifyImei: { $ref: "#/components/schemas/Imei" }
+        valueMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0 }
+        returnedOn: { $ref: "#/components/schemas/BusinessDate" }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+        refund: { $ref: "#/components/schemas/PaymentInput" }
+    CancelSaleRequest:
+      type: object
+      required: [reason, refund]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 300 }
+        refund: { $ref: "#/components/schemas/PaymentInput" }
+    AdjustmentRequest:
+      type: object
+      required: [action, adjustedOn, reason]
+      properties:
+        action: { type: string, enum: [quarantine, release, write_off, recover] }
+        adjustedOn: { $ref: "#/components/schemas/BusinessDate" }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+    SupplierReturnRequest:
+      type: object
+      required: [amountMinor, returnedOn, reason, refund]
+      properties:
+        amountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
+        returnedOn: { $ref: "#/components/schemas/BusinessDate" }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+        refund: { $ref: "#/components/schemas/PaymentInput" }
+    VerificationScans:
+      type: object
+      required: [imeis]
+      properties:
+        imeis: { type: array, items: { type: string } }
