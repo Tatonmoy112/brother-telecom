@@ -26,9 +26,9 @@ The demo's protection against two people acting at once is a comparison of the w
 2. **Guarded update.** The status change is `UPDATE devices SET status = 'sold', version = version + 1 WHERE id = … AND status = 'in_stock'`; an unexpected row count aborts the transaction.
 3. **Constraint backstop.** `sale_lines` has a partial unique index on `(device_id) WHERE closed_at IS NULL`. A line is closed (`closed_at`, `closed_reason` of `returned` or `cancelled`) when the device comes back, which lets the same phone be resold later.
 
-The same lock-then-check pattern applies to customer return, cancellation, supplier return and adjustment: every operation that changes a device's status locks the device row first.
+The same lock-then-check pattern applies to customer return, cancellation, supplier return and adjustment: every operation that changes a device's status locks the device row before reading its status.
 
-**Lock order** for all transactions: device rows in `id` order, then the sale or purchase row, then `document_counters` last (ADR-0006).
+**Lock order** for all transactions is defined once, in document 06 §7: idempotency key, then the existing document being changed (if any), then device rows in `id` order, then counter rows in a fixed order with `payment` last. (Amended 2026-11-30: an earlier version of this ADR stated devices before the document row, which contradicted documents 06 and 08 and could have produced deadlocks between a return and a cancellation.)
 
 Isolation is READ COMMITTED. A lost race returns HTTP 409 "device is no longer in stock"; the web app refreshes the picker.
 

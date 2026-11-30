@@ -31,12 +31,14 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 | Service | Method | Behaviour |
 |---|---|---|
-| `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error |
+| `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error; retries up to 3 times on deadlock or serialisation failure. Idempotent commands use `Idempotency.run` instead, which wraps this |
 | `Clock` | `now()`, `today()` | Instant, and business date in Asia/Dhaka |
-| `Numbering` | `next(tx, key)` | `UPDATE document_counters SET next_value = next_value + 1 WHERE key = $1 RETURNING prefix, next_value − 1, pad_width`; returns the formatted code. Always called after all other locks |
+| `Numbering` | `next(tx, key)`, `reserve(tx, key, n)` | `UPDATE document_counters SET next_value = next_value + n WHERE key = $1 RETURNING prefix, next_value − n, pad_width`; returns the formatted code or codes. Always called after all document and device locks, and across keys in the fixed order of document 06 §7 (`payment` last). The service asserts the order and throws in development if a command asks for counters out of order |
 | `Audit` | `record(tx, {action, entityType, entityId, reference, reason?, before?, after?})` | Inserts into `audit_log` with actor, request ID and IP from the request context |
-| `Idempotency` | interceptor | Before the handler: look up `(userId, key)`; replay or conflict (document 07 §1.2). The handler's transaction inserts the key row; a unique violation on that insert means a concurrent duplicate and the request is retried as a replay |
+| `Idempotency` | `run(key, route, requestHash, fn)` | Owns the transaction for every idempotent command. Steps: (1) `BEGIN`; (2) `INSERT INTO idempotency_keys … ON CONFLICT (user_id, key) DO NOTHING RETURNING key`, which waits if another transaction holds the same key; (3) if no row was returned, the key already exists and is committed: `SELECT` it, return the stored status and body when route and hash match, otherwise `IDEMPOTENCY_CONFLICT`, and end; (4) otherwise call `fn(tx)`; (5) `UPDATE` the key row with the status and response; (6) `COMMIT`. If `fn` throws, the transaction rolls back and the reservation disappears with it, so the user can correct the request and send the same key again. A missing header is `IDEMPOTENCY_KEY_REQUIRED` |
 | `RequestContext` | `user`, `permissions`, `requestId`, `ip` | Set by the session guard |
+
+**Lock order.** Every command below takes locks in the order defined in [06-database-design.md](06-database-design.md) §7: idempotency key, existing document, devices by ID, counters. The step tables are written in that order. A change that would lock in another order is a design change and needs that section updated first.
 
 ### 1.3 Inventory primitives (the only writers of device status)
 
@@ -108,7 +110,7 @@ sequenceDiagram
 | 7 | `Payments.record({kind: 'purchase_payment', method: 'cash', amount: total, paidOn: purchasedOn, target: purchase})` | |
 | 8 | `Audit.record('purchase.create', …, after: {purchaseNo, supplier, total, deviceCount})` | |
 
-Counters are taken in step 5, after the reads of steps 2–3, and before the inserts. This keeps the counter lock short while still following the lock order (no row locks are taken on devices in this command; they are new rows).
+Counters are taken in step 5, after the reads of steps 2–3 and before the inserts, in the fixed order `purchase`, `device`, then `payment` inside step 7. No device rows are locked in this command; they are new rows.
 
 ### 2.2 `PurchasingService.returnDevice` — API-PUR-05
 
@@ -195,7 +197,7 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 
 | Step | Detail | Errors |
 |---|---|---|
-| 0 | Guard: `sales.create`. Idempotency interceptor | `FORBIDDEN` |
+| 0 | Guard: `sales.create`. `Idempotency.run` reserves the key and opens the transaction | `FORBIDDEN` |
 | 1 | `prepare(lock = true)` (lock order: return row if any, then devices by ID) | as §3.1 |
 | 2 | `invoiceNo = Numbering.next('invoice')`; `Numbering.next('payment')` happens inside step 5 | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
 | 3 | Insert `sales` (`sold_on = today`, `sold_by = user`, status `completed`, `exchange_of_return_id`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop) |

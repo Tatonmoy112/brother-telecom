@@ -475,8 +475,8 @@ Indexes: `(paid_on, method)`; `(customer_id)`; `(supplier_id)`.
 | key | uuid | no | PK `(user_id, key)` |
 | route | text | no | |
 | request_hash | bytea | no | SHA-256 of the body |
-| status_code | int | no | |
-| response | jsonb | no | |
+| status_code | int | yes | Set when the command finishes. Null only inside the transaction that is still running, which no other session can see |
+| response | jsonb | yes | Same |
 | created_at | timestamptz | no | purge after 30 days |
 
 **TBL-audit_log** (append-only)
@@ -582,18 +582,29 @@ Reconciliation assertions (run nightly, alert on any failure):
 
 Isolation level: `READ COMMITTED` with explicit row locks. Every command runs in one transaction.
 
-**Lock order** (always the same, to prevent deadlocks):
+**Lock order.** This is the only definition; every other document refers to it. Every command takes its locks in this order and never goes back to an earlier step:
 
-1. The document being changed (`sales` row for a return or cancellation; `customer_returns` row for a replacement sale), `FOR UPDATE`.
-2. Devices involved, `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`.
-3. `document_counters` rows, in key order, by `UPDATE … SET next_value = next_value + 1 … RETURNING`. Taken last so the counter lock is held for the shortest time.
+| Step | Lock | How |
+|---|---|---|
+| 0 | The request's idempotency key | Insert into `idempotency_keys` (§4.9). First statement of the transaction |
+| 1 | The existing document being changed, if any: the `sales` row for a return or cancellation; the `customer_returns` row for a replacement sale | `SELECT … FOR UPDATE` |
+| 2 | Every device involved | `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, in one statement |
+| 3 | Counter rows | `UPDATE document_counters … RETURNING`, in this fixed order: `opening_batch`, `purchase`, `device`, `supplier`, `customer`, `invoice`, `customer_return`, `supplier_return`, `adjustment`, `verification`, `payment`. `payment` is always last. Taken after all other locks so counters are held for the shortest time |
+
+Rules that follow from it:
+
+- A command that touches devices but no existing document (sale, stock adjustment, supplier return) starts at step 2.
+- A command never locks a second document after locking devices. A replacement sale locks its `customer_returns` row first, then devices.
+- New rows (a new sale, new devices) are not locks in this sense; they are inserted after step 2.
+- Master-data rows (customer, supplier, catalog) are read without locks and protected by `version` on update.
+- A deadlock or serialisation failure reported by PostgreSQL is retried up to 3 times by the transaction helper. With the order above it should never occur, and each occurrence is logged as a defect.
 
 | Risk | Protection |
 |---|---|
 | Two users sell the same phone | Row lock on the device, status re-checked after the lock; partial unique index on open sale lines as a backstop |
 | Two purchases with the same IMEI | Unique index on `device_imeis.imei`; the violation is reported as `IMEI_EXISTS` |
 | Duplicate or skipped invoice numbers | Counter row updated inside the sale transaction; a rollback also rolls back the counter, so no gaps; `invoice_no` unique |
-| Double submit / network retry | `idempotency_keys` row inserted in the same transaction |
+| Double submit / network retry | `idempotency_keys` row reserved as the first statement of the transaction; a concurrent duplicate waits on it and then replays the stored response |
 | Two users edit the same master record | `version` compared in the `UPDATE … WHERE id = $1 AND version = $2`; zero rows updated means `STALE_VERSION` |
 | Return and cancellation of the same sale at once | Both lock the `sales` row first |
 

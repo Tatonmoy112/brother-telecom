@@ -44,7 +44,7 @@ sequenceDiagram
     participant A as API
     participant D as Database
     W->>A: POST /sales (Idempotency-Key: K)
-    A->>D: BEGIN, business writes, store K with response, COMMIT
+    A->>D: BEGIN, reserve K, business writes, store response on K, COMMIT
     A--xW: response lost (network)
     W->>A: POST /sales (Idempotency-Key: K) retry
     A->>D: find K
@@ -57,6 +57,8 @@ sequenceDiagram
 | Same key, same body | The stored response is returned; nothing new is created |
 | Same key, different body | `422 IDEMPOTENCY_CONFLICT` |
 | Key missing | `400 IDEMPOTENCY_KEY_REQUIRED` |
+| Same key sent twice at the same moment | One command runs. The other waits for it and returns the same response |
+| Same key value used by another user | Treated as a different key; keys belong to the user who sent them |
 
 Only successful outcomes are stored. A request that failed validation can be corrected and sent again with the same key.
 

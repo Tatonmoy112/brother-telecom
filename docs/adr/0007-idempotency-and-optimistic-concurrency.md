@@ -18,11 +18,12 @@ In production the first problem is real and common: on a shop's internet connect
 - Every mutating `POST` (`/purchases`, `/sales`, `/sales/:id/returns`, `/sales/:id/cancel`, `/devices/:id/supplier-return`, `/devices/:id/adjustments`, and creation of master data) requires an `Idempotency-Key` header containing a UUID. A missing key returns HTTP 400.
 - The web app generates the key when the form opens (for a sale, when the preview is produced) and reuses it for every retry of that submission. A new key is generated only after success or after the user edits the form.
 - Table `idempotency_keys (user_id, key, route, request_hash, status_code, response, created_at)` with primary key `(user_id, key)`.
-- The row is inserted **in the same transaction** as the business change. Either both exist or neither does.
+- The key is **reserved as the first statement of the business transaction**: `INSERT INTO idempotency_keys (user_id, key, route, request_hash) … ON CONFLICT (user_id, key) DO NOTHING`. The stored response is written to that row at the end of the same transaction. Either the business change and the key both exist, or neither does.
 - On a request whose key already exists:
   - same route and same `request_hash`: return the stored status and response body, with header `Idempotent-Replay: true`. No second record is created.
   - different route or hash: HTTP 422 "key reused with a different request".
-- Two concurrent requests with the same key: the second blocks on the primary key, then replays.
+- Two concurrent requests with the same key: the second request's insert waits on the first one's uncommitted row. If the first commits, the second insert reports a conflict, and the request reads the row and replays the stored response. If the first rolls back, the second insert succeeds and the request runs the command itself. Because the reservation happens before any device is locked, the second request can never fail with a business error (such as "device no longer in stock") caused by its own first attempt. (Amended 2026-11-30: the earlier design looked the key up before the transaction and inserted it at the end, which allowed exactly that failure.)
+- Keys are scoped to the user: the primary key is `(user_id, key)`, so a key sent by one user can never replay a response belonging to another.
 - Only successful (2xx) outcomes are stored. A validation failure stores nothing, so the user can correct the form and resubmit with the same key.
 - Keys older than 30 days are purged by a scheduled job.
 - `POST /sales/preview` writes nothing and needs no key.

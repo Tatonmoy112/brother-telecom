@@ -594,6 +594,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `ACCOUNT_LOCKED` | 423 | This account is temporarily locked. Try again later or ask the owner. |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | Choose a new password to continue. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | This request cannot be processed. Reload the page and try again. |
+| `IF_MATCH_REQUIRED` | 428 | This request cannot be processed. Reload the page and try again. |
 | `STALE_VERSION` | 412 | This record was changed by someone else. Review the latest details and try again. |
 | `IDEMPOTENCY_CONFLICT` | 422 | This request was already submitted with different details. |
 | `NOT_FOUND` | 404 | Record not found. |

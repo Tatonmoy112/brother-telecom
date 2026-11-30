@@ -323,6 +323,24 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-AUD-04 | Audit history is searchable, exportable and Owner only | I, E | FR-AUD |
 | TC-AUD-05 | Login, failed login, sign-out and password reset are audited | I | FR-AUD, FR-AUTH |
 
+### Lock order and idempotency
+
+Each concurrency case runs the two operations at the same moment, 50 times, against real PostgreSQL. A case fails on any deadlock, any wrong end state, or any response other than the ones listed.
+
+| ID | Objective | Level | Verifies |
+|---|---|---|---|
+| TC-X-13 | Return of a line and cancellation of the same sale: exactly one succeeds; no deadlock | C | FR-RET, NFR-AVL |
+| TC-X-14 | Customer return and stock adjustment on the same device: both complete in some order or the second is refused for status; no deadlock | C | FR-RET, FR-INV |
+| TC-X-15 | Sale and quarantine of the same device: exactly one succeeds | C | FR-SAL, FR-INV |
+| TC-X-16 | Two sales listing the same two devices in opposite order: exactly one succeeds; no deadlock | C | FR-SAL |
+| TC-X-17 | Sale, purchase, return and supplier return running together: counters are gapless and unique; no deadlock | C | FR-SAL, FR-PUR |
+| TC-X-18 | Same idempotency key and body, sent again after success: the original response, one record | I | NFR-AVL |
+| TC-X-19 | Same idempotency key and body, sent twice at the same moment: one record, and **both** callers receive the successful response | C | NFR-AVL |
+| TC-X-20 | Same key, different body: `IDEMPOTENCY_CONFLICT`, nothing changed | I | NFR-AVL |
+| TC-X-21 | First attempt fails a business rule: no record and no key are stored; a corrected request with the same key succeeds | I | NFR-AVL |
+| TC-X-22 | Response lost after commit (connection cut): the retry returns the original response | I | NFR-AVL |
+| TC-X-23 | The same key value sent by two different users creates two independent records; neither sees the other's response | I | NFR-SEC |
+
 ### MIG: data import and opening stock
 
 | ID | Objective | Level | Verifies |
