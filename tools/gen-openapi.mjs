@@ -83,7 +83,7 @@ for (const line of md.split(/\r?\n/)) {
     .slice(1, -1)
     .map((c) => c.trim());
   if (cells.length !== 6) throw new Error(`Bad row: ${line}`);
-  const mp = cells[1].match(/^`(GET|POST|PATCH|PUT) ([^`]+)`$/);
+  const mp = cells[1].match(/^`(GET|POST|PATCH|PUT|DELETE) ([^`]+)`$/);
   if (!mp) throw new Error(`Bad method/path: ${line}`);
   const [id, , purpose, perm, idem, reqs] = cells;
   const mod = id.split("-")[1],
@@ -156,10 +156,13 @@ for (const [p, ops] of paths) {
       ].includes(r.id);
     out += `    ${r.method}:\n`;
     out += `      operationId: ${opId(r)}\n`;
-    out += `      summary: ${q(r.purpose.replace(/`/g, "").replace(/ ◆/g, ""))}\n`;
+    out += `      summary: ${q(r.purpose.replace(/`/g, "").replace(/ [◆⚿]/g, ""))}\n`;
     out += `      tags: [${q(tagNames[r.mod])}]\n`;
     out += `      x-api-id: ${r.id}\n`;
     out += `      x-permission: ${q(r.perm)}\n`;
+    if (r.purpose.includes("⚿")) {
+      out += "      x-step-up: true\n";
+    }
     if (r.reqs.trim()) out += `      x-requirements: ${q(r.reqs.trim())}\n`;
     if (r.perm === "public") out += `      security: []\n`;
     const ps = [];

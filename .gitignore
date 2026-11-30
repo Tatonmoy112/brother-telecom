@@ -30,3 +30,19 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Data and key files. The repository is public: real client data and keys must never be committed (docs/09-security.md, section 10).
+*.xlsx
+*.xls
+*.csv
+*.dump
+*.sql.gz
+*.pem
+*.key
+*.p12
+*.age
+# Committed fixtures must live under a fixtures folder and contain invented data only.
+!**/fixtures/**/*.csv
+!**/fixtures/**/*.xlsx
+# The private operations notebook stays outside the repository; ignore it if it is ever placed here.
+ops-notebook/

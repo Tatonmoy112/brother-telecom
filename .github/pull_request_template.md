@@ -15,6 +15,9 @@ Requirement:
 - [ ] Money is `bigint` poisha end to end; no clock access outside the clock module
 - [ ] Migration (if any) is forward-only, reviewed as SQL, and works with the previous release
 - [ ] No secrets, personal data or tokens in code, logs, tests or fixtures
+- [ ] Nothing real is in this change: no client data, hostnames, account names or incident details (the repository is public)
+- [ ] A new runtime dependency is named here with the reason it is needed
+- [ ] If this touches sign-in, guards, response views, database grants or migrations: I went through `docs/09-security.md` section 12 in a separate sitting, and note the result below
 - [ ] `pnpm check` passes locally
 
 ## Security impact

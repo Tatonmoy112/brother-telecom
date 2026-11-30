@@ -20,6 +20,9 @@ This is the production repository for the Brother Telecom shop management system
 - Every API input is parsed by a Zod schema from `packages/contracts`. Every route declares a permission.
 - Cost, supplier and profit fields must never be sent to a user without `cost.view`.
 - Never put secrets, tokens or real personal data in code, tests, fixtures or logs.
+- **This repository is public.** Never commit real client data (stock files, customer lists, invoices, screenshots with real data), production or staging hostnames and addresses, account names, provider console details or incident details. They belong in the private operations notebook, outside the repository.
+- Never ask for, read or paste production secrets or real client files in an AI session. Work on code, documents and invented fixtures only. If a task seems to need production data, stop and say so.
+- Changes to sign-in, guards, response views, database grants or migrations must be checked against `docs/09-security.md` section 12, and the pull request must say so.
 
 ## Where code goes
 

@@ -28,11 +28,29 @@ const bannedSyntax = [
     selector: "TSModuleDeclaration[kind='namespace']",
     message: "Do not use namespaces. Use ES modules (docs/16, section 2).",
   },
+  {
+    selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+    message: "Never inject raw HTML. Render text; React escapes it (docs/16, section 7).",
+  },
+  {
+    selector: "Property[key.name='dangerouslySetInnerHTML']",
+    message: "Never inject raw HTML. Render text; React escapes it (docs/16, section 7).",
+  },
 ];
 
 /** Additional bans where business rules run: the clock and randomness must be injected. */
 const bannedInBusinessCode = [
   ...bannedSyntax,
+  {
+    selector:
+      "CallExpression[callee.property.name=/^(query|execute|unsafe)$/] > TemplateLiteral.arguments:first-child[expressions.length>0]",
+    message: "Do not put values into SQL text. Pass them as parameters (docs/16, section 7).",
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name=/^(query|execute|unsafe)$/] > BinaryExpression.arguments:first-child[operator='+']",
+    message: "Do not build SQL by joining strings. Pass values as parameters (docs/16, section 7).",
+  },
   {
     selector: "NewExpression[callee.name='Date']",
     message: "Do not read the system clock here. Use the clock module (docs/16, section 6).",
