@@ -27,24 +27,24 @@ Development starts when these are passed.
 
 No gate has been signed yet. With one developer (decision D-13) the same person wrote the documents and would sign P2 to P4, which is a weak check. The compensating steps: the owner reads documents 04, 09, 10, 11, 12, 13 and the ADRs end to end before signing P3 and P4 (open item O-08 in document 14), and the external design review of 2026-11-30 stands as the independent review of P2 to P4. The client signs P1, P5 and P6 through the sign-off sheet.
 
-**M0 starts now (decision D-14).** It builds no business behaviour, so it does not wait for the client. On 2026-11-30 the project owner closed every client question except Q-21 (hosting and budget) on the client's behalf (decision D-21), so the database schema can be frozen at the end of M0 and M1 can follow. The client's own signature on the sign-off sheet is still outstanding: anything the client changes after that point is rework, and is handled as a change request with its cost stated (RISK-17).
+**M0 starts now (decision D-14).** It builds no business behaviour, so it does not wait for the client. On 2026-11-30 the project owner closed every client question except Q-21 (hosting and budget) on the client's behalf (decision D-21), so the whole database schema is built and frozen in M0, as one baseline migration with its tests, and M1 can follow. The client's own signature on the sign-off sheet is still outstanding: anything the client changes after that point is rework, and is handled as a change request with its cost stated (RISK-17).
 
 ## 3. Milestones
 
 | Milestone | Scope | Duration | Depends on | Client review |
 |---|---|---|---|---|
-| M0 Foundation | Monorepo, CI pipeline, environments, database baseline, shared UI shell, shared contracts and domain packages | 3 to 4 weeks | P3 | Staging URL works; empty shell visible |
-| M1 Access and settings | Login, sessions, users and permissions, business settings, audit history | 3 to 4 weeks | M0, P4 | Owner logs in, creates staff, sets business details |
+| M0 Foundation | Monorepo, CI pipeline, environments, the whole database schema as one baseline migration with its schema and grants tests, shared UI shell, shared contracts and domain packages | 4 to 5 weeks | P3 | Staging URL works; empty shell visible |
+| M1 Access and settings | Login with throttling and the Owner's second factor, sessions, users and permissions, business settings, audit history | 3 to 5 weeks | M0, P4 | Owner logs in, creates staff, sets business details |
 | M2 Catalog and parties | Brands, models, variants, attribute lists, suppliers, customers | 3 to 4 weeks | M1 | Master data entered and edited as in the demo |
-| M3 Purchasing and inventory | New purchase, purchase history and detail, device list and detail, stock overview, global IMEI search | 4 to 5 weeks | M2 | A purchase is entered and its phones appear in stock |
-| M4 Sales and invoice | New sale with preview and confirm, invoice view, print and PDF, sales history | 4 to 5 weeks | M3 | A sale is made and the invoice printed on the shop printer |
-| M5 Returns and adjustments | Customer return, exchange, sale cancellation, supplier return, stock adjustments, stock verification | 4 to 6 weeks | M4 | Each reversal is performed and checked against the demo |
-| M6 Reports and dashboard | Six reports, dashboard, CSV and Excel exports, report printing | 3 to 4 weeks | M5 | Report figures checked against a known dataset |
-| M7 Hardening | Load and concurrency tests on production-sized data, security review, accessibility and cross-browser passes, import tools, production environment, restore drill, rollback rehearsal | 4 to 5 weeks | M6 | Hardening report: every NFR measured |
+| M3 Purchasing and inventory | New purchase, purchase history and detail, device list and detail, stock overview, global IMEI search, same-day void of a purchase, device corrections, target-price changes | 5 to 6 weeks | M2 | A purchase is entered and its phones appear in stock |
+| M4 Sales and invoice | New sale with preview and confirm, invoice view, print and PDF, sales history, staff price limit with Owner approval, outage sales | 5 to 6 weeks | M3 | A sale is made and the invoice printed on the shop printer |
+| M5 Returns and adjustments | Customer return, exchange, sale cancellation, supplier return, stock adjustments, stock verification, same-day void of a return and of a supplier return | 5 to 7 weeks | M4 | Each reversal is performed and checked against the demo |
+| M6 Reports and dashboard | Six reports, dashboard with the Owner review list, CSV and Excel exports, report printing | 3 to 4 weeks | M5 | Report figures checked against a known dataset |
+| M7 Hardening | Load and concurrency tests on production-sized data, security review, accessibility and cross-browser passes, import tools with undo and opening-stock correction, production environment, restore drill, rollback rehearsal | 5 to 6 weeks | M6 | Hardening report: every NFR measured |
 | M8 UAT and cutover | Import rehearsal with the client's real files, UAT, fixes, training, cutover evening, first trading days | 2 to 3 weeks | M7 | UAT sign-off; go or no-go |
 | Contingency | Not assigned to a milestone. Used for client response delays, UAT findings, import-data problems and defects found late | 6 weeks | — | Reported at each milestone review: weeks used, weeks left |
 
-**Planning range: 30 to 40 weeks of work plus 6 weeks of contingency, for one developer working with AI assistance (decision D-13).** This is a range for planning, not an estimate anyone has validated and not a promised date. The edge-case review of 2026-11-30 added commands that were not in the demo (same-day void of a return, a purchase and a supplier return; correction of a phone; target-price changes), about three weeks of work in M3 to M5; they are inside the range's upper half, not on top of the contingency, and the re-baseline after M1 counts them.
+**Planning range: 35 to 46 weeks of work plus 6 weeks of contingency, for one developer working with AI assistance (decisions D-13, D-33).** This is a range for planning, not an estimate anyone has validated and not a promised date. It was 30 to 40 weeks before the reviews of 2026-11-30. Those reviews added work the demo never had: the whole schema built and tested in M0 (about one week); sign-in hardening in M1 (two to three days); same-day void of a purchase, device corrections and target-price changes in M3 (about a week and a half); staff price limit, approval and outage sales were already counted in M4, which gains the rules found around them; same-day void of a return and of a supplier return in M5 (about a week); undo of an import and opening-stock correction in M7 (three to four days); failure behaviour across M0 (two days). Together five to six weeks. The owner decided to keep all of it in version 1 (D-33): each item removes a mistake that would otherwise be permanent.
 
 - An earlier version of this plan gave 22 weeks for two full-time engineers. That figure is withdrawn: the team is one person.
 - Nobody has yet measured how fast one developer with AI assistance builds to these standards. The range is the two-engineer plan re-sequenced into a single stream, with an allowance for one person doing backend, frontend, tests and operations in turn.
@@ -67,24 +67,24 @@ gantt
   excludes weekends
 
   section Foundation
-  M0 Foundation                         :m0, 2026-12-07, 18d
+  M0 Foundation                         :m0, 2026-12-07, 23d
 
   section Core
-  M1 Access and settings                :m1, after m0, 18d
+  M1 Access and settings                :m1, after m0, 20d
   M2 Catalog and parties                :m2, after m1, 18d
 
   section Stock
-  M3 Purchasing and inventory           :m3, after m2, 23d
+  M3 Purchasing and inventory           :m3, after m2, 28d
 
   section Selling
-  M4 Sales and invoice                  :m4, after m3, 23d
-  M5 Returns and adjustments            :m5, after m4, 25d
+  M4 Sales and invoice                  :m4, after m3, 28d
+  M5 Returns and adjustments            :m5, after m4, 30d
 
   section Insight
   M6 Reports and dashboard              :m6, after m5, 18d
 
   section Go-live
-  M7 Hardening                          :m7, after m6, 23d
+  M7 Hardening                          :m7, after m6, 28d
   M8 UAT and cutover                    :m8, after m7, 13d
   Earliest go-live                      :milestone, after m8, 0d
   Contingency (6 weeks)                 :crit, cont, after m8, 30d
@@ -94,12 +94,26 @@ gantt
 
 Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and tests. Requirement groups are defined in [03-srs.md](03-srs.md); tables in [06-database-design.md](06-database-design.md).
 
+**Tables.** Every table is created in M0 by the baseline migration. "Uses tables" in a later milestone names the tables that milestone's code first reads and writes; it creates none. A schema change after M0 is its own reviewed migration (document 06 §8).
+
+**Test cases** follow their requirement group (document 10 §4): `TC-AUTH`, `TC-SET` and `TC-AUD` in M1; `TC-CAT`, `TC-SUP`, `TC-CUS` in M2; `TC-PUR` and `TC-INV` in M3, except supplier return, adjustments and verification, which are M5; `TC-SAL` and `TC-PAY` in M4; `TC-RET` in M5; `TC-RPT` and `TC-DSH` in M6; `TC-MIG` in M7. Of the cross-cutting ones, the schema test TC-DB-01, the grants test TC-AUD-06 and TC-DB-12, 13 and 16 are M0; every other `TC-DB` and `TC-X` case is written with the command it exercises; TC-X-24 to 28 are M7.
+
 ### M0 Foundation
+
+**First week, in this order.** Nothing here has ever run; each step proves a piece of the repository before any feature depends on it.
+
+1. Open the pull request from `docs/review-improvements` into `v2` and get CI green. The workflow has never run with the database roles, the locale setting, the OpenAPI check or the pinned action versions.
+2. Start the local database (`pnpm services:up`) on a fresh volume and confirm the init script: three roles, two extensions, the role defaults (`SHOW lock_timeout` as `bt_app` returns `5s`), the `C.UTF-8` locale.
+3. Write the baseline migration from document 06: all 37 tables, the sequences, every named constraint and index, the triggers, the views, the grants.
+4. Write and pass the schema test TC-DB-01 and the grants test TC-AUD-06 against it. Where PostgreSQL or Drizzle Kit disagrees with document 06, the document is corrected in the same pull request and the difference recorded in document 14.
+5. Only then: the API skeleton and the rest of this milestone.
+
+Needed from the owner before step 1 can finish: branch protection on `v2` (O-11). Before staging can be built: the hosting and database providers and the account holders (O-01, O-02, O-10).
 
 | Area | Work |
 |---|---|
 | Repository | **Done on branch `v2` (2026-11-29):** pnpm workspace with `apps/web`, `apps/api`, `packages/contracts`, `packages/domain`, `packages/config`; folder structure; lint, format, typecheck, commit and unused-code rules; module dependency-rule check; CI and security workflow definitions (documents 16 and 17, ADR-0018). Remaining: branch protection on GitHub |
-| API | NestJS skeleton; infrastructure modules `db`, `clock`, `idempotency`, `numbering`; error format; request ID and logging; health endpoints; migration tooling, the schema test (TC-DB-01) and the role settings of document 06 §7.1; tables `document_counters`, `idempotency_keys`, `audit_log`, `files` |
+| API | NestJS skeleton; infrastructure modules `db`, `clock`, `idempotency`, `numbering`; error format; request ID and logging; health endpoints; the three health endpoints; migration tooling; **the baseline migration for the whole schema** with the schema test (TC-DB-01) and the grants test (TC-AUD-06); session settings on every connection (document 06 §7.1); the scheduled-job runner with `job_runs`, the clock check and the backup dump; platform code first uses tables `document_counters`, `idempotency_keys`, `audit_log`, `files`, `job_runs` |
 | Web | Next.js skeleton; application shell, navigation, page header, UI kit, date picker, selects, tables and dialogs ported from the demo with its layout CSS; API client and query layer |
 | Domain package | Money, date, mobile and IMEI functions ported from the demo with their unit tests |
 | Tests | Vitest, API integration harness with PostgreSQL, Playwright with API seeding; layout baselines for the empty shell |
@@ -109,7 +123,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `iam`: sign-in with throttling, second factor for Owners with backup codes, sessions with role-based timeouts, step-up, own-session list, users, permissions, password change and reset, recovery tool, security notices. Database roles and grants. `settings`: business details, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Tables `users`, `user_permissions`, `sessions`, `login_attempts`, `login_challenges`, `user_totp`, `user_backup_codes`, `security_events`, `business_settings`, `job_runs` |
+| API | `iam`: sign-in with throttling, second factor for Owners with backup codes, sessions with role-based timeouts, step-up, own-session list, users, permissions, password change and reset, recovery tool, security notices, sign-in challenges, approval-failure accounting, the password in every user-management request, replacement of one's own authenticator. The audit digest job. `settings`: business details, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Uses tables `users`, `user_permissions`, `sessions`, `login_attempts`, `login_challenges`, `user_totp`, `user_backup_codes`, `security_events`, `business_settings` |
 | Web | Login screen; account menu; Settings sections: Business details, Invoice & payments, Inventory settings, Users & permissions, Audit history; access-denied state; route guards; "Manage tabs" preferences |
 | Tests | FR-AUTH, FR-SET and FR-AUD requirements; every route checked as Owner, staff and staff with purchase permission; throttling, second factor, step-up and session expiry by role; database grants asserted as the application role; audit rows cannot be changed |
 
@@ -117,7 +131,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `catalog`: brands, models, variants, attribute value lists, product images. `parties`: suppliers and customers with normalised unique mobile. Tables `brands`, `models`, `variants`, `attribute_values`, `suppliers`, `customers` |
+| API | `catalog`: brands, models, variants, attribute value lists, product images. `parties`: suppliers and customers with normalised unique mobile. Uses tables `brands`, `models`, `variants`, `attribute_values`, `suppliers`, `customers` |
 | Web | Products (models grid, brands, variants, model detail and dialogs); Suppliers list, profile and dialog; Customers list, profile and dialog; CSV export of lists |
 | Tests | FR-CAT, FR-SUP and FR-CUS requirements; uniqueness rules; deactivate instead of delete; edit conflict handling (stale version); staff restrictions |
 
@@ -125,7 +139,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `purchasing`: create purchase with inline supplier and product creation in one transaction, history, detail. `inventory`: devices, IMEI uniqueness, device events, list with filters, stock overview, model stock, IMEI search. `payments`: record and allocate the Cash supplier payment. Tables `purchases`, `purchase_lines`, `devices`, `device_imeis`, `device_events`, `payments`, `payment_allocations` |
+| API | `purchasing`: create purchase with inline supplier and product creation in one transaction, history, detail, same-day void. `inventory`: devices, IMEI uniqueness, device events, list with filters, stock overview, model stock, IMEI search, device correction (IMEI, IMEI 2, variant), target price for one phone and for a variant's phones, variant usage. `payments`: record and allocate the Cash supplier payment, and its reversal. Uses tables `purchases`, `purchase_lines`, `devices`, `device_imeis`, `device_events`, `payments`, `payment_allocations` |
 | Web | New purchase form (supplier box, one card per phone, summary); purchase history and detail with print; Inventory (All devices, Stock overview, model stock, device detail with timeline); top-bar IMEI search; inventory and purchase CSV |
 | Tests | FR-PUR and FR-INV requirements; IMEI check digit and uniqueness across both slots and history; duplicate bill number; staff with purchase permission cannot create suppliers or products; cost and supplier hidden from staff; replayed save creates one purchase |
 
@@ -133,7 +147,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `sales`: preview (no writes), confirm with device locking, invoice numbering, customer and business snapshots, discount split, sale receipt payment; history scoped to the seller for staff; invoice document. Tables `sales`, `sale_lines` |
+| API | `sales`: preview (no writes), confirm with device locking, invoice numbering, customer and business snapshots, discount split, sale receipt payment; staff price limit and Owner approval; outage sales; history scoped to the seller for staff; invoice document. Uses tables `sales`, `sale_lines`, `sale_approvals` |
 | Web | New sale form (customer box, cascading phone picker, payment box, summary); invoice preview dialog; invoice view; print; PDF with the ported renderer and fonts; sales history and detail; "Sell" shortcuts from inventory |
 | Tests | FR-SAL and FR-PAY requirements; discount split to the poisha; full-payment rule; parallel sale of one IMEI gives exactly one success; parallel sales give gapless invoice numbers; preview never consumes a number; PDF text and print parity; staff see only their own invoices |
 
@@ -141,15 +155,15 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `sales`: customer return with refund, condition and destination; one-step exchange settling the difference; cancellation with refund and stock restore. `purchasing`: supplier return with refund. `inventory`: adjustments (quarantine, release, write off, recover), stock verification sessions. Tables `customer_returns`, `sale_cancellations`, `supplier_returns`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` |
-| Web | Return dialog with IMEI verification; exchange step inside the return dialog with settlement summary and invoice preview; cancel-sale dialog; stock action and supplier-return dialogs; Adjustments tab; Stock verification tab; linked returns on the sale detail; optional payment detail fields on refunds |
+| API | `sales`: customer return with refund, condition and destination; one-step exchange settling the difference; cancellation with refund and stock restore; same-day void of a return or of a whole exchange. `purchasing`: supplier return with refund, and its same-day void. `inventory`: adjustments (quarantine, release, write off, recover), stock verification sessions, with phones that changed during the count. Uses tables `customer_returns`, `sale_cancellations`, `supplier_returns`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` |
+| Web | Return dialog with IMEI verification; exchange step inside the return dialog with settlement summary and invoice preview; cancel-sale dialog; stock action and supplier-return dialogs; Adjustments tab; Stock verification tab; linked returns on the sale detail; void actions on returns, purchases and supplier returns |
 | Tests | FR-RET, FR-SAL (cancellation), FR-PUR (supplier return) and FR-INV (adjustments, verification) requirements; every allowed and every forbidden device and sale status transition; refund limits; date ordering rules; Owner-only enforcement |
 
 ### M6 Reports and dashboard
 
 | Area | Work |
 |---|---|
-| API | `reporting`: views `v_financial_events`, `v_stock_summary`, `v_stock_losses`, the sale and purchase settlement views; six report endpoints with filters and totals; dashboard figures; streamed CSV and Excel exports with permission filtering; nightly reconciliation job |
+| API | `reporting`: views `v_financial_events`, `v_stock_summary`, `v_stock_losses`, the sale and purchase settlement views; six report endpoints with filters and totals; dashboard figures and the Owner review list; the "Voided" block and "entered later" marks of the Daily Payment Summary; the 100,000-row export limit; streamed CSV and Excel exports with permission filtering; nightly reconciliation job |
 | Web | Reports screen (Stock Summary, Stock Aging, Purchase, Sales, Gross Profit, Daily Payment Summary) with search, filters, sorting, print, Excel and CSV; Dashboard (period selector, five cards, activity chart, recent lists, low stock, aging stock, quick actions); supplier and customer profile figures |
 | Tests | FR-RPT and FR-DSH requirements; each report total checked against a fixed dataset with sales, returns, cancellations and write-offs; export contents per role; 50,000-row export; reconciliation job detects a planted fault |
 
@@ -158,7 +172,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 | Area | Work |
 |---|---|
 | Quality | Load test on production-sized data against the NFR-PERF and NFR-CAP targets; full concurrency suite; accessibility pass; cross-browser pass; security checklist of [09-security.md](09-security.md) §12; an **external security test** by someone other than the developer (TC-X-28); dependency audit |
-| Migration | Import screens and templates for suppliers, catalog, customers and opening stock with dry run and error report ([12-data-migration-cutover.md](12-data-migration-cutover.md)); rehearsal with the client's real files |
+| Migration | Import screens and templates for suppliers, catalog, customers and opening stock with dry run and error report, undo of an opening-stock import, and correction of an opening-stock phone's cost or supplier ([12-data-migration-cutover.md](12-data-migration-cutover.md)); uses table `import_batches`; rehearsal with the client's real files in the temporary rehearsal instance |
 | Operations | Production environment; backups; alerts tested; restore drill; database switch-over drill; rollback rehearsal ([11-deployment-operations.md](11-deployment-operations.md)) |
 
 Exit: every NFR in document 04 has a measured result; the restore drill met the recovery time; the rollback was rehearsed; no open Critical or High defect.
@@ -167,7 +181,7 @@ Exit: every NFR in document 04 has a measured result; the restore drill met the 
 
 | Area | Work |
 |---|---|
-| Rehearsal | Full import of the client's real files on staging, reconciled and signed (document 12 §7) |
+| Rehearsal | Full import of the client's real files in the temporary rehearsal instance, reconciled and signed (document 12 §7); the instance is then destroyed |
 | Acceptance | UAT in staging by the Owner and one staff member against every scenario in document 10 §6; fixes; retest |
 | Readiness | Training; user guide (one page per workflow); paper outage book and procedure rehearsed (document 11 §11); support and ownership terms signed (§8.1) |
 | Go-live | Cutover evening, day-0 support, 14 days of close support, acceptance meeting |
@@ -209,7 +223,7 @@ A requirement is done when:
 - [ ] Every change to data writes an audit entry
 - [ ] The traceability matrix row links requirement, endpoint, table and test case
 - [ ] Layout checked at 390, 1280 and 1366 px; no screenshot baseline changed without review
-- [ ] Lint, typecheck and all tests pass in CI; code reviewed by a second person
+- [ ] Lint, typecheck and all tests pass in CI; the automated review of §5.1 has run and its findings are answered in the pull request
 - [ ] Documents 03, 06 and 07 updated if behaviour, schema or an endpoint changed
 
 A milestone is done when:
@@ -238,7 +252,7 @@ Probability and impact: Low, Medium, High.
 | RISK-09 | Invoice does not print correctly on the shop's printer, or a thermal printer is expected (Q-18) | Medium | Medium | Print a staging invoice on the real printer in M4, not at go-live |
 | RISK-10 | Data loss or long outage after go-live | Low | High | Point-in-time recovery, nightly off-site dumps, tested restore, pre-release snapshots |
 | RISK-11 | Profit figures change compared with the demo because write-offs and retained refunds are now reported (Q-04, Q-05) | Medium | Low | Shown as separate lines so gross profit on sales stays comparable; explained at the M6 review |
-| RISK-12 | The one developer becomes unavailable (illness, other work) | Medium | Medium | Code review by a second person on everything; documents kept current; pipeline and runbooks written down |
+| RISK-12 | The one developer becomes unavailable (illness, other work) | Medium | Medium | Automated review on every pull request (§5.1); documents kept current; pipeline and runbooks written down |
 | RISK-13 | Estimates are too low for returns and exchange, the most intricate rules | Medium | Medium | M5 has the longest range; the exchange settlement is new (not in the demo) and has worked examples and invariants to test against; contingency is separate |
 | RISK-14 | Staff resist the change or enter data inconsistently | Medium | Medium | Screens keep the demo's confirmed layout; training on staging; one-page guides; developer on site or on call on day 0 |
 | RISK-15 | Hosting account, domain or budget not arranged in time (Q-21) | Medium | Medium | Raised at P5; staging runs on the developer's account until the client's is ready |

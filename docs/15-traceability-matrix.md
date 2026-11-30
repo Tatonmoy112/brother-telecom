@@ -210,6 +210,25 @@ Findings SEC-00 to SEC-30 and their dispositions are in [reviews/2026-11-30-secu
 | Bounded security events (SEC-17) | FR-AUD-002 | API-SET-08 | `security_events` | TC-AUD-08 |
 | Bounds and parser limits (SEC-25, SEC-26) | FR-GEN-018 | — | — | TC-X-25, TC-SET-08, TC-MIG-08 |
 
+## 8c. Rows completed by the edge-case review of 2026-11-30
+
+Stage 7 of the edge-case review found requirements and test cases that appeared in no row above. They are listed here, and `tools/check-docs.mjs` now fails the build if any requirement, endpoint or test case is missing from this document.
+
+| Topic | Requirements | Endpoints | Design | Test cases |
+|---|---|---|---|---|
+| Rules that apply to every screen and command (money format, text trimming, no hard delete, all-or-nothing, paging, display codes) | FR-GEN-002, FR-GEN-008, FR-GEN-009, FR-GEN-013, FR-GEN-015, FR-GEN-016 | Every endpoint | 06 §2, 07 §1, 08 §1 | TC-X-01 |
+| Password rules; two Owner accounts at go-live | FR-AUTH-020, FR-AUTH-021 | API-AUTH-04, API-AUTH-06 | 09 §2.1, §2.2 | TC-AUTH-24 |
+| Downloads only from the application's own pages | NFR-SEC (document 04) | API-SET-07, API-RPT-02 | 09 §4 | TC-AUTH-18 |
+| Variant edit renames its phones | FR-CAT-008 | API-CAT-10, API-INV-20 | 08 §4.5, §5 | TC-INV-19 |
+| Stock count while trading | FR-INV-020 | API-INV-14 | 08 §4.2 | TC-INV-18 |
+| Opening-stock correction | FR-MIG-017 | API-MIG-05 | 08 §8.3 | TC-INV-20 |
+| Daily Payment Summary marks and "Voided" block; unknown supplier filter; export limit | FR-RPT-011, FR-RPT-012 | API-RPT-01, API-RPT-02 | 08 §7 | TC-RPT-11, TC-RPT-12, TC-RPT-13 |
+| Stock loss through write-off and recover; staff cannot return, exchange or cancel; zero-amount line; inactive customer at exchange | FR-INV-016, FR-RET-001, FR-RET-006 | API-INV-09, API-RET-01, API-RET-03 | 08 §3.4, §3.6, §4.1 | TC-RET-12, TC-RET-10, TC-RET-23, TC-RET-24 |
+| Invoice number width; outage date; two new customers at once; approval code reuse; printed number after a restore; invoice document shapes | FR-SAL-017, FR-SAL-028, FR-SAL-004, FR-SAL-035, FR-SAL-024, FR-SAL-020 | API-SAL-03, API-SAL-07, API-SAL-05 | 06 §4.7, 08 §3.1, §3.3a | TC-SAL-29, TC-SAL-30, TC-SAL-31, TC-SAL-32, TC-SAL-33, TC-SAL-34 |
+| Settlement views equal documents and payments | FR-PAY-002 | API-PAY-01 | 06 §5 | TC-PAY-04 |
+| Schema, constraints, timeouts, retries, business dates | NFR-AVL, NFR-MNT (document 04) | — | 06 §2, §4, §7, §7.1, §8 | TC-DB-01 to 11 |
+| Output encoding, supply chain, external security test, module ownership | NFR-SEC, NFR-MNT (document 04) | — | 05 B.3, 09 §5, §10 | TC-X-26, TC-X-27, TC-X-28, TC-X-29 |
+
 ## 9. Open items
 
 Project-owner decisions that are still open (vendors, running cost, commercial terms, gate sign-off, the end-to-end read of the delegated documents) are listed in document 14 Part D.

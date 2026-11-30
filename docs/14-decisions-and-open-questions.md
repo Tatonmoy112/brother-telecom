@@ -125,6 +125,7 @@ Current count: 31 questions. 1 Open (Q-21: hosting, domain and budget). 30 close
 | D-30 | The Owner can void a purchase or a supplier return on the day it was entered, and can correct the IMEI, IMEI 2 or variant of a phone that has never been sold. Cost and supplier are corrected only by the same-day void. Edge-case review, stage 2 | Project owner | 2026-11-30 |
 | D-31 | The Owner can change the target price of one unsold phone or of every unsold phone of a variant; sold phones keep the price in force at their sale. Edge-case review, stage 2 | Project owner | 2026-11-30 |
 | D-32 | The Owner can undo an imported opening-stock batch while none of its phones has been touched, and can correct the cost or supplier of an opening-stock phone that has never been sold. A return of a phone sold before go-live is handled on paper, and the phone re-enters stock through a one-row opening-stock file. Loss of the whole provider account is an accepted risk (RISK-21). Edge-case review, stage 4 | Project owner | 2026-11-30 |
+| D-33 | Every command added by the edge-case review stays in version 1. The planning range becomes 35 to 46 weeks plus 6 weeks of contingency, re-baselined after M1 as before. The whole database schema is built in M0 | Project owner | 2026-11-30 |
 
 D-15 and D-16 are the owner's account of what the client wants. They are treated as decided for planning, and they appear on the sign-off sheet so the client confirms them in writing.
 

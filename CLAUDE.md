@@ -18,6 +18,7 @@ This is the production repository for the Brother Telecom shop management system
 - Only `apps/api/src/platform/clock` may read the system clock.
 - `packages/domain` is pure: no I/O, no framework, no database.
 - Every API input is parsed by a Zod schema from `packages/contracts`. Every route declares a permission.
+- Follow the database and transaction rules in `docs/16-engineering-standards.md` section 9: the lock order of `docs/06-database-design.md` section 7, nothing slow or external inside a transaction, a module writes only the tables it owns, and a posted document is voided, never edited.
 - Cost, supplier and profit fields must never be sent to a user without `cost.view`.
 - Never put secrets, tokens or real personal data in code, tests, fixtures or logs.
 - **This repository is public.** Never commit real client data (stock files, customer lists, invoices, screenshots with real data), production or staging hostnames and addresses, account names, provider console details or incident details. They belong in the private operations notebook, outside the repository.

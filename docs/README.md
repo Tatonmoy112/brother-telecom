@@ -98,6 +98,14 @@ NFR categories (`<CAT>`): `PERF`, `AVL`, `SEC`, `USE`, `CAP`, `OPS`, `MNT`.
 | IMEI | 15-digit handset identifier with a Luhn check digit. Unique across both IMEI slots of every device ever recorded |
 | Purchase rate | What the shop paid the supplier for one device. Becomes the device's acquisition cost |
 | Target price | The selling price the Owner hopes to get for one specific device. Set at purchase |
+| Opening stock | The phones the shop already owned at go-live, loaded from a file as a batch. Not a purchase: no payment is recorded for it |
+| Outage sale | A sale written on paper while the system was unavailable and entered afterwards by the Owner, keeping its paper number and date |
+| Approval | An Owner's password and authenticator code entered on a staff member's screen to allow one sale below the staff price limit |
+| Step-up | Entering the password again inside a signed-in session before a sensitive action |
+| Void | Undoing a return, a purchase or a supplier return on the day it was entered. The original stays, marked voided, with a reversal entry that cancels its payment |
+| Reversal | The payment entry that cancels the payment of a voided document. It is not money that moved and is in no cash total |
+| Voided (device status) | A phone whose purchase was voided or whose opening-stock import was undone. Counted nowhere; its IMEI is free again |
+| Correction | An Owner's change to the IMEI, IMEI 2 or variant of a phone that has never been sold; for an opening-stock phone also its cost or supplier |
 | Suggested price | An optional reference price on a variant. Display only |
 | In Stock | Device is available to sell |
 | Sold | Device is on a completed sale |

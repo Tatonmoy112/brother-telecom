@@ -14,7 +14,7 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 | 4 | Imports, opening stock, cutover day, outage trading, restore | Applied |
 | 5 | Database behaviour under failure | Applied |
 | 6 | API contract, screens and reports | Applied |
-| 7 | Readiness to build | Not started |
+| 7 | Readiness to build | Applied |
 
 ## Stage 1: sales, returns, exchange, cancellation, payments
 
@@ -231,3 +231,40 @@ Also changed: `purchase_lines.variant_id` is removed (it was a copy that a corre
 | Export of 100,001 rows | Refused before any byte is sent |
 
 **Checked and sound.** Net revenue, profit, units sold and customer totals are right through every void and correction, because a sale keeps its own snapshot of cost and target price and a voided return is counted nowhere. Staff cannot derive cost from anything they are shown. A list or an export can never contain more than the screen for the same user.
+
+## Stage 7: readiness to build
+
+**What was checked.** The delivery plan against everything stages 1 to 6 added; every requirement, endpoint and test case against the traceability matrix; every table against the milestones; the repository tooling against what it claims to check; the coding standards against the rules these reviews produced.
+
+**Result.** 4 High, 4 Medium, 1 Low. None changes what the system does; all of them decide whether a developer starting from the documents would build what the documents now describe.
+
+| ID | Severity | Type | Finding | Fix | Where |
+|---|---|---|---|---|---|
+| E7-01 | High | GAP | The work breakdown did not contain what the review added; two tables belonged to no milestone | Every addition placed in a milestone | 13 §3, §4 |
+| E7-02 | High | CONTRA | "The schema is frozen at the end of M0" while tables were created milestone by milestone, four of 37 in M0; the schema test cannot run on a partial schema | The whole schema is one baseline migration in M0, with the schema and grants tests | 13 §2, §4 |
+| E7-03 | High | CONTRA | The planning range still said 30 to 40 weeks and "about three weeks" added | 35 to 46 weeks plus 6 (decision D-33); the additions listed with where they fall | 13 §3; 14 D-33 |
+| E7-04 | High | GAP | The "zero orphans" gate was not met: 12 requirements and 34 test cases appeared in no row of the traceability matrix | Matrix completed; the check is now automated | 15 §8c; `tools/check-docs.mjs` |
+| E7-05 | Medium | GAP | The local check did not notice a stale or broken OpenAPI file (it happened during stage 6) | The generator has a check mode, run by `pnpm check`, and reads only real endpoint rows | `tools/gen-openapi.mjs`; `package.json` |
+| E7-06 | Medium | CONTRA | Stale text in the plan: review by a second person, payment detail fields on refunds, real files on staging | Corrected | 13 §4, §6, §7 |
+| E7-07 | Medium | GAP | The rules these reviews produced were not in the coding standards, which is what the developer reads first | Nine rules added to the database section, a checklist line, a hard rule for AI assistants | 16 §9; pull-request template; `CLAUDE.md` |
+| E7-08 | Medium | GAP | Nothing said what to do first, though several parts of the repository have never run | A numbered first week at the top of M0 | 13 §4 M0 |
+| E7-09 | Low | GAP | The glossary lacked the new terms | Added | `docs/README.md` |
+
+The counts reported to the owner before applying were 47 test cases, 9 requirements and 3 endpoints. The check written for E7-04 reads lists such as "TC-RET-01 to 07, 09" correctly, which the first count did not; the true figures were 34 test cases, 12 requirements and no endpoints.
+
+## Summary of the seven stages
+
+| Stage | Area | High | Medium | Low | Owner decisions |
+|---|---|---|---|---|---|
+| 1 | Sales, returns, exchange, cancellation | 3 | 5 | 3 | Same-day void of a return (D-29) |
+| 2 | Purchases, stock, catalog | 3 | 4 | 2 | Same-day void of a purchase and supplier return; phone correction (D-30); target-price changes (D-31) |
+| 3 | Sign-in and approvals | 4 | 5 | 2 | None |
+| 4 | Imports, cutover, outage, restore | 4 | 5 | 2 | Undo of an import; opening-stock correction; paper procedure for old returns; one accepted risk (D-32) |
+| 5 | Failure behaviour | 3 | 5 | 2 | None |
+| 6 | API and reports | 2 | 6 | 3 | None |
+| 7 | Readiness to build | 4 | 4 | 1 | Keep all additions; new planning range (D-33) |
+| | **Total** | **23** | **34** | **15** | |
+
+Seven of the 23 High findings, and one Medium, were faults introduced by the reviews themselves, in this document or the database review before it: the invoice-number width (E1-02), the money ceiling (E1-03), the backup ended by its own timeout (E5-01), the timeouts "set by a migration" (E5-02), the deadlock between a correction and an undo (E5-03), the cash report counting reversals (E6-01), the two commands in the wrong module (E6-02), and, at Medium, the find-or-create rule applied to customers (E1-04). Each was found by a later stage walking scenarios through the text an earlier stage had written. That is the argument for the first week of M0: the next reviewer of this design is PostgreSQL.
+
+**What has still never happened.** No migration has run. No test has run. The CI workflow has not run with its current configuration. Every claim in this register is about what the documents say, and each has a named test so that the build, not a further read, decides whether it holds.

@@ -73,6 +73,37 @@ for (const [rel, text] of Object.entries(texts)) {
 console.log("broken links:", badLinks);
 if (keys.length > 0 || badLinks > 0) failed = true;
 
+// Orphans: every requirement, endpoint and test case must appear in the traceability matrix (document 15),
+// and every table of document 06 in the delivery plan (document 13). "FR-X-001 to 004, 007" counts for all five.
+const expandIds = (text) =>
+  text.replace(
+    /\b((?:FR|API|TC)-[A-Z]+-)(\d+)((?:(?: to |, )\d+\b(?!-))*)/g,
+    (m, pre, first, rest) => {
+      const ids = [first];
+      let last = +first;
+      for (const [, sep, num] of rest.matchAll(/( to |, )(\d+)/g)) {
+        if (sep === " to ") for (let n = last + 1; n <= +num; n++) ids.push(String(n));
+        else ids.push(num);
+        last = +num;
+      }
+      return ids.map((n) => pre + n.padStart(first.length, "0")).join(" ");
+    },
+  );
+const definedIn = (rel, re) => [...new Set([...(texts[rel] ?? "").matchAll(re)].map((m) => m[1]))];
+const matrix = expandIds(texts["15-traceability-matrix.md"] ?? "");
+const orphans = [
+  ...definedIn("03-srs.md", /^\| (FR-[A-Z]+-\d{3}) \|/gm),
+  ...definedIn("07-api-specification.md", /^\| (API-[A-Z]+-\d{2}) \| `/gm),
+  ...definedIn("10-test-strategy.md", /^\| (TC-[A-Z]+-\d{2}) \|/gm),
+].filter((id) => !new RegExp(`\\b${id}\\b`).test(matrix));
+const plan = texts["13-delivery-plan.md"] ?? "";
+const homeless = definedIn("06-database-design.md", /\*\*TBL-([a-z_]+)\*\*/g).filter(
+  (t) => !plan.includes(`\`${t}\``),
+);
+console.log("not in the traceability matrix:", orphans.length, orphans.join(" "));
+console.log("tables in no milestone:", homeless.length, homeless.join(" "));
+if (orphans.length > 0 || homeless.length > 0) failed = true;
+
 // assumption markers must reference open questions; contradictions referenced in SRS
 const srs = texts["03-srs.md"];
 const cMissing = [];

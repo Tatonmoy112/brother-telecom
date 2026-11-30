@@ -14,6 +14,7 @@ Requirement:
 - [ ] Restricted fields (cost, supplier, profit) cannot reach a user without `cost.view`
 - [ ] Money is `bigint` poisha end to end; no clock access outside the clock module
 - [ ] Migration (if any) is forward-only, reviewed as SQL, and works with the previous release
+- [ ] Database and transaction rules of `docs/16-engineering-standards.md` section 9 hold: lock order, nothing slow inside a transaction, a module writes only its own tables, every constraint named
 - [ ] No secrets, personal data or tokens in code, logs, tests or fixtures
 - [ ] Nothing real is in this change: no client data, hostnames, account names or incident details (the repository is public)
 - [ ] A new runtime dependency is named here with the reason it is needed

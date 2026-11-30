@@ -177,6 +177,15 @@ What keeps the system easy to grow:
 | Every invariant in document 06 is a constraint, not only application code | Review |
 | No `ON DELETE CASCADE` on business tables; nothing is hard-deleted | Review |
 | Locks are taken in the order in document 06 §7 | Review; concurrency tests |
+| Row locks are `FOR NO KEY UPDATE`, never plain `FOR UPDATE` | Review; TC-DB-18 |
+| Nothing slow or external runs inside a transaction: no password hashing, no object-storage call, no file parsing (document 06 §7.1) | Review; TC-DB-06 |
+| A command that changes many rows the same way uses one set-based statement per 500 rows, not a statement per row | Review; TC-DB-18 |
+| Every constraint and index is named explicitly, by the naming rule of document 06 §2 | Schema test TC-DB-01 |
+| A module writes only the tables it owns (document 05 B.3); another module's data is changed through its service | Lint dependency rule; TC-X-29 |
+| A row that may be used once (an approval, an authenticator step, a backup code, a challenge) is claimed by a conditional `UPDATE … WHERE <not yet used>`, and zero rows means refusal | Review; TC-DB-05 |
+| A posted document is never edited or deleted. A mistake is undone by its void command, which leaves the original and a reversal | Grants (document 06 §8.1); TC-AUD-06 |
+| Data is repaired only by a reviewed migration that writes its own audit entry, never in a console (document 11 §9) | Review |
+| A timeout is never retried; only a lost connection is, and only for a request that carries an idempotency key | TC-DB-09, TC-DB-11 |
 
 ## 10. API
 

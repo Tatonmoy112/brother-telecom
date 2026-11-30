@@ -4,8 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const specPath = process.argv[2] ?? "docs/07-api-specification.md";
-const outPath = process.argv[3] ?? "docs/api/openapi.yaml";
+// With --check nothing is written: the script exits 1 when the file on disk differs from what it would generate.
+const checkOnly = process.argv.includes("--check");
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const specPath = args[0] ?? "docs/07-api-specification.md";
+const outPath = args[1] ?? "docs/api/openapi.yaml";
 const md = fs.readFileSync(specPath, "utf8");
 
 const tagNames = {
@@ -88,7 +91,8 @@ const binary = new Set([
 
 const rows = [];
 for (const line of md.split(/\r?\n/)) {
-  if (!line.startsWith("| API-")) continue;
+  // Only rows of the endpoint catalogue: an API ID followed by a method and path. Other tables may mention API IDs.
+  if (!/^\| API-[A-Z]+-\d+ \| `(GET|POST|PATCH|PUT|DELETE) /.test(line)) continue;
   const cells = line
     .split(/(?<!\\)\|/)
     .slice(1, -1)
@@ -215,5 +219,14 @@ for (const [p, ops] of paths) {
 }
 
 out += fs.readFileSync(path.join(here, "openapi-components.yaml"), "utf8");
-fs.writeFileSync(outPath, out);
-console.log("endpoints:", rows.length, "paths:", paths.size);
+if (checkOnly) {
+  const current = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : "";
+  if (current !== out) {
+    console.error(`${outPath} is out of date. Run: pnpm docs:openapi`);
+    process.exit(1);
+  }
+  console.log(`${outPath} is up to date (${rows.length} endpoints).`);
+} else {
+  fs.writeFileSync(outPath, out);
+  console.log("endpoints:", rows.length, "paths:", paths.size);
+}
