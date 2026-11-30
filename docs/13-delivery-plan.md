@@ -247,6 +247,7 @@ Probability and impact: Low, Medium, High.
 | RISK-18 | The planning range for one developer is wrong | High | Medium | Re-baseline at the end of M1 from measured pace; report the measured figure to the client; contingency is separate and visible |
 | RISK-19 | The repository is public, so the design, its known weaknesses and later the source are open to anyone looking for a way in | Medium | High | Accepted by the owner (D-23). Nothing real is committed (document 09 §10); push protection on; no security depends on the design being secret; the external security test before go-live |
 | RISK-20 | An Owner loses the phone with the authenticator | Medium | Medium | Backup codes on paper; a second Owner account; the recovery tool with call-back |
+| RISK-21 | The whole hosting provider account is lost (closed, taken over or deleted). Recovery is from the nightly off-site backup, so up to one trading day of entries is lost and there is no list of what they were | Low | High | **Accepted by the project owner (2026-11-30).** Separate backup account with add-only access; multi-factor sign-in and a break-glass holder on every account (document 11 §13); the 15-minute recovery point covers every other failure. If the client wants this covered, a second dump at midday halves the loss |
 
 The risk list is reviewed at every milestone review.
 

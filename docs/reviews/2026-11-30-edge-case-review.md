@@ -11,7 +11,7 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 | 1 | Sales, returns, exchange, cancellation, payments | Applied |
 | 2 | Purchases, stock actions, stock verification, catalog and party records | Applied |
 | 3 | Sign-in, second factor, step-up, approvals, permissions | Applied |
-| 4 | Imports, opening stock, cutover day, outage trading, restore | Not started |
+| 4 | Imports, opening stock, cutover day, outage trading, restore | Applied |
 | 5 | Database behaviour under failure | Not started |
 | 6 | API contract, screens and reports | Not started |
 | 7 | Readiness to build | Not started |
@@ -123,3 +123,39 @@ Also changed: `purchase_lines.variant_id` is removed (it was a copy that a corre
 **For the owner, not a design change.** If no Owner can sign in, only the developer can run the recovery tool. Owner item O-10 now asks for a second named person with written instructions.
 
 **Checked and sound.** The last Owner cannot be removed, even by two simultaneous changes. Deactivating a user or changing a role takes effect on the next request. An approval cannot be moved to another sale or another seller. The session cookie's strict same-site rule does not break links into the application, because the page shell needs no cookie and every data request comes from the application's own page.
+
+## Stage 4: imports, opening stock, cutover day, outage trading, restore
+
+**Scenarios walked.** A stock file with a wrong cost found a week after go-live; a wrong file found an hour after import; twenty dry runs on cutover night; a supplier file saved by Excel with Bangla names; the same master file imported twice, and a corrected one; a customer returning a phone bought before go-live; phones delivered and sold during an outage; a restore to yesterday afternoon and the re-entry of what followed; a customer arriving with an invoice printed before that restore; loss of the whole provider account.
+
+**Result.** 4 High, 5 Medium, 2 Low, and one risk accepted by the owner.
+
+| ID | Severity | Type | Finding | Fix | Where |
+|---|---|---|---|---|---|
+| E4-01 | High | DEFECT | Opening stock could not be corrected after loading, and the migration document advised a write-off or a supplier return, which record a loss or a refund that never happened | The correction of a never-sold phone also covers cost and supplier when the phone is opening stock (decision D-32, difference C-38); the advice is replaced by a table of the right correction for each mistake | 03 FR-INV-025; 06 §4.5, §8.1; 07 API-INV-17; 08 §4.4; 12 §8; TC-INV-20 |
+| E4-02 | High | GAP | Undoing a bad import needed a database restore of up to four hours, on cutover night | The Owner can undo an opening-stock batch while its phones are untouched (D-32, C-38) | 03 FR-MIG-013, 014; 06 §4.9, §7, R-17; 07 API-MIG-04; 08 §8.2; 12 §8; TC-MIG-10, 11 |
+| E4-03 | High | DEFECT | The restore runbook took the list of lost entries "from the paper outage book", where system sales never were, and gave no order for re-entering them | The list is exported from the faulty instance; order: purchases, sales, returns, then stock actions and corrections | 11 §5.2 |
+| E4-04 | High | GAP | After a restore, the number printed on a customer's invoice no longer found the sale entered again for it | Sales search and the start of a return match the paper invoice number too | 03 FR-SAL-024; 06 §4.7; TC-SAL-33 |
+| E4-05 | Medium | GAP | Ten imports an hour would be reached on cutover night by repeated dry runs | Dry runs 60 an hour; real imports 10 | 09 §4; TC-MIG-14 |
+| E4-06 | Medium | GAP | CSV encoding was unspecified; Excel's default corrupts Bangla names | UTF-8 required; anything else refused with instructions | 03 FR-MIG-016; 08 §8; 12 §2; TC-MIG-13 |
+| E4-07 | Medium | CONTRA | A repeated master-data file was "reported as already present" in one document and refused in another; a row that differs from an existing record was undefined | Identical file refused; identical row skipped; conflicting row an error; never an overwrite | 03 FR-MIG-015; 08 §8; 12 §2; TC-MIG-12 |
+| E4-08 | Medium | GAP | A return of a phone sold before go-live could not be recorded, and nothing said what to do | Paper refund; the phone re-enters through a one-row opening-stock file (D-32) | 12 §8.1 |
+| E4-09 | Medium | GAP | Phones delivered during an outage and sold on paper cannot be entered as sales until their purchase exists | The after-outage steps start with the purchases | 11 §11.3 |
+| E4-10 | Low | GAP | An IMEI that lost its leading zero in a spreadsheet got a generic error | The message says so | 08 §8; 12 §4.3 |
+| E4-11 | Low | GAP | An outage sale records the Owner who typed it as the seller | Stated; the paper book keeps the real seller | 11 §11.4 |
+
+**Accepted risk (RISK-21).** If the whole provider account is lost, recovery is from the nightly backup: up to one trading day of entries is gone with no list of them. The 15-minute recovery point covers every other failure. Accepted by the project owner; the mitigation on offer is a second dump at midday.
+
+**Walked again after the fixes.**
+
+| Scenario | Result |
+|---|---|
+| Three-phone opening batch undone, corrected file imported | First batch Voided, its phones Voided and IMEIs released; the second batch takes the same IMEIs; stock value equals the second file |
+| Undo attempted after one phone of the batch was sold | Refused, naming one phone |
+| Cost of an unsold opening-stock phone changed from 10,000 to 100,000 | Device cost and batch total both rise by 90,000; R-01 holds; a later sale snapshots the right cost |
+| Same change attempted on a purchased phone | Refused: cost and supplier are accepted only for opening stock |
+| Restore to 15:00, then re-entry | Purchases first, then sales as outage sales with their printed numbers, then returns; a customer's printed number finds the re-entered sale |
+| Supplier file with one row identical to an existing supplier and one with the same mobile but another name | First skipped, second an error; nothing saved, nothing changed |
+| Twelve dry runs of a stock file within an hour | All accepted |
+
+**Checked and sound.** A real import that fails saves nothing, including suppliers and catalog items it would have created. Two imports cannot load the same IMEI. An opening-stock phone is never shown as a purchase or a payment. An outage sale can always be entered (Stage 1), including after a restore.

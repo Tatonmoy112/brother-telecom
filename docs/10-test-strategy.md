@@ -446,6 +446,13 @@ Each concurrency case runs the two operations at the same moment, 50 times, agai
 | TC-MIG-07 | A failure on the last row leaves no device, IMEI or event behind and records the batch as failed | I | FR-MIG |
 | TC-MIG-08 | Malformed, oversized or compressed-bomb spreadsheets are refused without exhausting memory | I | FR-MIG, NFR-SEC |
 | TC-MIG-09 | Import files and error reports: staff get 404, an Owner needs step-up, the download is an attachment with a generated name, and the stored object is removed after 30 days while the batch record stays | I | FR-MIG, NFR-SEC |
+| TC-MIG-10 | An opening-stock batch is undone and the corrected file imported: phones of the first batch are Voided, the same IMEIs are accepted again, stock value equals the new file, reconciliation R-01 and R-17 pass | I, E | FR-MIG |
+| TC-MIG-11 | Undo refused (`IMPORT_NOT_VOIDABLE`) after one phone of the batch was sold, quarantined, corrected or returned to a supplier; refused for a supplier, catalog or customer import; refused for staff | I | FR-MIG, FR-AUTH |
+| TC-MIG-12 | Supplier, catalog and customer files: an identical file is `IMPORT_DUPLICATE`; in a new file an identical row is skipped and counted, a conflicting row is an error, and no existing record is changed | I | FR-MIG |
+| TC-MIG-13 | A CSV saved in a Windows code page is refused with `IMPORT_ENCODING`; a UTF-8 file with Bangla names, with and without a byte-order mark, loads unchanged; a 14-digit IMEI gets the leading-zero message | I | FR-MIG |
+| TC-MIG-14 | Sixty dry runs in an hour are accepted and the sixty-first is refused; the eleventh real import is refused | I | FR-MIG, NFR-SEC |
+| TC-INV-20 | Cost and supplier are corrected on a never-sold opening-stock phone and the batch total follows; the same request is refused for a purchased phone and for an opening-stock phone that was once sold | I | FR-INV |
+| TC-SAL-33 | A sale entered again after a restore, with the printed number as its paper invoice number, is found by that printed number in sales search and when starting a return | I, E | FR-SAL, FR-RET |
 
 ### Cross-cutting
 

@@ -96,14 +96,14 @@ stateDiagram-v2
     Quarantined --> ReturnedToSupplier: Supplier return
     ReturnedToSupplier --> InStock: Supplier return voided the same day
     ReturnedToSupplier --> Quarantined: Supplier return voided the same day
-    InStock --> Voided: Purchase voided the same day
+    InStock --> Voided: Purchase voided the same day, or opening-stock import undone
     ReturnedToSupplier --> [*]
     Voided --> [*]
 ```
 
 | ID | Requirement |
 |---|---|
-| FR-INV-001 | A device is in exactly one of: `In Stock`, `Sold`, `Quarantined`, `Written Off`, `Returned to Supplier`, `Voided`. Voided means the purchase the phone came from was voided on the day it was entered (§7.4): the phone counts in no figure and is shown only to the Owner |
+| FR-INV-001 | A device is in exactly one of: `In Stock`, `Sold`, `Quarantined`, `Written Off`, `Returned to Supplier`, `Voided`. Voided means the purchase the phone came from was voided on the day it was entered (§7.4), or its opening-stock import was undone (FR-MIG-013): the phone counts in no figure and is shown only to the Owner |
 | FR-INV-002 | Only the transitions in the diagram are allowed. Any other is refused (`INVALID_DEVICE_STATE`) |
 | FR-INV-003 | Every transition adds a device event: date, type, the document that caused it, from-status, to-status, user |
 | FR-INV-004 | The same device may be sold more than once over time (sold, returned, released, sold again). Each sale line keeps its own snapshot |
@@ -291,13 +291,14 @@ Phone rows (one per physical device, at least one):
 | IMEI | 15 digits, typed or scanned | No | FR-PUR-004 |
 | IMEI 2 | 15 digits, or empty to remove it | No | FR-PUR-004 |
 | Brand → Model → ROM → RAM → Colour → Region | pick | No | An existing active variant |
+| Cost; Supplier | money; pick, or none | No | Opening-stock phones only (FR-INV-025) |
 | Reason | text 1–300 | Yes | |
 
 | ID | Requirement |
 |---|---|
 | FR-INV-023 | A user with `inventory.adjust` can correct, after step-up and with a reason, the IMEI, the IMEI 2 and the variant of a phone that is In Stock or Quarantined and has never been on a sale. A phone that has been sold at any time keeps what its invoice shows (`DEVICE_NOT_CORRECTABLE`) |
 | FR-INV-024 | A corrected IMEI follows every rule of FR-PUR-004. The old number is kept in the phone's history and becomes free to be recorded on another phone |
-| FR-INV-025 | Purchase rate, cost, supplier and acquired date cannot be corrected this way. They are corrected by voiding the purchase on the day it was entered (§7.4) |
+| FR-INV-025 | For a **purchased** phone, the purchase rate, cost and supplier cannot be corrected this way; they are corrected by voiding the purchase on the day it was entered (§7.4). **Δ C-38** For an **opening-stock** phone that has never been sold, the same correction may also change its cost (> 0) and its supplier (an active supplier, or none), because no purchase and no payment depend on them; the batch's total follows. The acquired date is never corrected |
 | FR-INV-026 | Each correction adds a "Details corrected" entry to the phone's timeline and an audit entry with the old and new values and the reason |
 
 ### 8.4 Changing a target price
@@ -432,7 +433,7 @@ stateDiagram-v2
 
 | ID | Requirement |
 |---|---|
-| FR-SAL-024 | Sales history: search by invoice, customer, mobile, model, IMEI; filter by status, date range; columns Invoice / customer, Date, Product / IMEI, Amount, Status. Sales Staff see only sales they created (row rule in 09) |
+| FR-SAL-024 | Sales history: search by invoice (the system number or a paper invoice number), customer, mobile, model, IMEI; filter by status, date range; columns Invoice / customer, Date, Product / IMEI, Amount, Status. Sales Staff see only sales they created (row rule in 09) |
 | FR-SAL-025 | Sales CSV export needs `cost.view` and step-up |
 | FR-SAL-026 | Sale detail: cards Invoice total and status; Refunded and net revenue; Adjusted gross profit (`cost.view`); the invoice; Linked returns and exchanges (return, date, value, Cash refunded, exchange credit, replacement sale link); a notice when the sale is a replacement |
 
@@ -563,6 +564,10 @@ Used at go-live and afterwards for bulk loading. The file formats and the cutove
 | FR-MIG-010 | Each import batch records its status (validated, imported, failed), start and end time, and counts of rows saved, errors and warnings. The error report of a failed run can be downloaded again |
 | FR-MIG-011 | Opening-stock devices appear in stock reports with source "Opening stock" and their batch number. They do not appear in the Purchase Report or the Daily Payment Summary |
 | FR-MIG-012 | Uploaded import files and their error reports can be downloaded only by an Owner, after step-up. They are deleted 30 days after the import; the batch record with its fingerprint and counts stays |
+| FR-MIG-013 | **Δ C-38** The Owner can undo an imported opening-stock batch, after step-up and with a reason, at any time while every phone of the batch is still In Stock with nothing recorded on it since the import (`IMPORT_NOT_VOIDABLE`, stating how many phones prevent it) |
+| FR-MIG-014 | Undoing a batch marks it "Voided" in the import history; its phones → Voided and count in no figure; their IMEIs become free. Suppliers and catalog items the import created stay. A corrected file, or the same file, can then be imported |
+| FR-MIG-015 | Supplier, catalog and customer imports never change an existing record. A row identical to an existing record is skipped and counted as "already present"; a row with the same name or mobile as an existing record but other details is an error that names the difference |
+| FR-MIG-016 | A CSV file must be UTF-8 (with or without a byte-order mark); any other encoding is refused (`IMPORT_ENCODING`) with the instruction to save the file as "CSV UTF-8". Names in Bangla are loaded unchanged |
 
 ## 13. Calculations
 
@@ -737,6 +742,8 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `IMPORT_INVALID` | 422 | The file has errors. Download the error report, correct the rows and try again. |
 | `IMPORT_DUPLICATE` | 409 | This file has already been imported. |
 | `IMPORT_TOO_LARGE` | 413 | The file is too large. Split it into files of at most 5,000 rows. |
+| `IMPORT_ENCODING` | 422 | The file is not in UTF-8. In Excel choose Save As → "CSV UTF-8" and try again. |
+| `IMPORT_NOT_VOIDABLE` | 409 | This import can no longer be undone, because some of its phones have been sold or changed. |
 | `SUPPLIER_UNKNOWN` | 409 | This device has no recorded supplier and cannot be returned to one. |
 | `PURCHASE_NOT_VOIDABLE` | 409 | This purchase can no longer be undone. A purchase can be voided only on the day it was entered and while all its phones are untouched in stock. |
 | `SUPPLIER_RETURN_NOT_VOIDABLE` | 409 | This supplier return can no longer be undone. It can be voided only on the day it was entered. |

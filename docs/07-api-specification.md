@@ -216,7 +216,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-INV-14 | `PUT /stock-verifications/{id}/scans` | Replace the scanned IMEI list; returns the comparison | `inventory.adjust` | | FR-INV-019, 020 |
 | API-INV-15 | `POST /stock-verifications/{id}/close` | Close and store the result | `inventory.adjust` | | FR-INV-021 |
 | API-INV-16 | `GET /devices/imei-check?imei=` | For the purchase scan field: is this IMEI well-formed and not yet recorded? Returns `{ "valid", "available" }` and nothing else | `purchase.create` | | FR-PUR-017 |
-| API-INV-17 | `POST /devices/{id}/corrections` | Correct the IMEI, IMEI 2 or variant of a phone that has never been sold ⚿ | `inventory.adjust` | ✔ | FR-INV-023 to 026 |
+| API-INV-17 | `POST /devices/{id}/corrections` | Correct the IMEI, IMEI 2 or variant of a phone that has never been sold; for an opening-stock phone also its cost and supplier ⚿ | `inventory.adjust` | ✔ | FR-INV-023 to 026 |
 | API-INV-18 | `POST /devices/{id}/target-price` | Change the target price of one unsold phone ⚿ | `inventory.adjust` | ✔ | FR-INV-027, 029, 030 |
 
 ### 2.7 Purchases (`PUR`)
@@ -267,6 +267,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-MIG-01 | `POST /imports/{kind}?dryRun=true\|false` | Import a file (multipart) ⚿. `kind` is `suppliers`, `catalog`, `customers`, `opening-stock`. Opening stock also takes the form field `countedOn` | owner | ✔ | FR-MIG-001 to 009 |
 | API-MIG-02 | `GET /imports` | Import history with status and counts | owner | | FR-MIG-010 |
 | API-MIG-03 | `GET /imports/{id}` | One batch: summary, counts, link to its error report | owner | | FR-MIG-010 |
+| API-MIG-04 | `POST /imports/{id}/void` | Undo an imported opening-stock batch ⚿; body `{ "reason" }` | owner | ✔ | FR-MIG-013, 014 |
 
 ### 2.11 Operations (outside `/api/v1`)
 

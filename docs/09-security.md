@@ -119,7 +119,7 @@ Some actions need the password again even inside a valid session, because a sess
 |---|---|
 | How | `POST /auth/step-up` with the current password sets `sessions.stepped_up_at` |
 | Valid for | 10 minutes |
-| Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return, void of a purchase or supplier return, device correction, target-price change, editing a variant that has phones; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import; customer redaction; ending other sessions; regenerating backup codes |
+| Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return, void of a purchase or supplier return, device correction, target-price change, editing a variant that has phones; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import and the undoing of one; customer redaction; ending other sessions; regenerating backup codes |
 | When missing | `403 STEP_UP_REQUIRED`; the web app asks for the password and repeats the request with the same idempotency key |
 | Not required for | Sales, purchases, customer edits, reading anything |
 | Asked every time | Creating or editing a user, resetting a password or an authenticator, releasing a paused account. The request itself carries the password; the 10-minute window does not cover these, so an Owner who re-entered the password for a refund and stepped away has not left user management open |
@@ -203,7 +203,7 @@ Rules:
 - **V1 staff** always have `sales.create` and may additionally have `purchase.create`. The v1 user form exposes exactly one switch, "Allow purchase entry", as the demo does. The v1 API rejects any attempt to grant staff anything else.
 - The other permissions exist so that a future "manager" account needs data, not code. Before any staff account is given a third permission, the field matrix (§3.3) and the sort and filter rules (§3.5) are re-tested for that combination.
 
-**Role-only actions (SEC-12).** These are checked by `role = owner`, not by a permission, and can never be delegated: changing a customer's active status; customer redaction; imports; outage sales; backdating a purchase, return, supplier return or stock action; reading import files; managing one's own second factor. Everything else is checked by permission. No other document may say "Owner only" for an action that is not on this list.
+**Role-only actions (SEC-12).** These are checked by `role = owner`, not by a permission, and can never be delegated: changing a customer's active status; customer redaction; imports and the undoing of an import; outage sales; backdating a purchase, return, supplier return or stock action; reading import files; managing one's own second factor. Everything else is checked by permission. No other document may say "Owner only" for an action that is not on this list.
 
 ### 3.2 Role × action matrix
 
@@ -366,7 +366,7 @@ Related controls against misrecording:
 | IMEI search, sellable lookup, IMEI check | 120 per minute |
 | List and detail reads | 600 per minute |
 | Exports | 10 per 10 minutes; 100,000 rows per export |
-| Imports | 10 per hour |
+| Imports | Dry runs 60 per hour; real imports 10 per hour (a stock file is usually corrected through many dry runs on cutover night) |
 | Approvals requested | 10 per 10 minutes |
 | Policy-violation reports (unauthenticated) | 60 per minute per address; body at most 8 KB |
 

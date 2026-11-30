@@ -162,7 +162,7 @@ Use point-in-time recovery when the fault time is known and within 7 days. Other
 5. Compare with the Owner: last invoice number, count of devices In Stock, and available stock value.
 6. Point `DATABASE_URL` at the restored instance and restart `api` and the worker.
 7. Run the smoke tests. Remove maintenance mode.
-8. List the transactions entered after the recovery point from the paper outage book (§11) and re-enter them: sales as outage sales, purchases and returns with their real dates. If a customer was redacted after the recovery point, redact them again. **Invoice numbers:** invoices printed after the recovery point exist on paper but not in the database, and the restored counter would issue the same numbers again. Before the first new sale the Owner sets the next invoice number, in Settings, above the highest number ever printed; each lost sale is re-entered as an outage sale with its printed number as the paper invoice number. Write a restore marker (date and time of the recovery point and of the restore) to the backup bucket, so the audit digest check (§5.4) skips the days in between.
+8. List what was entered after the recovery point. After a point-in-time restore the list comes from the faulty instance, which still holds those entries: export its sales, purchases, returns, stock actions, corrections and price changes dated after the recovery point. (The paper outage book covers only sales made on paper. After a restore from the nightly dump there is no such list: see RISK-21.) Re-enter them in this order, because each depends on the one before: purchases with their real dates; then sales as outage sales, each with its printed invoice number as the paper invoice number so the customer's invoice still finds it; then returns and exchanges; then stock actions, corrections and price changes. If a customer was redacted after the recovery point, redact them again. **Invoice numbers:** invoices printed after the recovery point exist on paper but not in the database, and the restored counter would issue the same numbers again. Before the first new sale the Owner sets the next invoice number, in Settings, above the highest number ever printed; each lost sale is re-entered as an outage sale with its printed number as the paper invoice number. Write a restore marker (date and time of the recovery point and of the restore) to the backup bucket, so the audit digest check (§5.4) skips the days in between.
 9. Keep the faulty instance for 14 days for investigation, then delete it.
 10. Write the incident record: cause, time lost, data re-entered, follow-up actions.
 
@@ -334,7 +334,7 @@ The system needs an internet connection. This is the procedure when the system o
 
 ### 11.3 After the system is back
 
-1. The Owner writes the end time in the book.
+1. The Owner writes the end time in the book. Purchases received during the outage are entered first, with the date they arrived: a phone must be in stock in the system before its paper sale can be entered.
 2. Before any new sale, the Owner enters every paper sale as an **outage sale** (SRS FR-SAL-027): the real date, the paper number and the reason. The system gives each one a normal invoice number. Write that number beside the paper entry.
 3. If a paper sale cannot be entered because the phone shows as not In Stock, stop and resolve it with the paper book and the physical stock before continuing. If the phone is In Stock but something was recorded on it after the paper sale (for example it was written off as missing and then recovered), the sale is still accepted: the system dates it with that later event and keeps the paper date on the record and the invoice.
 4. Check: number of paper entries = number of outage sales entered; paper total = Daily Payment Summary for the outage date; the outage tray is empty.
@@ -345,6 +345,7 @@ The system needs an internet connection. This is the procedure when the system o
 | Rule | Reason |
 |---|---|
 | An outage sale is dated at most 7 days back. An older paper sale is still entered: the system dates it 7 days back and keeps the paper date beside it | Nobody, the developer included, can write a sale into the database by hand, so every paper sale must have a way in |
+| An outage sale records the Owner who entered it as the seller | The paper book keeps who really sold it. Staff do not see these sales in their own list |
 | Only the Owner can enter outage sales | They are backdated financial records |
 | If the outage runs past midnight, each sale keeps the date it was written | That is why outage sales carry their own date instead of today's |
 | The system invoice number follows entry order, not sale date | Invoice numbers stay gapless; the paper number and real date are on the record |

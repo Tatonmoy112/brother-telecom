@@ -124,6 +124,7 @@ Current count: 31 questions. 1 Open (Q-21: hosting, domain and budget). 30 close
 | D-29 | The Owner can void a customer return on the day it was entered, with a reason; an exchange is voided as a whole. Found by the edge-case review, stage 1 ([reviews/2026-11-30-edge-case-review.md](reviews/2026-11-30-edge-case-review.md)) | Project owner | 2026-11-30 |
 | D-30 | The Owner can void a purchase or a supplier return on the day it was entered, and can correct the IMEI, IMEI 2 or variant of a phone that has never been sold. Cost and supplier are corrected only by the same-day void. Edge-case review, stage 2 | Project owner | 2026-11-30 |
 | D-31 | The Owner can change the target price of one unsold phone or of every unsold phone of a variant; sold phones keep the price in force at their sale. Edge-case review, stage 2 | Project owner | 2026-11-30 |
+| D-32 | The Owner can undo an imported opening-stock batch while none of its phones has been touched, and can correct the cost or supplier of an opening-stock phone that has never been sold. A return of a phone sold before go-live is handled on paper, and the phone re-enters stock through a one-row opening-stock file. Loss of the whole provider account is an accepted risk (RISK-21). Edge-case review, stage 4 | Project owner | 2026-11-30 |
 
 D-15 and D-16 are the owner's account of what the client wants. They are treated as decided for planning, and they appear on the sign-off sheet so the client confirms them in writing.
 
@@ -172,6 +173,7 @@ The client approved the demo, not these changes. The last two columns are what t
 | C-35 | A saved purchase or supplier return cannot be undone | The Owner can void either on the day it was entered and enter it again | — | Safer behaviour | If a purchase or a return to a supplier was entered wrongly (for example a wrong price), the Owner can undo it the same day and enter it again |
 | C-36 | A phone's IMEI and model cannot be changed after the purchase is saved | The Owner can correct the IMEI or the model of a phone that has never been sold | — | Safer behaviour | If a phone's IMEI or model was typed wrongly, the Owner can correct it as long as the phone has not been sold |
 | C-37 | A phone's target price is fixed when it is purchased | The Owner can change the target price of unsold phones, one phone or a whole model variant at once | — | Safer behaviour | The Owner can change the target price of phones in stock when prices change. Phones already sold are not affected |
+| C-38 | (No demo equivalent: the demo started with empty stock) | An opening-stock import can be undone while untouched, and the cost or supplier of an opening-stock phone not yet sold can be corrected | Q-13 | Safer behaviour | If the opening stock file was loaded with mistakes, it can be undone and loaded again before those phones are sold, and the cost of a single phone can be corrected until it is sold |
 
 ## Part D. Project owner decisions still open
 

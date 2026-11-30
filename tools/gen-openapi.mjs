@@ -60,6 +60,7 @@ const bodies = {
   "API-PUR-06": "VoidRequest",
   "API-PUR-07": "VoidRequest",
   "API-INV-17": "DeviceCorrectionRequest",
+  "API-MIG-04": "VoidRequest",
   "API-INV-18": "TargetPriceRequest",
   "API-CAT-11": "TargetPriceRequest",
 };

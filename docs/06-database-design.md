@@ -364,7 +364,7 @@ The four attribute columns are stored trimmed: `CHECK (col = btrim(col))` on eac
 | cost_minor | bigint | no | `CHECK (> 0)` |
 | target_price_minor | bigint | no | `CHECK (> 0)` |
 | acquired_on | date | no | When the shop obtained the device. For a purchase: the purchase date. For opening stock: the date in the file, which may be long before the import |
-| status | text | no | `in_stock`, `sold`, `quarantined`, `written_off`, `returned_to_supplier`, `voided`. `voided` is final and means the purchase the phone came from was voided on the day it was entered; such a phone is counted nowhere and is seen only by the Owner |
+| status | text | no | `in_stock`, `sold`, `quarantined`, `written_off`, `returned_to_supplier`, `voided`. `voided` is final and means the purchase the phone came from was voided on the day it was entered, or the opening-stock import it came from was undone; such a phone is counted nowhere and is seen only by the Owner |
 | condition | text | no | default `new`; CHECK in (`new`) for v1 |
 | serial | text | yes | reserved |
 | notes | text | no | default `''` |
@@ -379,7 +379,7 @@ Constraints:
 
 Indexes: `(status, variant_id)`; `(variant_id)`; `(supplier_id, status)`; `(acquired_on) where status = 'in_stock'`; `(purchase_id)`; `(opening_batch_id)`; trigram on `code`.
 
-Three columns of a device can change after it is received, each only through its own Owner command (SRS §8.3, §8.4): `status` (always with an event), `variant_id` and `target_price_minor`. `cost_minor`, `supplier_id` and `acquired_on` never change; a wrong cost or supplier is corrected by voiding the purchase on the day it was entered (SRS §7.4).
+Three columns of a device can change after it is received, each only through its own Owner command (SRS §8.3, §8.4): `status` (always with an event), `variant_id` and `target_price_minor`. For a purchased phone, `cost_minor` and `supplier_id` never change; a wrong cost or supplier is corrected by voiding the purchase on the day it was entered (SRS §7.4). For an opening-stock phone that has never been sold, the Owner may also correct `cost_minor` and `supplier_id` (SRS §8.3): no purchase and no payment depend on them, and the batch's `total_cost_minor` is adjusted in the same transaction. `acquired_on` never changes.
 
 **TBL-device_imeis**
 
@@ -420,7 +420,7 @@ PK `id`. Partial unique `device_imeis_device_slot_uq` on `(device_id, slot) wher
 | `recovered` | `written_off` | `quarantined` |
 | `returned_to_supplier` | `in_stock` or `quarantined` | `returned_to_supplier` |
 | `return_voided` | `quarantined` or `in_stock` | `sold` |
-| `purchase_voided` | `in_stock` | `voided` |
+| `purchase_voided`, `opening_stock_voided` | `in_stock` | `voided` |
 | `supplier_return_voided` | `returned_to_supplier` | `in_stock` or `quarantined` |
 | `corrected` | `in_stock` or `quarantined` | the same status (a correction of IMEI or variant changes no status but takes the next `device_version`, so it has its place in the phone's history) |
 
@@ -554,7 +554,7 @@ Indexes: `(supplier_id)`; `(purchase_id)`; `(returned_on)`.
 | tax_minor | bigint | no | default 0; reserved; `CHECK (tax_minor = 0)` in v1 |
 | version | int | no | default 1; incremented on status change |
 
-Indexes: `(sold_on)`; `(sold_by, sold_on)` for the "own sales" row rule; `(customer_id, sold_on)`; `(status, sold_on)`; trigram on `invoice_no` and on `customer_phone`.
+Indexes: `(sold_on)`; `(sold_by, sold_on)` for the "own sales" row rule; `(customer_id, sold_on)`; `(status, sold_on)`; trigram on `invoice_no` and on `customer_phone`. A search by invoice number, and the lookup that starts a return, match `invoice_no` or `paper_invoice_no` (exact, through its unique index), so an invoice printed before a restore still finds the sale that was entered again for it.
 
 **TBL-sale_approvals** (approval of a below-limit staff sale, 09 §3.6)
 
@@ -753,13 +753,14 @@ One row per import attempt that reached validation. For `opening_stock` it is al
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | batch_no | text | no | UQ, `IMP-…`. Every attempt, including dry runs and failures, has one |
-| opening_no | text | yes | UQ where not null, `OPN-…`. Issued only when an opening-stock batch is really imported; this is the number shown as a device's source. `CHECK (opening_no is null or (kind = 'opening_stock' and status = 'imported'))` |
+| opening_no | text | yes | UQ where not null, `OPN-…`. Issued only when an opening-stock batch is really imported; this is the number shown as a device's source. `CHECK (opening_no is null or (kind = 'opening_stock' and status in ('imported', 'voided')))` |
 | kind | text | no | `suppliers`, `catalog`, `customers`, `opening_stock` |
 | file_name | text | no | As uploaded; display only |
 | file_sha256 | bytea | no | Fingerprint of the file content |
 | file_id | uuid | yes | FK files (stored copy of the upload) |
 | error_report_file_id | uuid | yes | FK files (the generated error report, when there were errors) |
-| status | text | no | `validated` (dry run passed), `imported`, `failed` |
+| status | text | no | `validated` (dry run passed), `imported`, `failed`, `voided` (an imported opening-stock batch the Owner has undone) |
+| voided_at, voided_by, void_reason | | yes | Set together when the batch is undone. `CHECK ((status = 'voided') = (voided_at is not null))`; `CHECK (status <> 'voided' or kind = 'opening_stock')` |
 | started_at | timestamptz | no | |
 | completed_at | timestamptz | yes | |
 | row_count | int | no | Data rows read |
@@ -849,7 +850,7 @@ Reconciliation assertions. The nightly job runs **every assertion in this table*
 | R-14 | `document_counters.next_value` is greater than the highest `invoice_seq` under the current prefix |
 | R-15 | Every device that is not voided has a `device_imeis` row in force with `slot = 1` |
 | R-16 | For every voided return: the refunds paid on it equal the reversals recorded on it; if it has a replacement sale, that sale is cancelled; and its sale line is either open or covered by a later return that is not voided |
-| R-17 | For every voided purchase: every device on it has status `voided`, every IMEI row of those devices is released, and its payments equal its reversals. For every voided supplier return: its refunds equal its reversals. No device has status `voided` unless its purchase is voided, and no IMEI row is released unless its device is voided or a correction event exists for it |
+| R-17 | For every voided purchase: every device on it has status `voided`, every IMEI row of those devices is released, and its payments equal its reversals. For every voided supplier return: its refunds equal its reversals. For every voided opening-stock batch: every device of it has status `voided` and its IMEI rows are released. No device has status `voided` unless its purchase or its opening-stock batch is voided, and no IMEI row is released unless its device is voided or a correction event exists for it |
 
 ## 7. Locking, isolation and concurrency
 
@@ -860,7 +861,7 @@ Isolation level for commands: `READ COMMITTED` with explicit row locks. Every co
 | Step | Lock | How |
 |---|---|---|
 | 0 | The request's idempotency key | Insert into `idempotency_keys` (§4.9). First statement of the transaction |
-| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange, a cancellation or the void of a return (the void of an exchange also locks the replacement sale: both rows in one statement, ordered by ID); the `purchases` row for the void of a purchase; the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR UPDATE`. For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
+| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange, a cancellation or the void of a return (the void of an exchange also locks the replacement sale: both rows in one statement, ordered by ID); the `purchases` row for the void of a purchase; the `import_batches` row for the undoing of an opening-stock import; the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR UPDATE`. For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
 | 2 | Every device involved | `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, in one statement |
 | 3 | The invoice counter | `UPDATE document_counters … RETURNING`. Taken after all other locks so it is held for the shortest time |
 
@@ -945,10 +946,10 @@ Rules:
 | `security_events` | `INSERT`, `DELETE` (the 90-day purge) |
 | `sales` | `INSERT`; `UPDATE (status, version)` |
 | `sale_lines` | `INSERT`; `UPDATE (closed_at, closed_reason)` |
-| `devices` | `INSERT`; `UPDATE (status, last_event_on, version, variant_id, target_price_minor)` |
+| `devices` | `INSERT`; `UPDATE (status, last_event_on, version, variant_id, target_price_minor, cost_minor, supplier_id)`. The last two are written only by the correction of an opening-stock phone; the service refuses them for a purchased phone and TC-INV-20 asserts it |
 | `sale_approvals` | `INSERT`; `UPDATE (used_at)`; `DELETE` (expired and unused only, by the purge) |
 | `document_counters` | `UPDATE (prefix, next_value)` |
-| `import_batches` | `INSERT`; `UPDATE (status, completed_at, success_count, error_count, warning_count, total_cost_minor, opening_no, file_id, error_report_file_id)` |
+| `import_batches` | `INSERT`; `UPDATE (status, completed_at, success_count, error_count, warning_count, total_cost_minor, opening_no, file_id, error_report_file_id, voided_at, voided_by, void_reason)` |
 | `files` | `INSERT`; `UPDATE (deleted_at)` |
 | `stock_verifications` | `INSERT`; `UPDATE (closed_at, expected_count, matched_count, missing_count, unexpected_count, changed_count, notes)` |
 | Master data: `users`, `business_settings`, `suppliers`, `customers`, `brands`, `models`, `variants` | `INSERT`, `UPDATE` (`business_settings`: `UPDATE` only) |

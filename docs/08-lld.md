@@ -418,13 +418,13 @@ New in production (C-36). Corrects what was recorded about a phone that has neve
 |---|---|---|
 | 0 | Guard: `inventory.adjust`, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
 | 1 | `lockDevices([id])`. Status `in_stock` or `quarantined`; no `sale_lines` row exists for the device, open or closed | `NOT_FOUND`, `DEVICE_NOT_CORRECTABLE` |
-| 2 | At least one of `imei1`, `imei2`, `variantId` differs from the stored value; reason not blank. Each new IMEI passes `isValidImei`; the two IMEIs differ; IMEI 1 cannot be removed, IMEI 2 can (`null`) | `VALIDATION_FAILED`, `IMEI_INVALID` |
+| 2 | At least one of `imei1`, `imei2`, `variantId`, `costMinor`, `supplierId` differs from the stored value; reason not blank. Each new IMEI passes `isValidImei`; the two IMEIs differ; IMEI 1 cannot be removed, IMEI 2 can (`null`). `costMinor` (≥ 1) and `supplierId` (an active supplier, or `null` for unknown) are accepted only when the device's `source` is `opening_stock` | `VALIDATION_FAILED`, `IMEI_INVALID`, `DEVICE_NOT_CORRECTABLE`, `SUPPLIER_INACTIVE` |
 | 3 | New variant, if given: it, its model and its brand are active | `CATALOG_INACTIVE` |
 | 4 | For each changed slot: release the row in force (`UPDATE device_imeis SET released_at = now() WHERE device_id = $1 AND slot = $2 AND released_at IS NULL`), then insert the new row | `IMEI_EXISTS` (unique index) |
-| 5 | `UPDATE devices SET variant_id = …, version = version + 1 RETURNING version`; insert a `device_events` row of type `corrected` (status unchanged, `event_on` = the device's `last_event_on`, `ref_type` `correction`) | |
+| 5 | `UPDATE devices SET variant_id = …, cost_minor = …, supplier_id = …, version = version + 1 RETURNING version` (only the fields given); when the cost changed, `UPDATE import_batches SET total_cost_minor = total_cost_minor + (new − old)` for the phone's batch, so reconciliation R-01 still holds; insert a `device_events` row of type `corrected` (status unchanged, `event_on` = the device's `last_event_on`, `ref_type` `correction`) | |
 | 6 | Audit `device.correct` with the reason, `before` and `after` limited to the changed fields | |
 
-Cost, supplier, target price at purchase and acquired date are not touched. Every lookup by IMEI in this document reads rows in force (`released_at IS NULL`), so the old number no longer finds the phone and may be recorded on another one.
+For a purchased phone, cost and supplier are never touched here. The acquired date and the target price recorded at purchase are never touched for any phone. Every lookup by IMEI in this document reads rows in force (`released_at IS NULL`), so the old number no longer finds the phone and may be recorded on another one.
 
 ### 4.5 Target price — API-INV-18, API-CAT-11
 
@@ -531,13 +531,13 @@ Exports run in a `Db.snapshot` and stream rows from a cursor through the CSV wri
 | Step | Detail |
 |---|---|
 | 1 | Guard: role Owner. Parse the file (CSV or XLSX) into rows with line numbers |
-| 2 | Validate each row with the same schema and domain functions as the matching screen; collect all errors |
+| 2 | Validate each row with the same schema and domain functions as the matching screen; collect all errors. A 14-digit IMEI gets the message that a leading zero may have been dropped by the spreadsheet. For supplier, catalog and customer files, each row is compared with what exists: identical to an existing record → skipped and counted as "already present"; same name or mobile as an existing record but other details → an error naming the difference. An import never overwrites a record |
 | 3 | Dry run: return the error report and counts; write nothing |
 | 4 | Real run with errors: `IMPORT_INVALID` with the report; write nothing |
 | 5 | Store the uploaded file in object storage (before any transaction; document 06 §7.1) |
 | 6 | Real run without errors, in one transaction with the import timeouts: insert the `files` row and the `import_batches` row (`IMP-` number); suppliers, catalog and customers through the master-data services; opening stock follows §8.1; set the batch `imported` with its counts; audit `import.<kind>` with file name, fingerprint and counts. The stored idempotent response holds the batch ID and counts only |
 
-Before step 1 the upload is checked: size ≤ 5 MB (`IMPORT_TOO_LARGE`); the SHA-256 of the content is computed; if an `imported` batch of the same kind has that fingerprint the request is refused (`IMPORT_DUPLICATE`). XLSX files are read with a streaming parser limited to the first sheet, 5,000 data rows, 20 columns, 1,000 characters per cell and 50 MB of decompressed content; a file beyond any limit is refused without being loaded into memory.
+Before step 1 the upload is checked: size ≤ 5 MB (`IMPORT_TOO_LARGE`); a CSV must be valid UTF-8, with or without a byte-order mark (`IMPORT_ENCODING`, with the instruction to save as "CSV UTF-8"); the SHA-256 of the content is computed; if an `imported` batch of the same kind has that fingerprint the request is refused (`IMPORT_DUPLICATE`). XLSX files are read with a streaming parser limited to the first sheet, 5,000 data rows, 20 columns, 1,000 characters per cell and 50 MB of decompressed content; a file beyond any limit is refused without being loaded into memory.
 
 A dry run inserts an `import_batches` row with status `validated` or `failed` in its own short transaction, so the history shows every attempt. A failed real run rolls back all business rows and then records the batch as `failed` in a separate transaction. Every attempt has its own `IMP-` number. Parsing and row validation (steps 1 to 4) run outside any transaction.
 
@@ -556,6 +556,22 @@ Opening stock does **not** call `PurchasingService.create`. It creates no purcha
 | 7 | `Numbering.next('opening')` → `opening_no`; set it with `total_cost_minor`, `success_count`, `status = 'imported'`; audit `import.opening_stock` | `IMPORT_DUPLICATE` (partial unique index, raised here because it covers imported rows only) |
 
 At 5,000 rows this is about 10,000 device and IMEI inserts in 20 chunked statements, which fits one transaction comfortably. The reconciliation in document 12 §7 compares the batch totals with the file.
+
+### 8.2 `ImportsService.voidOpeningStock` — API-MIG-04
+
+New in production (C-38). Undoes an imported opening-stock batch, so a corrected file can be imported instead. It replaces a database restore as the way back on cutover night.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 0 | Guard: role Owner, step-up. Idempotency. Runs with the import timeouts | `FORBIDDEN`, `STEP_UP_REQUIRED` |
+| 1 | Lock the `import_batches` row (the command's one existing row). Kind `opening_stock`, status `imported` | `NOT_FOUND`, `IMPORT_NOT_VOIDABLE` |
+| 2 | `Inventory.lockDevices(all devices of the batch)`, in chunks of 500 in ID order. Each must be `in_stock` with `version = 1`: nothing has been recorded on it since the import. There is no same-day limit | `IMPORT_NOT_VOIDABLE` (with the number of phones that prevent it and the first twenty) |
+| 3 | Reason not blank | `VALIDATION_FAILED` |
+| 4 | `UPDATE import_batches SET status = 'voided', voided_at = now(), voided_by, void_reason` | |
+| 5 | For each device: `Inventory.transition(device, 'opening_stock_voided', acquired_on, ref)` → `voided`; release its `device_imeis` rows | |
+| 6 | Audit `import.void` with the reason and `after: {batchNo, openingNo, deviceCount, totalCost}` | |
+
+No payment is involved: opening stock never had one. Suppliers and catalog items the import created stay. The same file can be imported again, because the fingerprint rule covers batches whose status is `imported`.
 
 ## 9. Scheduled jobs (worker)
 

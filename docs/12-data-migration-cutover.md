@@ -29,7 +29,8 @@ Imports are run by the developer with the Owner, from an Owner-only import scree
 - Mobile numbers are normalised before checking: spaces and `( ) + . -` removed, a leading `880` replaced with `0`. A valid number matches `01[3-9]` followed by 8 digits.
 - Money is entered in taka with at most 2 decimals and stored as whole poisha.
 - Dates are `DD/MM/YYYY` or Excel dates, and may not be in the future.
-- Running the same file twice does not create duplicates. Master-data files report every row as already present. An opening-stock file that was already imported is refused outright, because the system remembers the fingerprint of every imported file.
+- Running the same file twice does not create duplicates: a file that was already imported is refused outright, whatever its kind, because the system remembers the fingerprint of every imported file. In a new supplier, catalog or customer file, a row identical to an existing record is skipped and counted as "already present"; a row with the same name or mobile but other details is an error. An import never changes an existing record.
+- CSV files must be saved as **"CSV UTF-8"**. A file in any other encoding is refused, because it would corrupt names written in Bangla.
 - Limits: 5 MB and 5,000 data rows per file. A larger stock is split into several files; each is imported and reconciled on its own.
 - Every attempt, including dry runs and failures, is kept in the import history with its status, counts and error report.
 
@@ -128,7 +129,7 @@ Errors (block the import):
 | Check | Message states |
 |---|---|
 | Required cell empty | Which column |
-| IMEI not 15 digits or fails the check digit | The value found |
+| IMEI not 15 digits or fails the check digit | The value found. For 14 digits: that the spreadsheet may have dropped a leading zero |
 | IMEI repeated in the file, in either column | Both row numbers |
 | IMEI already recorded in the system, in either slot | The existing device |
 | Supplier not found and no mobile or address given | The supplier name |
@@ -255,11 +256,25 @@ The signed record lists each figure, who checked it and when. It is kept with th
 | When | Trigger | Action |
 |---|---|---|
 | During import | Dry run cannot be made clean, or the import fails | Nothing was saved. Fix the file and run again. If it cannot be fixed that evening, postpone go-live; the shop trades the old way next day |
-| After import, before the first sale | Reconciliation fails | Restore the `pre-opening-stock` snapshot, correct the file, import again |
+| After import, before any of its phones is touched | Reconciliation fails | **Undo the import** (Import history → Undo, Owner, with a reason), correct the file, import again. This takes minutes. The `pre-opening-stock` snapshot is the last resort if the undo cannot be used |
 | Day 0, system unusable | Fault that cannot be fixed within 1 hour | Follow the outage procedure in document 11 §11: trade from the paper outage book, then the Owner enters each paper sale as an outage sale with its real date |
 | Days 1–14, serious fault | Wrong totals, lost data, or repeated outages | Decide with the client: fix forward, or stop using the system. If stopped, export the Sales, Purchase and Stock Summary reports to Excel so no trading record is lost, and trade on paper until a new date is set |
 
-A phone imported by mistake, or with a wrong cost, is corrected after go-live by a stock adjustment (write-off), or by a supplier return when it has a supplier. Before the first sale it is simpler to restore the snapshot and import a corrected file.
+Mistakes found in opening stock after go-live:
+
+| Mistake | Correction |
+|---|---|
+| Wrong IMEI, IMEI 2 or model of a phone not yet sold | Correct the phone (SRS §8.3) |
+| Wrong cost or supplier of a phone not yet sold | Correct the phone; for opening stock the cost and supplier can be corrected too |
+| Wrong target price | Change the target price (SRS §8.4) |
+| A phone in the file that the shop does not have | Write it off; this is a real stock loss and is reported as one |
+| The whole file was wrong and none of its phones has been touched | Undo the import and import the corrected file |
+
+A write-off or a supplier return is never used to correct a typing mistake: the first records a loss that did not happen and the second a refund that was never received.
+
+### 8.1 Phones sold before the system existed
+
+A customer may bring back a phone that was sold before go-live. The system holds no sale for it, so it cannot record that return. The refund is decided and paid as the shop did before, and noted in the day's cash count, because it will not appear in the Daily Payment Summary. If the phone goes back on the shelf, the Owner loads it with a one-row opening-stock file at its original cost, after which it is sold through the system like any other phone. This is expected to fade out within the first months.
 
 ## 9. Responsibilities
 

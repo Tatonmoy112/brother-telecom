@@ -1562,7 +1562,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_inv_17
-      summary: "Correct the IMEI, IMEI 2 or variant of a phone that has never been sold"
+      summary: "Correct the IMEI, IMEI 2 or variant of a phone that has never been sold; for an opening-stock phone also its cost and supplier"
       tags: ["Inventory"]
       x-api-id: API-INV-17
       x-permission: "inventory.adjust"
@@ -2292,6 +2292,35 @@ paths:
               schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
+  "/imports/{id}/void":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_mig_04
+      summary: "Undo an imported opening-stock batch; body { \"reason\" }"
+      tags: ["Import"]
+      x-api-id: API-MIG-04
+      x-permission: "owner"
+      x-step-up: true
+      x-requirements: "FR-MIG-013, 014"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoidRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     sessionCookie:
@@ -2743,7 +2772,7 @@ components:
       properties:
         reason: { type: string, minLength: 1, maxLength: 300 }
     DeviceCorrectionRequest:
-      description: At least one of imei1, imei2 and variantId must differ from the stored value. imei2 null removes the second IMEI.
+      description: At least one field other than reason must differ from the stored value. imei2 null removes the second IMEI. costMinor and supplierId are accepted only for an opening-stock phone; supplierId null means unknown.
       type: object
       additionalProperties: false
       required: [reason]
@@ -2751,6 +2780,8 @@ components:
         imei1: { type: string, pattern: "^[0-9]{15}$" }
         imei2: { type: [string, "null"], pattern: "^[0-9]{15}$" }
         variantId: { type: string, format: uuid }
+        costMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
+        supplierId: { type: [string, "null"], format: uuid }
         reason: { type: string, minLength: 1, maxLength: 300 }
     TargetPriceRequest:
       type: object

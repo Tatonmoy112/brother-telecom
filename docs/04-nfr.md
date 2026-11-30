@@ -39,7 +39,7 @@ Unless stated, performance targets are measured at the server on the production-
 | ID | Requirement | Target | How verified |
 |---|---|---|---|
 | NFR-AVL-01 | The system is available during shop hours | ≥ 99.0% per month during shop hours (09:00–23:00, about 420 hours a month, so at most about 4 hours of unplanned downtime). This is what one application server with a 4-hour recovery time can honestly meet: a single serious failure uses the whole month's allowance | Uptime monitor report |
-| NFR-AVL-02 | Data loss after a failure is bounded (recovery point) | ≤ 15 minutes | Database point-in-time recovery enabled; restore drill |
+| NFR-AVL-02 | Data loss after a failure is bounded (recovery point) | ≤ 15 minutes for every failure the provider can recover from. If the whole provider account is lost, recovery is from the nightly off-site backup and up to one trading day of entries is lost (accepted risk RISK-21, document 13) | Database point-in-time recovery enabled; restore drill |
 | NFR-AVL-03 | Service is restored after a failure (recovery time) | ≤ 4 hours | Timed restore drill |
 | NFR-AVL-04 | Planned maintenance does not interrupt trading | Done outside shop hours; ≤ 5 minutes of downtime per release | Release log |
 | NFR-AVL-05 | The user knows when the connection is lost | A visible "connection lost" state within 5 s; no form data is lost; the save can be retried | Playwright test with the network cut |
