@@ -2,6 +2,8 @@
 
 This document is the single home of the HTTP interface between the web application and the API. The machine-readable contract is [api/openapi.yaml](api/openapi.yaml); request and response types are implemented once as Zod schemas in `packages/contracts` and the OpenAPI file is generated from them during the build. If this document and the generated file disagree, the schemas win and this document is corrected.
 
+There is one source at a time, and CI enforces it. **Until milestone M0** no schemas exist, so the source is the endpoint table in §2: `pnpm docs:openapi` generates the file from it and CI fails if the committed file differs. **From M0** the source is `packages/contracts`: the same command generates the file from the schemas, the same CI check applies, and the table in §2 is checked against the generated file instead of feeding it.
+
 Requirements come from [03-srs.md](03-srs.md); permissions from [09-security.md](09-security.md); tables from [06-database-design.md](06-database-design.md).
 
 ## 1. Conventions

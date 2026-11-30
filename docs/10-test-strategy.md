@@ -421,11 +421,13 @@ Milestones are defined in [13-delivery-plan.md](13-delivery-plan.md). Each modul
 
 | Stage | Entry | Exit |
 |---|---|---|
-| Module complete | Requirements for the module reviewed; endpoints in the OpenAPI file | All TC for the module automated and passing; no open Critical or High defect; module rows in the traceability matrix have a passing TC |
+| Module complete | Requirements for the module reviewed; endpoints in the OpenAPI file | `tools/test-floor.json` raised to the new number of test files in the same pull request; all TC for the module automated and passing; no open Critical or High defect; module rows in the traceability matrix have a passing TC |
 | Integration complete | All modules complete | Concurrency suite passes 20 consecutive runs; differential run has no unexplained difference; reconciliation passes on the large seed |
 | Release candidate | Integration complete; deployed to staging | Full e2e and visual suites pass; load and restore drill meet [04-nfr.md](04-nfr.md); security checks in [09-security.md](09-security.md) pass; no open Critical or High; Medium defects agreed with the client |
 | UAT | Release candidate accepted; client data loaded on staging | Every scenario in section 6 passed and signed by the client; open questions in document 14 answered or default accepted |
 | Go-live | UAT signed | Cutover checklist in [12-data-migration-cutover.md](12-data-migration-cutover.md) complete; production smoke check passes; first nightly reconciliation passes |
+
+**No level passes empty.** `pnpm test:floor` fails when the number of unit, integration or end-to-end test files is below the floor in `tools/test-floor.json`. The floor starts at 0 for the empty skeleton, rises with every module, and is never lowered. The end-to-end job in CI is skipped only while its floor is 0; Playwright itself fails when it finds no tests.
 
 Coverage targets: 100% of statements in `packages/domain`; every endpoint in the OpenAPI file has at least one success, one validation, one permission and one audit test; every `FR-` has at least one `TC-`.
 

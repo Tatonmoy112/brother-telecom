@@ -150,6 +150,7 @@ What keeps the system easy to grow:
 | Errors returned to the browser carry a code and message only, never a stack trace or SQL | Single exception filter; document 08 §1.5 |
 | Dependencies are pinned to exact versions, installed from the lockfile, audited, and not installed until 7 days after publication | `saveExact`, `--frozen-lockfile`, `pnpm audit`, `minimumReleaseAge` in `pnpm-workspace.yaml` |
 | Install scripts of dependencies do not run unless listed | `allowBuilds` in `pnpm-workspace.yaml` |
+| GitHub Actions are referenced by full commit hash, with the release in a comment. Container images are referenced by tag and digest | Review; Dependabot updates both |
 | The application database account cannot alter schema or change audit rows | Database roles; document 06 §8 |
 
 ## 8. Errors and logging
@@ -179,7 +180,8 @@ What keeps the system easy to grow:
 | Contract first: write the schema in `@bt/contracts`, then the endpoint, then the screen | Review |
 | Errors use the problem format and codes of document 07 §1.4 | Exception filter; integration tests |
 | Mutating `POST` endpoints require `Idempotency-Key`; master-data `PATCH` requires `If-Match` | Interceptor; integration tests |
-| No breaking change to a response without a coordinated release | OpenAPI diff in CI (M0); review |
+| The committed OpenAPI file always matches its source | CI regenerates it and fails on any difference. Until milestone M0 the source is the endpoint table in document 07; from M0 it is the schemas in `@bt/contracts`, and the table is then generated from them |
+| No breaking change to a response without a coordinated release | Review of the OpenAPI diff in the pull request |
 
 ## 11. Testing
 
@@ -190,6 +192,7 @@ What keeps the system easy to grow:
 | A bug fix starts with a failing test | Review |
 | Coverage in `@bt/domain` is at least 90% (threshold switched on with the first domain code) | Vitest coverage threshold |
 | No skipped or focused tests on the release branch | `forbidOnly` in Playwright; review |
+| A test level cannot pass by being empty | `pnpm test:floor`: the number of unit, integration and end-to-end test files must be at or above `tools/test-floor.json`. Playwright runs without `--pass-with-no-tests`. The floor is raised in the pull request that adds tests and is never lowered |
 | Tests do not depend on each other or on the real clock | Review; injected clock |
 
 Test levels and the catalogue are in [10-test-strategy.md](10-test-strategy.md).
@@ -206,6 +209,45 @@ Test levels and the catalogue are in [10-test-strategy.md](10-test-strategy.md).
 | The pull request names the requirement it implements | PR template |
 
 Allowed commit types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+
+### 12.1 Branch protection for `v2`
+
+Set by the repository owner on GitHub (Settings → Branches, or the command below). It is not something a commit can do.
+
+| Setting | Value |
+|---|---|
+| Require a pull request before merging | On |
+| Required status checks | `Format, lint, typecheck, unused code, docs`; `Unit and integration tests`; `Build`; `End-to-end tests`; `CodeQL`; `Secret scan`; `Dependency audit` |
+| Require branches to be up to date | On |
+| Required approvals | 1 once a second person is on the team. With one developer, set 0: GitHub does not let an author approve their own pull request, so 1 would block every merge |
+| Allow force pushes, allow deletions | Off |
+| Apply to administrators | On |
+
+```bash
+gh api -X PUT repos/Tatonmoy112/brother-telecom/branches/v2/protection --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": [
+      "Format, lint, typecheck, unused code, docs",
+      "Unit and integration tests",
+      "Build",
+      "End-to-end tests",
+      "CodeQL",
+      "Secret scan",
+      "Dependency audit"
+    ]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": { "required_approving_review_count": 0 },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+```
+
+`main` gets the same protection with no required checks, so the confirmed demo cannot be changed by accident.
 
 ## 13. Documentation
 

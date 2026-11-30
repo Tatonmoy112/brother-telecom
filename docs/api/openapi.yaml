@@ -2122,6 +2122,14 @@ components:
         discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
         payment: { $ref: "#/components/schemas/PaymentInput" }
         exchangeReturnId: { type: [string, "null"], format: uuid }
+        outage:
+          description: Owner only. Enters a sale written on paper during an outage, with its real date.
+          type: object
+          required: [soldOn, paperInvoiceNo, reason]
+          properties:
+            soldOn: { $ref: "#/components/schemas/BusinessDate" }
+            paperInvoiceNo: { type: string, minLength: 1, maxLength: 30 }
+            reason: { type: string, minLength: 1, maxLength: 300 }
     InvoiceDocument:
       type: object
       required: [preview, invoiceNo, date, status, business, billTo, payment, lines, totals]

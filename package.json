@@ -21,10 +21,11 @@
     "knip": "knip",
     "docs:check": "node tools/check-docs.mjs docs",
     "docs:openapi": "node tools/gen-openapi.mjs",
-    "check": "prettier --check . && eslint . --max-warnings 0 && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/domain && tsc --noEmit -p packages/contracts && tsc --noEmit -p apps/api && tsc --noEmit -p apps/web && vitest run && knip && node tools/check-docs.mjs docs",
+    "check": "prettier --check . && eslint . --max-warnings 0 && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/domain && tsc --noEmit -p packages/contracts && tsc --noEmit -p apps/api && tsc --noEmit -p apps/web && vitest run && knip && node tools/check-docs.mjs docs && node tools/check-test-floor.mjs",
     "services:up": "docker compose -f infra/compose/docker-compose.yml up -d",
     "services:down": "docker compose -f infra/compose/docker-compose.yml down",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:floor": "node tools/check-test-floor.mjs"
   },
   "devDependencies": {
     "@bt/config": "workspace:*",

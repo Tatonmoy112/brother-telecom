@@ -1,5 +1,8 @@
 name: CI
 
+# Actions are pinned to full commit hashes (docs/16-engineering-standards.md, section 7).
+# The comment after each hash is the release it corresponds to; Dependabot keeps both current.
+
 on:
   pull_request:
   push:
@@ -20,9 +23,9 @@ jobs:
     name: Format, lint, typecheck, unused code, docs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -32,13 +35,20 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm knip
       - run: pnpm docs:check
+      - name: Test-count floor
+        run: pnpm test:floor
+      - name: OpenAPI file matches its source
+        run: |
+          pnpm docs:openapi
+          git diff --exit-code -- docs/api/openapi.yaml
 
   test:
     name: Unit and integration tests
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        # Same major as production (docs/17-tech-stack.md).
+        image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres_ci
@@ -54,9 +64,9 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres_ci@localhost:5432/brother_telecom_test
       DATABASE_MIGRATION_URL: postgres://postgres:postgres_ci@localhost:5432/brother_telecom_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -68,9 +78,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [quality, test]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -82,12 +92,26 @@ jobs:
     runs-on: ubuntu-latest
     needs: [build]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Browser install and application start-up are added in milestone M0, with the first spec.
-      - run: pnpm --filter @bt/web e2e
+      # Playwright fails when it finds no tests. It is skipped only while the e2e floor in
+      # tools/test-floor.json is 0, which is true until milestone M1 adds the first spec.
+      # From then on the floor is above 0 and this job must find and pass real tests.
+      - name: Read the e2e floor
+        id: floor
+        run: echo "e2e=$(node tools/check-test-floor.mjs --floor e2e)" >> "$GITHUB_OUTPUT"
+      - name: No end-to-end tests are required yet
+        if: steps.floor.outputs.e2e == '0'
+        run: echo "::notice::e2e floor is 0, so Playwright is not run. Raise tools/test-floor.json with the first spec."
+      # With the first spec, add here: start PostgreSQL, run migrations, seed, start api and web.
+      - name: Install browsers
+        if: steps.floor.outputs.e2e != '0'
+        run: pnpm --filter @bt/web exec playwright install --with-deps chromium
+      - name: Run end-to-end tests
+        if: steps.floor.outputs.e2e != '0'
+        run: pnpm --filter @bt/web e2e

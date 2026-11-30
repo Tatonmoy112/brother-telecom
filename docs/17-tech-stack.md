@@ -112,7 +112,7 @@ Known peer warning: `eslint-plugin-jsx-a11y` 6.10 declares support up to ESLint 
 
 | Technology | Purpose |
 |---|---|
-| GitHub Actions | CI (`ci.yml`) and security (`security.yml`) workflows |
+| GitHub Actions | CI (`ci.yml`) and security (`security.yml`) workflows; every action pinned to a commit hash |
 | CodeQL | Static security analysis |
 | gitleaks | Secret scanning of the full history |
 | `pnpm audit` | Known vulnerabilities in production dependencies |
