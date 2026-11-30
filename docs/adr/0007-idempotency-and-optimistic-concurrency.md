@@ -62,3 +62,7 @@ Transactional documents (purchases, sales, returns) are never edited, so they ne
 - ADR-0003, ADR-0005, ADR-0016
 - Documents 07 (header conventions, error codes), 08, 10 (replayed-key test)
 - NFR-AVL and NFR-USE categories; Q-19 (online only, safe retry)
+
+## Amendment, 2026-11-30: retry after a lost connection
+
+The database review (D-28) fixes one rule for a connection lost during a database switch-over (document 06 §7.1). The server retries a command once, on a fresh connection, **only when it carries an idempotency key**: if the first attempt had committed, the key replays its stored response. A request without a key is not retried by the server and returns `503`; a master-data edit that had in fact committed then answers `412` to the browser's repeat, and the screen reloads the record. The limit of three requests waiting on one key is counted in the API process. `Idempotency.run` is entered after the body is validated and never contains password hashing or a storage call.

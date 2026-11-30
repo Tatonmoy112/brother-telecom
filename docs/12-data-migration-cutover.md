@@ -84,7 +84,7 @@ Stock the shop already owns is loaded as an **opening-stock batch**. It is not a
 
 | Record | Value |
 |---|---|
-| `import_batches` | One per file: batch number `OPN-…`, stock-count date, file fingerprint, row counts, total cost |
+| `import_batches` | One per file: attempt number `IMP-…`, opening-stock number `OPN-…` once imported, stock-count date, file fingerprint, row counts, total cost |
 | `devices`, `device_imeis` | One device per row: status In Stock, source "opening stock", linked to the batch, with its cost, target price, **its own acquisition date** and, when known, its supplier |
 | `device_events` | "Opening stock" for each device, dated on its acquisition date |
 | `purchases`, `purchase_lines`, `payments` | **None** |

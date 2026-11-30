@@ -82,3 +82,7 @@ The owner requires the system to keep running if a database fails (decision D-20
 - Every provider account has a named holder and a break-glass holder, with multi-factor sign-in (document 11 §13; SEC-05).
 - Releases are pulled by the server; GitHub holds no credential that can sign in to it (SEC-19).
 - Real data is never placed in shared staging; rehearsals and restore drills use a temporary instance that is destroyed afterwards (SEC-13).
+
+## Amendment, 2026-11-30: database settings and set-up
+
+From the database review (D-28). The application role carries lock, statement, idle-transaction and transaction timeouts, set by migration (document 06 §7.1). The cluster must confirm a commit only after a standby has it; what the provider does when no standby is reachable is recorded when the provider is chosen (O-02). Every database is created with the built-in `C.UTF-8` locale so ordering is the same in development, CI and production. Creating the database, roles and extensions is an operator step before the first migration and part of the restore runbook (document 11 §3.1, §5.2).

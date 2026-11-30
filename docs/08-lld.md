@@ -30,29 +30,37 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 | Service | Method | Behaviour |
 |---|---|---|
-| `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error; retries up to 3 times on deadlock or serialisation failure. Idempotent commands use `Idempotency.run` instead, which wraps this |
-| `Clock` | `now()`, `today()` | Instant, and business date in Asia/Dhaka |
-| `Numbering` | `next(tx, key)`, `reserve(tx, key, n)` | `UPDATE document_counters SET next_value = next_value + n WHERE key = $1 RETURNING prefix, next_value − n, pad_width`; returns the formatted code or codes. Always called after all document and device locks, and across keys in the fixed order of document 06 §7 (`payment` last). The service asserts the order and throws in development if a command asks for counters out of order |
+| `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error; retries up to 3 times on deadlock or serialisation failure. Idempotent commands use `Idempotency.run` instead, which wraps this. On a lost connection, a server shutdown (`57P01`) or a read-only node (`25006`) the connection is destroyed; the command is retried once only when it carries an idempotency key, otherwise the request ends with `503` (document 06 §7.1) |
+| `Db` | `snapshot(fn)` | Runs `fn(tx)` in one `REPEATABLE READ, READ ONLY` transaction with the longer read timeout. Used by the Dashboard, reports and exports, whose statements must agree with each other |
+| `Clock` | `now()`, `today()` | Instant, and business date in Asia/Dhaka. A command reads `today()` once, at its start, and passes that date to every step |
+| `Numbering` | `nextInvoice(tx)` | `UPDATE document_counters SET next_value = next_value + 1 WHERE key = 'invoice' RETURNING prefix, next_value − 1, pad_width`. Gapless; always the last lock of a command (document 06 §7) |
+| `Numbering` | `next(tx, code)`, `reserve(tx, code, n)` | Every other display code: `nextval` of that code's sequence (document 06 §4.2), formatted with its prefix. `reserve` takes `n` values in one statement. No lock, no ordering rule; may be called at any point of a command |
 | `Audit` | `record(tx, {action, entityType, entityId, reference, reason?, before?, after?})` | Inserts into `audit_log` with actor, request ID and IP from the request context |
-| `Idempotency` | `run(key, route, requestHash, fn)` | Owns the transaction for every idempotent command. `requestHash` is SHA-256 over the method, the resolved path with its IDs, the query string and the body (for an upload, the file's own hash). Steps: (1) `BEGIN`; (2) `INSERT INTO idempotency_keys … ON CONFLICT (user_id, key) DO NOTHING RETURNING key`, which waits if another transaction holds the same key; (3) if no row was returned, the key already exists and is committed (at most 3 requests per user may wait on one key; more get `RATE_LIMITED`): `SELECT` it, return the stored status and body when route and hash match, otherwise `IDEMPOTENCY_CONFLICT`, and end; (4) otherwise call `fn(tx)`; (5) `UPDATE` the key row with the status and response; (6) `COMMIT`. If `fn` throws, the transaction rolls back and the reservation disappears with it, so the user can correct the request and send the same key again. A missing header is `IDEMPOTENCY_KEY_REQUIRED` |
+| `Idempotency` | `run(key, route, requestHash, fn)` | Owns the transaction for every idempotent command. `requestHash` is SHA-256 over the method, the resolved path with its IDs, the query string and the body (for an upload, the file's own hash). Steps: (1) `BEGIN`; (2) `INSERT INTO idempotency_keys … ON CONFLICT (user_id, key) DO NOTHING RETURNING key`, which waits if another transaction holds the same key; (3) if no row was returned, the key already exists and is committed (at most 3 requests per user may wait on one key, counted in the API process; more get `RATE_LIMITED`): `SELECT` it, return the stored status and body when route and hash match, otherwise `IDEMPOTENCY_CONFLICT`, and end; (4) otherwise call `fn(tx)`; (5) `UPDATE` the key row with the status and response; (6) `COMMIT`. If `fn` throws, the transaction rolls back and the reservation disappears with it, so the user can correct the request and send the same key again. A missing header is `IDEMPOTENCY_KEY_REQUIRED` |
 | `RequestContext` | `user`, `permissions`, `requestId`, `ip` | Set by the session guard |
 
-**Lock order.** Every command below takes locks in the order defined in [06-database-design.md](06-database-design.md) §7: idempotency key, existing document, devices by ID, counters. The step tables are written in that order. A change that would lock in another order is a design change and needs that section updated first.
+**Lock order.** Every command below takes locks in the order defined in [06-database-design.md](06-database-design.md) §7: idempotency key, the one existing row the command changes, devices by ID, the invoice counter. The step tables are written in that order. A change that would lock in another order is a design change and needs that section updated first.
+
+**Nothing slow inside a transaction.** Password hashing, object-storage calls and file parsing happen before `BEGIN` or after `COMMIT` (document 06 §7.1). `Idempotency.run` is entered only after the body has been parsed and validated by its schema.
+
+**Find or create.** Wherever a command creates a master row if it does not exist (supplier, brand, model, variant, customer), the insert is `INSERT … ON CONFLICT (<its unique index>) DO NOTHING RETURNING *`; when nothing is returned, another request created the row a moment earlier and it is selected and used. A user never sees `BRAND_EXISTS` for something they did not type twice.
+
+**Used once.** An approval, an authenticator step, a backup code and a sign-in challenge are each marked used by a conditional `UPDATE … WHERE <not yet used>`; when no row is updated the request is refused.
 
 ### 1.3 Inventory primitives (the only writers of device status)
 
 | Method | Steps |
 |---|---|
 | `lockDevices(tx, ids)` | `SELECT … FROM devices WHERE id = ANY($1) ORDER BY id FOR UPDATE`. Fails with `NOT_FOUND` if any is missing |
-| `transition(tx, device, trigger, on, ref)` | `to = nextDeviceStatus(device.status, trigger)`; `UPDATE devices SET status = to, last_event_on = on, version = version + 1`; insert `device_events` row |
-| `createDevices(tx, source, rows)` | Bulk insert `devices` (status `in_stock`, `source` and its parent ID, `acquired_on` per row), `device_imeis`, `device_events` (`purchased` or `opening_stock`). Rows are inserted in chunks of 500. A unique violation on `device_imeis.imei` is rethrown as `IMEI_EXISTS` with the line's path |
+| `transition(tx, device, trigger, on, ref)` | `to = nextDeviceStatus(device.status, trigger)`; `UPDATE devices SET status = to, last_event_on = on, version = version + 1 WHERE id = $1 AND status = $from RETURNING version`, which must change one row (otherwise `INVALID_DEVICE_STATE`); insert the `device_events` row with `device_version` = the returned version |
+| `createDevices(tx, source, rows)` | Bulk insert `devices` (status `in_stock`, `version` 1, `source` and its parent ID, `acquired_on` per row), `device_imeis`, `device_events` (`purchased` or `opening_stock`, `device_version` 1). Rows are inserted in chunks of 500. A unique violation on `device_imeis.imei` is rethrown as `IMEI_EXISTS` with the line's path |
 
 ### 1.4 Payment primitives
 
 | Method | Steps |
 |---|---|
 | `record(tx, {kind, party, amountMinor, paidOn, target})` | Every payment is Cash (C-23), so there is no method argument and the `method` column takes its default; `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount, copying the payment's kind. Before inserting it checks that the kind is allowed for the target and that the party equals the target document's party; the database repeats both checks (document 06 §4.8) |
-| `collectedForSale(tx, saleId)` | Σ Cash receipts allocated to the sale + `sales.exchange_credit_minor` − Σ Cash refunds allocated to its returns and cancellation |
+| `collectedForSale(tx, saleId)` | The `collected` column of `v_sale_settlement` (document 06 §5): Σ Cash receipts allocated to the sale + its own `exchange_credit_minor` − Σ Cash refunds allocated to its returns and cancellation − Σ exchange credit that its returns carried over to replacement sales |
 
 ### 1.5 Error mapping
 
@@ -62,14 +70,38 @@ One exception filter converts errors to the problem format.
 |---|---|
 | `DomainError(code, path)` | Status and message from SRS §15 |
 | Zod validation failure | `422 VALIDATION_FAILED` with one entry per field |
-| PostgreSQL unique violation (`23505`) | Mapped by constraint name: `device_imeis_imei_key` → `IMEI_EXISTS`; `customers_phone_key` → `CUSTOMER_MOBILE_EXISTS`; `suppliers_phone_key` → `SUPPLIER_MOBILE_EXISTS`; `purchases_supplier_bill_uq` → `BILL_EXISTS`; `sales_invoice_no_key` → `INVOICE_NUMBER_IN_USE`; `sale_lines_open_device_uq` → `DEVICE_NOT_AVAILABLE`; catalog name indexes → `BRAND_EXISTS`, `MODEL_EXISTS`, `VARIANT_EXISTS` |
-| PostgreSQL check violation (`23514`) | `500` and an alert: a rule reached the database without being caught by the service, which is a defect |
+| PostgreSQL unique violation (`23505`) | Mapped by constraint name, table below. A name not in the table is `500` and an alert |
+| PostgreSQL check or foreign-key violation (`23514`, `23503`) | `500` and an alert: a rule reached the database without being caught by the service, which is a defect |
 | Deadlock or serialisation failure | The transaction is retried up to 3 times, then `409` |
+| Lock wait timed out (`55P03`) | `409 BUSY`: another user is changing the same record; the screen offers "Try again" |
+| Statement or transaction timed out (`57014`, `25P04`) | `503` and an alert |
+| Connection lost, shutdown or read-only node | Retried once for a keyed command, otherwise `503` (§1.2) |
 | Anything else | `500` with the request ID; details only in logs |
+
+Unique constraints and their error codes. The names are those of document 06 and are asserted by the schema test (TC-DB-01).
+
+| Constraint | Code |
+|---|---|
+| `device_imeis_imei_uq` | `IMEI_EXISTS` |
+| `customers_phone_uq` | `CUSTOMER_MOBILE_EXISTS` |
+| `suppliers_phone_uq` | `SUPPLIER_MOBILE_EXISTS` |
+| `suppliers_name_uq` | `SUPPLIER_NAME_EXISTS` |
+| `purchases_supplier_bill_uq` | `BILL_EXISTS` |
+| `sales_invoice_no_uq`, `sales_invoice_seq_uq` | `INVOICE_NUMBER_IN_USE` |
+| `sales_paper_invoice_uq` | `PAPER_INVOICE_EXISTS` |
+| `sale_lines_open_device_uq` | `DEVICE_NOT_AVAILABLE` |
+| `sales_approval_uq` | `APPROVAL_INVALID` |
+| `customer_returns_sale_line_uq` | `LINE_NOT_RETURNABLE` |
+| `import_batches_imported_file_uq` | `IMPORT_DUPLICATE` |
+| `users_login_uq` | `LOGIN_EXISTS` |
+| `brands_name_uq` | `BRAND_EXISTS` |
+| `models_brand_name_uq` | `MODEL_EXISTS` |
+| `variants_combination_uq` | `VARIANT_EXISTS` |
+| `variants_code_uq` | `VARIANT_CODE_EXISTS` |
 
 ### 1.6 Presenters and field visibility
 
-Each read endpoint has a presenter with two views: base and `cost.view`. A view defines the columns selected, the keys that may be used to sort and filter, and the figures in `summary`; a sort or filter key outside the caller's view is rejected by the request schema as unknown. Row rules: own sales (`sold_by`), own purchases (`created_by`) and hidden device statuses. The repository query is built from the chosen set, so restricted columns are not read from the database for a user who may not see them. Row rules (own sales only; hidden device statuses) are `WHERE` conditions added by the repository from the request context, never filters applied after the query.
+Each read endpoint has a presenter with two views: base and `cost.view`. A view defines the columns selected, the keys that may be used to sort and filter, and the figures in `summary`; a sort or filter key outside the caller's view is rejected by the request schema as unknown. The repository query is built from the chosen set, so restricted columns are not read from the database for a user who may not see them. Row rules (own sales by `sold_by`, own purchases by `created_by`, hidden device statuses) are `WHERE` conditions added by the repository from the request context, never filters applied after the query.
 
 ## 2. Purchasing
 
@@ -90,9 +122,10 @@ sequenceDiagram
     S->>S: 1. pre-checks (no DB)
     S->>P: 2. resolveSupplier
     S->>K: 3. resolveVariant per line
-    S->>N: 4. next('purchase')
-    S->>S: 5. insert purchase + lines
+    S->>N: 4. purchase number, device codes
+    S->>S: 5. insert purchase
     S->>I: 6. createDevices
+    S->>S: 6a. insert purchase lines
     S->>M: 7. record purchase_payment (cash)
     S->>S: 8. audit
 ```
@@ -101,15 +134,16 @@ sequenceDiagram
 |---|---|---|
 | 0 | Guard: `purchase.create` | `FORBIDDEN` |
 | 1 | Pre-checks without the database: 1–200 lines; `assertDateAllowed(purchasedOn)`; bill number not blank; every `imei1` (and `imei2` if given) passes `isValidImei`; no IMEI repeated within the request; rate ≥ 1; target price ≥ 1 | `DATE_INVALID`, `BACKDATE_NOT_ALLOWED`, `IMEI_INVALID`, `IMEI_EXISTS` (path of the second occurrence), `VALIDATION_FAILED` |
-| 2 | `Parties.resolveSupplier(tx, ref)`. `{id}`: load; must be active. `{new}`: needs `catalog.manage`; normalise and validate mobile; look up by mobile → if found, `SUPPLIER_MOBILE_EXISTS`; look up by name → if an inactive match exists, `SUPPLIER_INACTIVE`; otherwise insert with a `SUP-` code and audit | `SUPPLIER_INACTIVE`, `OWNER_REQUIRED_FOR_NEW_MASTER`, `MOBILE_INVALID`, `SUPPLIER_MOBILE_EXISTS` |
+| 2 | `Parties.resolveSupplier(tx, ref)`. `{id}`: load; must be active. `{new}`: needs `catalog.manage`; normalise and validate mobile; look up by mobile → if found, `SUPPLIER_MOBILE_EXISTS`; look up by name → an inactive match is `SUPPLIER_INACTIVE`, an active match with another mobile is `SUPPLIER_NAME_EXISTS`; otherwise insert with a `SUP-` code and audit | `SUPPLIER_INACTIVE`, `OWNER_REQUIRED_FOR_NEW_MASTER`, `MOBILE_INVALID`, `SUPPLIER_MOBILE_EXISTS`, `SUPPLIER_NAME_EXISTS` |
 | 3 | `Catalog.resolveVariant(tx, ref)` per line, memoised within the request so a new product typed on several rows is created once. `{id}`: load variant, model, brand; all must be active. `{new}`: find brand by name, model by name within brand, variants by storage + RAM + colour (+ region if given). One match → use it. Several matches and no region → `VARIANT_AMBIGUOUS`. No match → needs `catalog.manage`; create the missing brand, model, variant, each audited | `CATALOG_INACTIVE`, `VARIANT_AMBIGUOUS`, `OWNER_REQUIRED_FOR_NEW_MASTER` |
 | 4 | `subtotal = Σ rate`; `total = subtotal` | |
-| 5 | `Numbering.next('purchase')`; one `Numbering.next('device')` per line. Insert `purchases`, then `purchase_lines` | `BILL_EXISTS` (unique index) |
-| 6 | `Inventory.createDevices` with `cost_minor = rate_minor`, `acquired_on = purchasedOn`, `last_event_on = purchasedOn` | `IMEI_EXISTS` (unique index) |
+| 5 | `Numbering.next('purchase')`; `Numbering.reserve('device', n)` once for all lines. Insert `purchases` | `BILL_EXISTS` (unique index) |
+| 6 | `Inventory.createDevices` with `purchase_id`, `supplier_id`, `cost_minor = rate_minor`, `acquired_on = purchasedOn`, `last_event_on = purchasedOn` | `IMEI_EXISTS` (unique index) |
+| 6a | Insert `purchase_lines`, each pointing at its device. The lines come after the devices because the line's foreign key references the device | |
 | 7 | `Payments.record({kind: 'purchase_payment', amount: total, paidOn: purchasedOn, target: purchase})` | |
 | 8 | `Audit.record('purchase.create', …, after: {purchaseNo, supplier, total, deviceCount})` | |
 
-Counters are taken in step 5, after the reads of steps 2–3 and before the inserts, in the fixed order `purchase`, `device`, then `payment` inside step 7. No device rows are locked in this command; they are new rows.
+This command locks no existing row and takes no counter: its devices are new rows and all its codes come from sequences.
 
 ### 2.2 `PurchasingService.returnDevice` — API-PUR-05
 
@@ -178,12 +212,12 @@ Replaces demo cases `saleEntry` and `sale` up to the point of saving.
 | Step | Detail | Errors |
 |---|---|---|
 | 1 | 1–50 lines; no `deviceId` repeated | `DEVICE_DUPLICATED` |
-| 2 | Sale date: `today`, unless `outage` is present. Then the caller must be Owner; `today − 7 ≤ outage.soldOn ≤ today`; paper number and reason not blank. The sale date and payment date become `outage.soldOn` | `FORBIDDEN`, `DATE_INVALID`, `OUTAGE_DATE_TOO_OLD` |
-| 3 | (Reserved.) A normal sale has no link to a return. An exchange calls `prepare` from §3.6 with the original sale's customer and skips step 4 |  |
-| 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code and audited | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
+| 2 | Sale date: `today` (read once for the whole command), unless `outage` is present. Then the caller must be Owner; `today − 7 ≤ outage.soldOn ≤ today`; paper number and reason not blank. The **sale date** becomes `outage.soldOn`, and it is the one date used for the sale, its device events and its payment | `FORBIDDEN`, `DATE_INVALID`, `OUTAGE_DATE_TOO_OLD` |
+| 3 | Approval, when the request carries `approvalId`: load the `sale_approvals` row, with `FOR UPDATE` when `lock` is true. This is the command's one existing row and is locked before the devices. It must be unused, unexpired, requested by this seller, and its `request_hash` must equal the hash of this request | `APPROVAL_INVALID` |
+| 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code (a sequence, so no lock) and audited. An exchange calls `prepare` from §3.6 with the original sale's customer | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
 | 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; sale date ≥ `device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
 | 6 | `priceSale(lines, discountMinor)` | `DISCOUNT_TOO_LARGE` |
-| 6a | Staff price limit (seller is not an Owner): for each line, `amount ≥ target_price × (100 − staff_price_limit_percent) ÷ 100`, in integer arithmetic. If any line fails and no `approvalId` is given → `PRICE_BELOW_LIMIT` with the failing lines. If one is given: load `sale_approvals` (with `FOR UPDATE` when `lock` is true); it must be unused, unexpired, requested by this seller, and its `request_hash` must equal the hash of this request | `PRICE_BELOW_LIMIT`, `APPROVAL_INVALID` |
+| 6a | Staff price limit (seller is not an Owner): `staffLimitPercent` = the setting now. For each line, `amount × 100 ≥ target_price × (100 − staffLimitPercent)`, in integer arithmetic. If any line fails and step 3 found no valid approval → `PRICE_BELOW_LIMIT` with the failing lines. For an Owner `staffLimitPercent` is null | `PRICE_BELOW_LIMIT` |
 | 7 | Build line snapshots: cost, target price, `variantDescription`, IMEI 1, warranty text from settings | |
 | 8 | Build header snapshots: customer; business name, address, phone, warranty, terms; logo file ID | |
 
@@ -198,10 +232,10 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 | Step | Detail | Errors |
 |---|---|---|
 | 0 | Guard: `sales.create`. `Idempotency.run` reserves the key and opens the transaction | `FORBIDDEN` |
-| 1 | `prepare(lock = true)` (lock order: return row if any, then devices by ID) | as §3.1 |
-| 2 | `invoiceNo = Numbering.next('invoice')`; `Numbering.next('payment')` happens inside step 5 | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
-| 3 | Insert `sales` (`sold_on` = the sale date from step 2 of `prepare`, `sold_by = user`, status `completed`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
-| 4 | For each device: `Inventory.transition(device, 'sale', today, ref)` | |
+| 1 | `prepare(lock = true)` (lock order: the approval row if any, then devices by ID) | as §3.1 |
+| 2 | `Numbering.nextInvoice()` → prefix, sequence and `invoiceNo`. This is the last lock taken | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
+| 3 | If there is an approval: `UPDATE sale_approvals SET used_at = now() WHERE id = $1 AND used_at IS NULL`, one row required. Insert `sales` (`invoice_prefix`, `invoice_seq`, `invoice_no`, `sold_on` = the sale date, `sold_by = user`, `staff_limit_percent`, `approval_id`, status `completed`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `APPROVAL_INVALID`, `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
+| 4 | For each device: `Inventory.transition(device, 'sale', saleDate, ref)` | |
 | 5 | `Payments.record({kind: 'sale_receipt', party: customer, amount: total, paidOn: the sale date, target: sale})` | |
 | 6 | Audit `sale.confirm` with `after: {invoiceNo, customer, total, deviceCount}` | |
 | 7 | Return `{id, invoiceNo, invoice}` | |
@@ -215,12 +249,12 @@ Called from the seller's session. The body names an Owner and carries that Owner
 | Step | Detail | Errors |
 |---|---|---|
 | 1 | Rate limit: 10 approval requests per 10 minutes per seller | `RATE_LIMITED` |
-| 2 | Authenticate the named approver exactly as sign-in does (§6.1 steps 2 to 9, including throttling and failure accounting), without creating a session. The approver must hold `sales.refund` | `AUTH_INVALID` |
+| 2 | Authenticate the named approver exactly as sign-in does (§6.1 steps 2 to 9, including throttling and failure accounting), without creating a session. The approver must hold `sales.refund`. The password hash is verified before any transaction is opened | `AUTH_INVALID` |
 | 3 | Run `prepare` for the sale without locks, to confirm it is otherwise valid | as §3.1 |
 | 4 | Insert `sale_approvals` with `request_hash` = SHA-256 over customer, device IDs, prices and discount in canonical order, `expires_at = now + 5 min` | |
 | 5 | Audit `sale.approve` with actor = the approver, and the seller, phones, prices and target prices in `after` | |
 
-`confirm` then sets `sales.approval_id` and `sale_approvals.used_at` in its own transaction. The approval row is locked in `prepare`, before devices, as an existing document under the lock order.
+`confirm` then locks the approval row first (§3.1 step 3), marks it used with a conditional update and stores `sales.approval_id`; the unique index `sales_approval_uq` is the backstop against one approval serving two sales.
 
 ### 3.4 `SalesService.returnLine` — API-RET-01
 
@@ -274,14 +308,14 @@ New in production (C-24). The demo did this as a `customerReturn` followed by a 
 | 5 | `prepare` for the replacement lines with the original sale's customer (must still be active and complete) → `T` | as §3.1 |
 | 6 | Domain `settleExchange(V, T)` → `{credit: min(V, T), customerPays: max(0, T − V), shopPays: max(0, V − T)}` | |
 | 7 | Preview ends here: return the settlement and `InvoicePresenter.fromPrepared` | |
-| 8 | Counters in fixed order: `invoice`, `customer_return`, then `payment` if any money moves | |
+| 8 | `Numbering.nextInvoice()` for the replacement sale (the last lock); the `RET-` and `PAY-` numbers come from sequences | |
 | 9 | Insert `customer_returns` (`settlement = 'exchange'`, condition, restocked); close the original line; update the original sale's status | |
 | 10 | Insert the replacement `sales` row (`exchange_of_return_id`, `exchange_credit_minor = credit`) and its lines | `DEVICE_NOT_AVAILABLE` (index backstop) |
 | 11 | Device transitions: returned device → `quarantined` or `in_stock`; replacements → `sold` | |
 | 12 | Exactly one of: `Payments.record({kind: 'sale_receipt', amount: customerPays, target: replacement sale})` when `customerPays > 0`; `Payments.record({kind: 'customer_refund', amount: shopPays, target: customerReturn})` when `shopPays > 0`; nothing when both are 0 | |
 | 13 | Audit `sale.exchange` with reason and `after: {returnNo, invoiceNo, returnValue, replacementTotal, credit, customerPays, shopPays}` | |
 
-`settleExchange` is a pure function in `packages/domain` and carries the three worked examples of SRS §11.2 as unit tests. `Payments.collectedForSale` counts `exchange_credit_minor` as collected.
+`settleExchange` is a pure function in `packages/domain` and carries the three worked examples of SRS §11.2 as unit tests. `Payments.collectedForSale` counts the credit as collected on the replacement sale and as no longer collected on the original sale (§1.4), so after an exchange both sales have `due = 0`.
 
 ## 4. Inventory
 
@@ -305,8 +339,8 @@ Replaces demo case `adjust`.
 | Method | Steps |
 |---|---|
 | `start` | Insert `stock_verifications` with a `VER-` number |
-| `setScans(id, imeis)` | Session must be open. Split and de-duplicate input; delete and re-insert the session's scan rows: for each IMEI look up `device_imeis`; result `matched` if the device is `in_stock`, `unexpected` if it exists in another status (store that status), `not_registered` otherwise. Return counts, the missing list (in-stock devices with no matched scan) and the unexpected list |
-| `close(id)` | Store the missing devices as rows with result `missing`; fill the four counts; set `closed_at`; audit `verification.close`. A closed session is read-only |
+| `setScans(id, imeis)` | Lock the `stock_verifications` row (`FOR UPDATE`); it must still be open. Split and de-duplicate input; delete and re-insert the session's scan rows: for each IMEI look up `device_imeis`; result `matched` if the device is `in_stock`, `unexpected` if it exists in another status (store that status), `not_registered` otherwise. Return counts (matched counts distinct devices, so a phone scanned by both IMEIs counts once), the missing list (in-stock devices with no matched scan) and the unexpected list |
+| `close(id)` | Lock the row; it must still be open. Store the missing devices as rows with result `missing`; fill the four counts; set `closed_at`; audit `verification.close`. A closed session is read-only |
 
 No method touches `devices`.
 
@@ -338,12 +372,12 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 |---|---|
 | `Parties.saveSupplier` | Name, mobile, address required |
 | `Parties.saveCustomer` | Name, mobile, address required; email format; changing `isActive` needs role Owner. Saving a redacted customer with an address clears `redacted_at` and `redaction_reason` (Owner only) |
-| `Parties.redactCustomer` | Owner only; reason required. One `UPDATE`: address `''`, email null, notes `''`, `is_active = false`, `redacted_at = now()`. Audit `customer.redact` with `after: {fields: ['address', 'email', 'notes'], reason}` and no `before` values |
+| `Parties.redactCustomer` | Owner only; reason required. One `UPDATE` with the usual `version` condition: address `''`, email null, notes `''`, `is_active = false`, `redacted_at = now()`, `redaction_reason = $reason`, `version = version + 1`, `updated_at`, `updated_by`. Audit `customer.redact` with `after: {fields: ['address', 'email', 'notes'], reason}` and no `before` values |
 | `Catalog.saveBrand / saveModel / saveVariant` | ROM, RAM, colour required for a variant |
 | `Settings.updateBusiness` | `logoFileId` must reference an image file |
-| `Settings.updateInvoicing` | Prefix pattern; at least Cash enabled; `nextInvoiceNumber`: lock the `invoice` counter row, then check that no sale already has an invoice number with the new prefix and a number at or above the new next number; otherwise `INVOICE_NUMBER_IN_USE` |
-| `Settings.updateInventory` | Threshold ≥ 0; three increasing positive boundaries; suggestion lists replaced as a whole |
-| `Iam.saveUser` | Lock all active owner rows (`SELECT … WHERE role = 'owner' AND is_active FOR UPDATE`) before a change that removes an owner; `LAST_OWNER` if none would remain. Deactivation deletes the user's sessions in the same transaction. Staff may hold only `sales.create` and `purchase.create` |
+| `Settings.updateInvoicing` | Prefix pattern (upper-case letters, digits, hyphen; at most 10); staff price limit 0 to 100; `nextInvoiceNumber`: lock the `invoice` counter row, then check `SELECT max(invoice_seq) FROM sales WHERE invoice_prefix = $newPrefix` (unique index) is below the new next number; otherwise `INVOICE_NUMBER_IN_USE`. The audit entry `settings.invoicing` records the old and new prefix and number; it marks the start of a new run for R-08 |
+| `Settings.updateInventory` | Threshold ≥ 0; three increasing positive boundaries; suggestion lists replaced as a whole (delete and insert in the same transaction) |
+| `Iam.saveUser` | Before a change that removes an owner (role change or deactivation): `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, then count again after the lock; `LAST_OWNER` if none would remain. Deactivation deletes the user's sessions in the same transaction. A change of role to `owner` clears `paused_until`. Staff may hold only `sales.create` and `purchase.create`. A login already taken is `LOGIN_EXISTS` |
 
 ## 6. Access
 
@@ -358,8 +392,8 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | 5 | Take a slot in the hashing semaphore (4 running, 20 waiting, else `429`). For an Owner with 30 or more recent failures, wait 3 seconds first. Verify the argon2id hash, or a dummy hash when no user was found |
 | 6 | On failure: insert a `login_attempts` row; insert `security_events` (`login_failed`, with `user_id` only when the login matched a user; the typed login is never stored); if a staff account reaches 30 failures set `paused_until = now + 15 min` and raise `account_paused`. → `AUTH_INVALID` |
 | 7 | Not active, or the temporary password has expired → as step 6 |
-| 8 | **Staff:** create the session (step 10). **Owner without a confirmed authenticator:** create a session limited to enrolment (API-AUTH-14, 15) and password change. **Owner with one:** return `{ codeRequired: true, pendingToken }`; the pending token is random, stored hashed with a 5-minute expiry, and is not a session |
-| 9 | API-AUTH-10: load the pending token; check the code against the decrypted secret for the current step ± 1, rejecting a step ≤ `last_used_step`; or match a backup code hash and mark it used. Failure counts as step 6. Success stores `last_used_step` |
+| 8 | **Staff:** create the session (step 10). **Owner without a confirmed authenticator:** create a session limited to enrolment (API-AUTH-14, 15) and password change. **Owner with one:** return `{ codeRequired: true, pendingToken }`; the pending token is random and its keyed hash is stored in `login_challenges` with the client address and a 5-minute expiry. It is not a session |
+| 9 | API-AUTH-10: load the challenge by token hash; it must be unexpired, unconsumed and from the same address. Check the code against the decrypted secret for the current step ± 1 and claim the step with `UPDATE user_totp SET last_used_step = $s WHERE user_id = $u AND coalesce(last_used_step, 0) < $s` (no row updated = code already used); or claim a backup code with `UPDATE user_backup_codes SET used_at = now() WHERE user_id = $u AND code_hash = $h AND used_at IS NULL`. Failure counts as step 6. On success the challenge is consumed with `UPDATE … WHERE consumed_at IS NULL` |
 | 10 | Create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with the role's absolute expiry; set the cookie `__Host-bt_session` (name and attributes are constants); insert a successful `login_attempts` row; audit `auth.login`. If the address is new for this Owner, raise `new_address` |
 | 11 | Return the user, permissions, `mustChangePassword`, and for an Owner the pending security notice |
 
@@ -388,7 +422,7 @@ A command in the API image, run on the server with the application database role
 
 ### 6.2d Security notice — API-AUTH-18, 19
 
-One query over `audit_log` (actions `user.create` with role owner, `user.role_change`, `user.password_reset`, `user.totp_reset`, `auth.owner_recovered`) and `security_events` (`new_address`, `account_paused`, `owner_delayed`) plus failed reconciliation or digest runs, for rows newer than the Owner's `notices_acknowledged_at`. Acknowledging sets that column and is audited.
+One query over `audit_log` (actions `user.create` with role owner, `user.role_change`, `user.password_reset`, `user.totp_reset`, `auth.owner_recovered`) and `security_events` (`new_address`, `account_paused`, `owner_delayed`) plus `job_runs` rows with status `failed` for the reconciliation and audit-digest jobs, for rows newer than the Owner's `notices_acknowledged_at`. Acknowledging sets that column and is audited.
 
 ### 6.3 Permission guard
 
@@ -396,17 +430,17 @@ Each route declares its permission with a decorator. A route without a declarati
 
 ## 7. Reporting
 
-Each report is one SQL statement for the page and one for the totals, both built from the same filter clause so they cannot disagree.
+Each report is one SQL statement for the page and one for the totals, both built from the same filter clause and run inside one `Db.snapshot`, so they cannot disagree. Sums are cast back to `bigint`. Date filters on a timestamp column (the audit history) are converted explicitly: `occurred_at >= ($from::date::timestamp AT TIME ZONE 'Asia/Dhaka')` and `< (($to::date + 1)::timestamp AT TIME ZONE 'Asia/Dhaka')`.
 
 | Report | Source | Notes |
 |---|---|---|
-| Stock Summary, Stock Aging | `v_stock_summary` | Age band computed in SQL from `business_settings.aging_days` |
+| Stock Summary, Stock Aging | `v_stock_summary` | Age = `$today − acquired_on`, where `$today` is the business date passed in from `Clock`; the band is computed in SQL from the three `business_settings.aging_days_*` columns |
 | Purchase Report | `purchases` + `v_purchase_settlement` | Product filter: `EXISTS` on `purchase_lines` |
 | Sales Report, Gross Profit | `v_financial_events` joined to sale, customer, variant, model | Below-target flag: `kind = 'sale' AND amount < target_price snapshot`. Stock losses card: `SUM(loss_minor)` from `v_stock_losses` for the date range |
 | Daily Payment Summary | `payments` | Second query: `GROUP BY paid_on, direction` for the totals block |
-| Dashboard | `v_financial_events`, `devices`, `purchases`, `suppliers` | One endpoint running its queries in parallel on one read-only transaction snapshot |
+| Dashboard | `v_financial_events`, `devices`, `purchases`, `suppliers` | One endpoint running its queries one after another in one `Db.snapshot` (a connection runs one statement at a time) |
 
-Exports stream rows from a cursor through the CSV writer or `exceljs` streaming workbook, applying the same filters without paging. CSV cells are escaped as in SRS FR-RPT-003.
+Exports run in a `Db.snapshot` and stream rows from a cursor through the CSV writer or `exceljs` streaming workbook, applying the same filters without paging. CSV cells are escaped as in SRS FR-RPT-003.
 
 ## 8. Imports — API-MIG-01
 
@@ -416,12 +450,12 @@ Exports stream rows from a cursor through the CSV writer or `exceljs` streaming 
 | 2 | Validate each row with the same schema and domain functions as the matching screen; collect all errors |
 | 3 | Dry run: return the error report and counts; write nothing |
 | 4 | Real run with errors: `IMPORT_INVALID` with the report; write nothing |
-| 5 | Real run without errors, in one transaction: suppliers, catalog and customers through the master-data services. Opening stock follows §8.1 |
-| 6 | Store the file, set the batch `imported` with its counts, audit `import.<kind>` with file name, fingerprint and counts |
+| 5 | Store the uploaded file in object storage (before any transaction; document 06 §7.1) |
+| 6 | Real run without errors, in one transaction with the import timeouts: insert the `files` row and the `import_batches` row (`IMP-` number); suppliers, catalog and customers through the master-data services; opening stock follows §8.1; set the batch `imported` with its counts; audit `import.<kind>` with file name, fingerprint and counts. The stored idempotent response holds the batch ID and counts only |
 
 Before step 1 the upload is checked: size ≤ 5 MB (`IMPORT_TOO_LARGE`); the SHA-256 of the content is computed; if an `imported` batch of the same kind has that fingerprint the request is refused (`IMPORT_DUPLICATE`). XLSX files are read with a streaming parser limited to the first sheet, 5,000 data rows, 20 columns, 1,000 characters per cell and 50 MB of decompressed content; a file beyond any limit is refused without being loaded into memory.
 
-A dry run inserts an `import_batches` row with status `validated` or `failed` in its own short transaction, so the history shows every attempt. A failed real run rolls back all business rows and then records the batch as `failed` in a separate transaction.
+A dry run inserts an `import_batches` row with status `validated` or `failed` in its own short transaction, so the history shows every attempt. A failed real run rolls back all business rows and then records the batch as `failed` in a separate transaction. Every attempt has its own `IMP-` number. Parsing and row validation (steps 1 to 4) run outside any transaction.
 
 ### 8.1 Opening stock — `ImportsService.importOpeningStock`
 
@@ -432,22 +466,24 @@ Opening stock does **not** call `PurchasingService.create`. It creates no purcha
 | 1 | Validate every row with the domain functions: IMEI format and Luhn, no IMEI repeated in the file, cost ≥ 1 (required), target price ≥ 1, `acquired_on ≤ counted_on ≤ today` | Row errors in the report |
 | 2 | Resolve each distinct supplier (optional per row) and each distinct variant through `Parties` and `Catalog`, memoised; new ones are created and audited | `SUPPLIER_INACTIVE`, `CATALOG_INACTIVE`, `VARIANT_AMBIGUOUS` |
 | 3 | Check all IMEIs against `device_imeis` in one query (`WHERE imei = ANY($1)`), so existing ones are reported with their row numbers before any insert | `IMEI_EXISTS` per row |
-| 4 | `Numbering.next('opening_batch')`; insert the `import_batches` row (`counted_on`, `file_sha256`) | `IMPORT_DUPLICATE` (partial unique index) |
-| 5 | Reserve device codes with one counter update (`next_value = next_value + n`) | |
+| 4 | The `import_batches` row already exists from §8 step 6 (`IMP-` number, `counted_on`, `file_sha256`, status not yet `imported`) | |
+| 5 | `Numbering.reserve('device', n)`: all device codes in one statement | |
 | 6 | `Inventory.createDevices(tx, {source: 'opening_stock', openingBatchId}, rows)` with `cost_minor`, `target_price_minor`, `acquired_on` and `last_event_on` from each row; event type `opening_stock`, event date = `acquired_on` | `IMEI_EXISTS` (unique index, if another transaction inserted meanwhile) |
-| 7 | Set `total_cost_minor`, `success_count`, `status = 'imported'`; audit `import.opening_stock` | |
+| 7 | `Numbering.next('opening')` → `opening_no`; set it with `total_cost_minor`, `success_count`, `status = 'imported'`; audit `import.opening_stock` | `IMPORT_DUPLICATE` (partial unique index, raised here because it covers imported rows only) |
 
 At 5,000 rows this is about 10,000 device and IMEI inserts in 20 chunked statements, which fits one transaction comfortably. The reconciliation in document 12 §7 compares the batch totals with the file.
 
 ## 9. Scheduled jobs (worker)
 
+This table is the only list of scheduled jobs; document 11 refers to it. Every run inserts a `job_runs` row and updates it with the outcome; a failure raises an alert.
+
 | Job | Schedule | Action |
 |---|---|---|
-| Reconciliation | Nightly | Run assertions R-01 to R-08 (document 06 §6); alert on any failing row |
-| Session and attempt purge | Hourly | Delete expired sessions, `login_attempts` older than 24 hours, expired pending tokens and expired unused approvals |
-| Audit digest | Nightly | For the previous day: count, first and last ID, and SHA-256 over the `audit_log` rows in ID order; written to the add-only backup bucket. Then compare the last 30 stored digests with the database (R-12) and alert on any difference |
-| Security event purge | Nightly | Delete `security_events` older than 90 days |
-| Import file removal | Nightly | For import files older than 30 days: delete the stored object, set `files.deleted_at` |
+| Reconciliation | Nightly | Run every assertion of document 06 §6 except R-12; store the failing assertion IDs and counts in `job_runs.detail`; alert on any failure |
+| Session and attempt purge | Hourly | Delete expired sessions, `login_attempts` older than 24 hours, expired `login_challenges` and expired unused `sale_approvals` |
+| Audit digest | Daily at 01:00 UTC | For the previous UTC day: the count and SHA-256 defined in document 06 §4.9, written once to the add-only backup bucket. The worker cannot read the bucket, so it does not compare; the comparison (R-12) is the monthly off-server check of document 11 §5.4 |
+| Security event purge | Nightly | Delete `security_events` older than 90 days and `job_runs` older than one year |
+| Import file removal | Nightly | For import files older than 30 days: delete the stored object, set `files.deleted_at`. Also delete stored objects under the import prefix that have no `files` row and are older than one day (left by a failed import) |
 | Idempotency purge | Nightly | Delete keys older than 30 days |
 | Backup dump | Nightly | `pg_dump` streamed through encryption to `BACKUP_PUBLIC_KEY` and straight to off-site storage; no unencrypted copy touches the disk; the worker holds no key that can decrypt it. Confirm success from the upload response |
 

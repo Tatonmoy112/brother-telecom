@@ -28,7 +28,7 @@ This document specifies exactly what the system must do. It is the home of every
 | FR-GEN-013 | Every transaction is all-or-nothing: if any rule fails, nothing is saved |
 | FR-GEN-014 | Every record stores who created it and the exact time |
 | FR-GEN-015 | Lists are paged and sortable on the server. Default page size 25 |
-| FR-GEN-016 | **Δ C-06** Every document and master record has a human-readable code with its own prefix: `SUP-`, `CUS-`, `DEV-`, `PUR-`, `PAY-`, `RET-`, `SR-`, `ADJ-`, `VER-`, `OPN-`. Invoices use the configured prefix. A device code can never be mistaken for an invoice number |
+| FR-GEN-016 | **Δ C-06** Every document and master record has a human-readable code with its own prefix: `SUP-`, `CUS-`, `DEV-`, `PUR-`, `PAY-`, `RET-`, `SR-`, `ADJ-`, `VER-`, `IMP-`, `OPN-`. Invoices use the configured prefix. Only invoice numbers are guaranteed to run without gaps (FR-SAL-018); the other codes are unique and increasing. A device code can never be mistaken for an invoice number |
 | FR-GEN-017 | Every field that takes an IMEI accepts input from a barcode scanner working as a keyboard: the digits arrive as fast keystrokes followed by Enter. Enter in such a field means "accept this IMEI" and never submits the whole form |
 | FR-GEN-018 | Bounds: a money field holds at most ৳1,00,00,000; search text at most 100 characters, with `%` and `_` treated as ordinary characters; page number at most 1,000 |
 | FR-GEN-019 | A list can be sorted and filtered only by fields the user is allowed to see. A request to sort or filter by any other field is refused exactly as an unknown field would be, and list totals cover only visible figures |
@@ -110,7 +110,7 @@ stateDiagram-v2
 
 | ID | Requirement |
 |---|---|
-| FR-SUP-001 | Create and edit suppliers with the fields above (`SUPPLIER_MOBILE_EXISTS` on duplicate mobile) |
+| FR-SUP-001 | Create and edit suppliers with the fields above (`SUPPLIER_MOBILE_EXISTS` on duplicate mobile). **Δ C-33** A supplier name is unique, ignoring case and spacing (`SUPPLIER_NAME_EXISTS`), because purchases and the opening-stock import find a supplier by name |
 | FR-SUP-002 | Supplier list: search by name, mobile, address; filter by Active / Inactive; columns Supplier, Mobile, Address, Status; CSV export |
 | FR-SUP-003 | Supplier profile: header (name, mobile, address); cards Total purchases (sum of purchase totals) and Transactions (count of purchases); tabs Overview, Purchases, Payments, Devices |
 | FR-SUP-004 | Supplier payment history: every supplier payment and supplier refund with receipt number, date, type, amount |
@@ -178,7 +178,7 @@ Phone rows (one per physical device, at least one):
 | ID | Requirement |
 |---|---|
 | FR-PUR-001 | A user with `purchase.create` can record a purchase with the header and rows above |
-| FR-PUR-002 | If the typed supplier does not exist, it is created with the purchase. This needs Owner role; otherwise `OWNER_REQUIRED_FOR_NEW_MASTER`. A typed mobile that belongs to another supplier is refused. A typed name matching an inactive supplier is refused |
+| FR-PUR-002 | If the typed supplier does not exist, it is created with the purchase. This needs Owner role; otherwise `OWNER_REQUIRED_FOR_NEW_MASTER`. A typed mobile that belongs to another supplier is refused. A typed name matching an inactive supplier is refused (`SUPPLIER_INACTIVE`), and a typed name matching an active supplier that has another mobile is refused (`SUPPLIER_NAME_EXISTS`) |
 | FR-PUR-003 | If a typed brand, model or variant does not exist, it is created with the purchase (Owner only, same error). Existing items are matched ignoring case and spacing. The supplier, brand, model and variant used must be active |
 | FR-PUR-004 | Each IMEI must be exactly 15 digits, pass the Luhn check (`IMEI_INVALID`), differ from every other IMEI in the same request, and never have been recorded on any device in either slot (`IMEI_EXISTS`) |
 | FR-PUR-005 | Purchase total = sum of purchase rates. Discount and extra costs are zero in v1 |
@@ -464,7 +464,7 @@ Worked examples (the customer returns a phone and the Owner agrees a return valu
 | FR-SET-003 | **Δ C-12** Custom attribute names are not supported |
 | FR-SET-004 | **Δ C-07** There is no function to clear business data |
 | FR-AUD-001 | Each audit entry records: time, user, action, record type and ID, reference shown to users (e.g. invoice number), reason when given, and for edits the values before and after |
-| FR-AUD-002 | Sign-in, failed sign-in, sign-out, password change and user changes are audited |
+| FR-AUD-002 | Sign-in, sign-out, password change and user changes are audited. A failed sign-in is recorded as a security event, kept 90 days, not in the permanent audit history (document 09 §7) |
 | FR-AUD-003 | Audit entries cannot be changed or removed by anyone through the application |
 | FR-AUD-004 | Audit history screen (`settings.manage`): search; date range; columns Date and time, Action, Reference, User, Reason; row detail with before and after; CSV export |
 
@@ -504,7 +504,7 @@ Example: `T = 101`, weights equal → `[51, 50]`. The shares always sum to `T`.
 |---|---|
 | Line amount | price − line discount |
 | Sale total | Σ line amount |
-| Collected | Σ Cash receipts for the sale + exchange credit applied to it − Σ Cash refunds paid on it |
+| Collected | Σ Cash receipts for the sale + exchange credit applied to it − Σ Cash refunds paid on it − exchange credit carried from its returns to replacement sales. (When a phone from this sale is exchanged, the part of its value set against the new sale is no longer held on this one.) Amount due on a sale = net revenue − collected, and is always zero in version 1 |
 | Exchange credit | In an exchange, the part of the return value that is set against the replacement sale instead of being paid out in Cash |
 | Return fee retained | line amount − return value, per return |
 | **Net revenue of a sale** | 0 if cancelled; otherwise total − Σ line amount of returned lines + Σ return fees retained. This equals **total − Σ return values** (a return value counts whether it was paid out in Cash or used as exchange credit), and equals the sum of the sale's financial events in §13.3 |
@@ -619,6 +619,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `OUTAGE_DATE_TOO_OLD` | 422 | An outage sale can be dated at most 7 days back. |
 | `PAPER_INVOICE_EXISTS` | 409 | This paper invoice number has already been entered. |
 | `SUPPLIER_MOBILE_EXISTS` | 409 | A supplier with this mobile already exists. Select their profile instead. |
+| `SUPPLIER_NAME_EXISTS` | 409 | A supplier with this name already exists. Select their profile instead. |
 | `CUSTOMER_MOBILE_EXISTS` | 409 | A customer with this mobile already exists. Select their profile instead. |
 | `SUPPLIER_INACTIVE` | 422 | Select an active supplier. |
 | `CUSTOMER_INACTIVE` | 422 | Select an active customer. |
@@ -627,6 +628,8 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `BRAND_EXISTS` | 409 | This brand already exists. |
 | `MODEL_EXISTS` | 409 | This model already exists for the brand. |
 | `VARIANT_EXISTS` | 409 | This variant combination already exists. |
+| `VARIANT_CODE_EXISTS` | 409 | This variant code is already used. |
+| `LOGIN_EXISTS` | 409 | This login name is already taken. |
 | `VARIANT_AMBIGUOUS` | 422 | More than one variant matches. Choose the region. |
 | `CATALOG_INACTIVE` | 422 | Select an active product and variant. |
 | `IMEI_INVALID` | 422 | IMEI must be 15 digits and pass the check digit. |
@@ -657,6 +660,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `IDEMPOTENCY_CONFLICT` | 422 | This request was already submitted with different details. |
 | `NOT_FOUND` | 404 | Record not found. |
 | `RATE_LIMITED` | 429 | Too many attempts. Try again shortly. |
+| `BUSY` | 409 | Someone else is changing this record. Try again. |
 
 ## 16. Demo behaviour not carried into version 1
 

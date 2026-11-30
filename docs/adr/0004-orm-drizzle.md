@@ -49,3 +49,7 @@ Use **Drizzle ORM** with `drizzle-kit` generating plain SQL migration files that
 
 - ADR-0005, ADR-0006, ADR-0010, ADR-0012
 - Documents 06 (schema), 11 (migration step in release)
+
+## Amendment, 2026-11-30: what the tool does not cover is verified
+
+The database review (D-28) found that the design depends on objects Drizzle Kit does not generate: triggers, constraint triggers, column-level grants, sequence grants and role settings. They remain hand-written SQL migrations in the same sequence, but a checklist item is no longer the only control: the schema test TC-DB-01 compares the migrated database's catalog with a checked-in list, and the grants test lists every table, view and sequence from the catalog. Every constraint and index is named explicitly in the migration (document 06 §2), because the error mapping depends on the names. `drizzle-kit push` is not used against any shared database. Whether `citext` and `bytea` columns need custom column types in the pinned Drizzle version is confirmed when the first migration is written.

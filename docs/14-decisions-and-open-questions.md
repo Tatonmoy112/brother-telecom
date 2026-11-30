@@ -120,6 +120,7 @@ Current count: 31 questions. 1 Open (Q-21: hosting, domain and budget). 30 close
 | D-25 | Staff have no exports. Staff allowed to enter purchases see only the purchases they entered | Project owner | 2026-11-30 |
 | D-26 | The Owner sets how far below target price staff may sell; a lower price needs an Owner's approval on that sale | Project owner | 2026-11-30 |
 | D-27 | The security review of 2026-11-30 is fixed in the documents before development; its backlog items wait for their stated triggers | Project owner | 2026-11-30 |
+| D-28 | The database and architecture review of 2026-11-30 is fixed in the documents before development ([reviews/2026-11-30-database-review.md](reviews/2026-11-30-database-review.md)). Its design choices: only invoice numbers are gapless, every other code comes from a database sequence; general request rate limits are counted in the API process; the supplier and customer ledger views are not built in version 1; supplier names are unique | Project owner | 2026-11-30 |
 
 D-15 and D-16 are the owner's account of what the client wants. They are treated as decided for planning, and they appear on the sign-off sheet so the client confirms them in writing.
 
@@ -163,6 +164,7 @@ The client approved the demo, not these changes. The last two columns are what t
 | C-30 | Staff can sell at any price | The Owner sets how far below target price staff may sell; a lower price needs the Owner to approve that sale with their password and code | Q-06 | Stricter rule | The Owner sets a limit on how far below the target price staff may sell. To go lower, the Owner approves that sale on the spot |
 | C-31 | Anyone picks an account to sign in; one session lasts as long as the browser | Owners sign in with a password and an authenticator code, are signed out after 30 idle minutes, and re-enter the password before refunds, stock actions, exports and settings | — | Safer behaviour | The Owner signs in with a password and a 6-digit code from a phone app, is signed out after 30 minutes without use, and is asked for the password again before refunds, stock changes, exports and settings |
 | C-32 | The invoice preview can be printed like an invoice | The preview carries a "NOT SAVED · NOT A RECEIPT" watermark and cannot be printed or saved | — | Safer behaviour | The invoice preview is marked "not a receipt" and cannot be printed. Only a saved sale gives a printable invoice |
+| C-33 | Two suppliers may have the same name if their mobiles differ | A supplier name is unique, ignoring case and spacing | — | Stricter rule | Two suppliers cannot have the same name. If two really share a name, add the area or owner's name to tell them apart |
 
 ## Part D. Project owner decisions still open
 
@@ -171,7 +173,7 @@ These are not questions for the client. They belong to the project owner and are
 | # | Decision | Why it matters | Needed by | Status |
 |---|---|---|---|---|
 | O-01 | Hosting provider and region for the application server | Cost, latency from Dhaka, and where the client's data is kept | End of M0 (staging must exist) | Open |
-| O-02 | Managed PostgreSQL provider that offers a cluster of one primary and two standbys (one synchronous) with automatic switch-over, and point-in-time recovery | Decision D-20 and the targets in document 04 depend on it. Not every provider or plan offers two standbys | End of M0 | Open |
+| O-02 | Managed PostgreSQL provider that offers a cluster of one primary and two standbys (one synchronous) with automatic switch-over, and point-in-time recovery. Also to confirm with the provider: a commit waits for a standby; what happens to writes when no standby is reachable; the connection limit; whether a database can be created with the built-in `C.UTF-8` locale (document 11 §3.1) | Decision D-20 and the targets in document 04 depend on it. Not every provider or plan offers two standbys | End of M0 | Open |
 | O-03 | Object storage provider for files, and a second account for backups | The backup design needs two separate accounts | End of M0 for files; M7 for backups | Open |
 | O-04 | Error tracking and uptime monitoring services | Alerts in document 11 need them | M7 | Open |
 | O-05 | Monthly running cost estimate, given O-01 to O-04. The three-node database is about three times the cost of a single one | The client must agree to pay it (Q-21) | Before the sign-off sheet is sent, if possible | Open |

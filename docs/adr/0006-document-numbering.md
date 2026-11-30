@@ -66,3 +66,11 @@ Customers expect invoice numbers to run in order with no gaps, and two simultane
 - ADR-0003, ADR-0005, ADR-0008
 - Documents 06 (`document_counters`), 08 (lock order), 12 (starting numbers)
 - FR-SAL and FR-SET requirements; Q-15
+
+## Amendment, 2026-11-30: counters for invoices only
+
+The database review (D-28) keeps the counter row for **invoice numbers only**, where the gapless rule (FR-SAL-018) and the Owner-edited prefix and start value apply. Every other display code (`SUP-`, `CUS-`, `DEV-`, `PUR-`, `PAY-`, `RET-`, `SR-`, `ADJ-`, `VER-`, `IMP-`, `OPN-`) now comes from a PostgreSQL sequence (document 06 §4.2).
+
+Why: nothing requires those codes to be gapless, and eleven counter rows had a cost. A new supplier's or customer's code was taken before the device locks and out of the fixed counter order, so three commands contradicted the lock order; a 5,000-row import held two counter rows for its whole length; and a service had to police the order. A sequence takes no lock. The rejection of sequences in "Alternatives" above stands for invoices and is withdrawn for the rest: a gap in a purchase or payment number after a failed save is harmless.
+
+Also changed: the sale stores `invoice_prefix` and `invoice_seq` beside `invoice_no`, so "no gap" and "counter ahead of the highest number" are checked without parsing text; the prefix is upper case only.

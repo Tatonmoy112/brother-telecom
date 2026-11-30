@@ -352,7 +352,7 @@ Related controls against misrecording:
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Proxy |
 | `Cache-Control` on `/api/*` | `no-store`. One exception: logo and product images are `private, max-age=31536000, immutable`, because they are named by content hash and hold no confidential data | API |
 
-- **Rate limits beyond sign-in (SEC-06).** Counted per user in PostgreSQL, answered with `429`:
+- **Rate limits beyond sign-in (SEC-06).** Counted per user in the API process and answered with `429`. There is one API instance, so nothing is shared; a restart resets these counts, which is acceptable for limits of this kind. Only sign-in throttling (§2.5) is stored in the database, because it must survive a restart:
 
 | Endpoint group | Limit per user |
 |---|---|
@@ -447,7 +447,7 @@ Each audit entry records: timestamp (set by the database, UTC, displayed in Asia
 | The application cannot change or remove audit entries | Role `bt_app` has `INSERT` and `SELECT` on `audit_log` and nothing else. A trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. The API refuses to start if it is connected as a superuser or as the table owner, or if it holds `UPDATE` on `audit_log` | — |
 | The application cannot backdate an entry | A trigger sets `occurred_at` to the database clock, whatever was sent | The application chooses `actor_id`; a bug could misattribute. Every command test asserts the actor |
 | Posted documents cannot be altered by the application | `bt_app` has no `UPDATE` or `DELETE` on payments, allocations, device events, purchases and their lines, returns, cancellations, adjustments and IMEIs. Where a status must change (`sales`, `sale_lines`, `devices`), the grant is for those columns only | See document 06 §8 for the full grant table |
-| Tampering by someone with the schema-owner credential is detectable | Every night the worker writes a digest of the previous day's audit entries (count, first and last ID, SHA-256 over the rows in order) to the add-only backup bucket. A later comparison shows whether any day's entries changed | It detects; it does not prevent. The developer holds that credential at every release |
+| Tampering by someone with the schema-owner credential is detectable | Every day the worker writes a digest of the previous day's audit entries (count and SHA-256 over the rows in a fixed form, document 06 §4.9) to the add-only backup bucket. A monthly comparison made away from the server, against the first stored version of each digest (document 11 §5.4), shows whether any day's entries changed | It detects; it does not prevent. The developer holds that credential at every release |
 
 There is no API to edit or delete audit entries and no "Reset workspace" in production. Non-production data resets are a script that refuses to run when `NODE_ENV` is `production` and when the database name is the production one; this is a guard, not a separate tool. Audit entries are retained for the life of the system and are included in backups. Only `settings.manage` can read and export the audit history.
 

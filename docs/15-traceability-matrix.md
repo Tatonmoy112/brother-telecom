@@ -44,7 +44,7 @@ Source: the `Command` union in `src/domain/types.ts` and the cases of `transact(
 | Cost, supplier, profit hidden from staff | `features/*.tsx` | Changed: enforced on the server | BR-AUTH-04; 07 §1.5; 08 §1.6 | TC-AUTH-08, TC-INV-10 |
 | Request key in `processed[]` | `engine.ts:264-267` | Changed: replay returns the stored response | FR-GEN-010; `idempotency_keys`; ADR-0007 | TC-SAL-12, 13; TC-X-02 |
 | Whole-workspace snapshot check | `store/provider.tsx:122-149` | Changed | FR-GEN-011 (version / If-Match); row locks (06 §7) | TC-X-03, TC-SAL-09, 10 |
-| `validateWorkspace()` | `validation.ts` | Changed | Constraints and reconciliation R-01 to R-08 (06 §6) | TC-X-04 |
+| `validateWorkspace()` | `validation.ts` | Changed | Constraints and reconciliation R-01 to R-15 (06 §6) | TC-X-04 |
 | Audit entry per command | `engine.ts:1398-1408` | Changed: C-07 | FR-AUD-001 to 004; `audit_log`; ADR-0010 | TC-AUD-01 to 05 |
 | Snapshots on the sale | `engine.ts:866-884` | Kept; logo by reference | FR-SAL-014; `sales`, `sale_lines` | TC-SET-05, TC-CUS-05 |
 | Invoice numbering | `engine.ts:860-865` | Kept; Changed: collision caught in settings | FR-SAL-017 to 019; `document_counters`; ADR-0006 | TC-SAL-11, TC-SET-02 |

@@ -42,7 +42,7 @@ The widest layer is at the bottom: most cases are unit and API integration tests
 | Visual regression | Playwright screenshots | Same | Layout at the approved widths | Every pull request that touches `apps/web` |
 | Database | SQL assertions in integration tests; nightly reconciliation job | PostgreSQL | CHECK, unique and foreign-key constraints; reconciliation queries ported from `src/domain/validation.ts` | Every push; nightly on staging and production |
 | Non-functional | k6 (load), restore drill, dependency and secret scanning | Staging | Targets in [04-nfr.md](04-nfr.md) | Before each milestone; restore drill quarterly |
-| UAT | Manual, by the client | Staging with client data | Scenarios in section 6 | Before go-live |
+| UAT | Manual, by the client | Staging with generated data; the opening-stock scenario (U-18) in the temporary rehearsal instance | Scenarios in section 6 | Before go-live |
 
 Rules for all automated tests:
 
@@ -99,7 +99,7 @@ The demo's fixtures are converted from "build a `DemoState` blob" to builders th
 
 Additional production builders: users with each permission set, sessions, and `makeImei()` (ported from the demo engine) for valid unique IMEIs.
 
-No production data is used in tests. UAT uses a copy of the client's opening stock file on staging.
+No production data is used in tests. Shared staging never holds real client data (document 11 §1): UAT runs there on generated data, and the one scenario that needs the client's real opening stock file (U-18) runs in the temporary rehearsal instance, which is destroyed afterwards.
 
 ## 4. Demo-suite reuse map
 
@@ -196,7 +196,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-SUP-01 | Supplier needs name, valid mobile and address (C-01) | I | FR-SUP |
 | TC-SUP-02 | A second supplier with the same normalised mobile is rejected (C-05) | I | FR-SUP |
 | TC-SUP-03 | An inactive supplier cannot be used on a purchase; history stays visible | I | FR-SUP, FR-PUR |
-| TC-SUP-04 | Supplier profile shows purchases, payments, devices and a ledger that equals the payments view | I | FR-SUP |
+| TC-SUP-04 | Supplier profile shows purchases, payments and devices, and its totals equal the purchase settlement view | I | FR-SUP |
 | TC-SUP-05 | Staff cannot list, read or export suppliers | I | FR-SUP, FR-AUTH |
 | TC-CUS-01 | Mobile normalisation: `+880 17…`, `880…` and `01…` are the same number; invalid numbers are rejected | U | FR-CUS |
 | TC-CUS-02 | Duplicate normalised mobile is rejected; duplicate names are allowed | I | FR-CUS |
@@ -256,7 +256,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-INV-04 | A write-off is reported as a stock loss; Recover reverses it (C-10) | I | FR-INV, FR-RPT |
 | TC-INV-05 | Device page shows the full timeline in order with source documents | I, E | FR-INV |
 | TC-INV-06 | Inventory filters (status, supplier, brand, region, ROM, colour, received dates) and search return the right devices; paging is stable | I | FR-INV |
-| TC-INV-12 | On 100,000 devices: `EXPLAIN ANALYZE` shows the trigram index for 3-digit and 8-digit searches and the unique index for a 15-digit search, for IMEIs in slot 1 and slot 2; each completes within the search target | I | FR-INV, NFR-PERF |
+| TC-INV-12 | On 100,000 devices: 3-digit, 8-digit and 15-digit searches, for IMEIs in slot 1 and slot 2, each complete within the search target. The test asserts the time, not which index the planner chose | I | FR-INV, NFR-PERF |
 | TC-INV-13 | Scanning a full IMEI in the top-bar search opens that phone; staff scanning a phone in a hidden status get "not found" | E | FR-INV |
 | TC-INV-07 | Global IMEI search matches three or more digits in either slot, any status, at most seven results | I, E | FR-INV |
 | TC-INV-08 | Stock verification reports matched, missing and unexpected IMEIs and never changes stock; the session is saved | I, E | FR-INV |
@@ -328,7 +328,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-PAY-01 | Each sale, purchase, refund and supplier refund creates one payment of the right kind and direction, allocated in full to its document | I | FR-PAY |
 | TC-PAY-02 | Sale, return, cancellation and supplier-return requests that carry a payment method, reference or account details are rejected; every stored payment has method `cash`; the invoice shows "Cash" (C-23) | I | FR-PAY |
 | TC-PAY-03 | No endpoint exists for a standalone supplier payment, customer collection or purchase amendment | I | FR-PAY |
-| TC-PAY-04 | Customer and supplier ledger views equal the sum of documents and payments for every party in the large seed | I | FR-PAY |
+| TC-PAY-04 | The sale and purchase settlement views equal the sum of documents and payments for every sale and purchase in the large seed, and `due` is zero for all of them | I | FR-PAY |
 | TC-PAY-05 | No deferred-payment control appears on any screen; removed report URLs redirect | E | FR-PAY |
 
 ### RPT and DSH: reports, exports, dashboard
@@ -358,10 +358,27 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-AUD-02 | A failed request writes no audit row | I | FR-AUD |
 | TC-AUD-03 | Audit rows cannot be updated or deleted, by the application or its database role (C-07) | I | FR-AUD, NFR-SEC |
 | TC-AUD-04 | Audit history is searchable, exportable and Owner only | I, E | FR-AUD |
-| TC-AUD-05 | Login, failed login, sign-out and password reset are audited | I | FR-AUD, FR-AUTH |
-| TC-AUD-06 | Connected as `bt_app`: the grants equal the table in document 06 §8.1 exactly (`has_table_privilege`, `has_column_privilege`); `UPDATE` and `DELETE` on posted documents fail; the API refuses to start as a superuser or table owner | I | FR-AUD, NFR-SEC |
-| TC-AUD-07 | The nightly audit digest is written to the backup bucket; altering one audit row as the schema owner makes the comparison fail and raises a notice | I | FR-AUD |
+| TC-AUD-05 | Login, sign-out and password reset are audited; a failed login writes a security event and no audit row | I | FR-AUD, FR-AUTH |
+| TC-AUD-06 | Connected as `bt_app`: every table, view and sequence found in the catalog has exactly the grants of document 06 §8.1 (`has_table_privilege`, `has_column_privilege`, `has_sequence_privilege`), so an object added without a grant decision fails; `UPDATE` and `DELETE` on posted documents fail; the API refuses to start as a superuser or table owner | I | FR-AUD, NFR-SEC |
+| TC-AUD-07 | The daily audit digest is written to the backup bucket and is identical when recomputed under a different session time zone and date style; altering one audit row as the schema owner makes the off-server comparison (document 11 §5.4) fail | I | FR-AUD |
 | TC-AUD-08 | A failed sign-in with an unknown login stores no login text anywhere; `security_events` older than 90 days are purged; nothing an unauthenticated caller does adds a row to `audit_log` | I | FR-AUD, NFR-SEC |
+
+### DB: schema and database behaviour
+
+Added by the database review of 2026-11-30 ([reviews/2026-11-30-database-review.md](reviews/2026-11-30-database-review.md)). All run against real PostgreSQL with the migrations applied.
+
+| ID | Objective | Level | Verifies |
+|---|---|---|---|
+| TC-DB-01 | The migrated database matches a checked-in list taken from document 06: every table, column and type, every constraint and index by name, every trigger, generated column and sequence. The role settings of 06 §7.1 are in force for `bt_app` | I | NFR-MNT |
+| TC-DB-02 | A purchase saves in the order purchase, devices, lines. Rows that disagree with their source are refused by the database: a purchase line pointing at another purchase's device; a device whose supplier differs from its purchase's; a return whose sale, device or amount differs from its sale line | I | FR-PUR, FR-RET |
+| TC-DB-03 | The three exchange examples of SRS §11.2: after each, `due` is zero on the original sale and on the replacement sale, and reconciliation R-04 and R-11 pass | I | FR-RET, FR-RPT |
+| TC-DB-04 | Two purchases creating the same new brand, model and variant at the same moment both succeed and one catalog row of each exists | C | FR-PUR |
+| TC-DB-05 | Used once under concurrency: two sales with one approval, two verifications of one authenticator code, two uses of one backup code, two uses of one sign-in challenge: exactly one of each pair succeeds | C | FR-SAL, FR-AUTH |
+| TC-DB-06 | Timeouts: a command waiting on a locked device fails with `BUSY` after 5 seconds; a transaction left idle is ended and its locks released; the invoice counter is free again | I | NFR-AVL |
+| TC-DB-07 | An outage sale dates its device event and `last_event_on` with the sale date. Device events carry consecutive `device_version` numbers, and R-07 passes after two actions on one device that start in one order and lock in the other | I, C | FR-SAL, FR-INV |
+| TC-DB-08 | The database refuses a device event for a move the life cycle forbids, an adjustment whose action and statuses disagree, and a closed sale line without a reason, even when written directly as `bt_app` | I | FR-INV |
+| TC-DB-09 | Connection cut after commit: a keyed command retried by the server returns the stored response; an edit without a key returns `503`, and the browser's repeat returns `412` | I | NFR-AVL |
+| TC-DB-10 | Stock age at 02:00 Asia/Dhaka (20:00 UTC the day before) is computed from the business date, with an injected clock | I | FR-RPT |
 
 ### Lock order and idempotency
 
@@ -373,7 +390,7 @@ Each concurrency case runs the two operations at the same moment, 50 times, agai
 | TC-X-14 | Customer return and stock adjustment on the same device: both complete in some order or the second is refused for status; no deadlock | C | FR-RET, FR-INV |
 | TC-X-15 | Sale and quarantine of the same device: exactly one succeeds | C | FR-SAL, FR-INV |
 | TC-X-16 | Two sales listing the same two devices in opposite order: exactly one succeeds; no deadlock | C | FR-SAL |
-| TC-X-17 | Sale, purchase, return and supplier return running together: counters are gapless and unique; no deadlock | C | FR-SAL, FR-PUR |
+| TC-X-17 | Sale, purchase, return and supplier return running together: invoice numbers are gapless and unique, every other code is unique; no deadlock | C | FR-SAL, FR-PUR |
 | TC-X-18 | Same idempotency key and body, sent again after success: the original response, one record | I | NFR-AVL |
 | TC-X-19 | Same idempotency key and body, sent twice at the same moment: one record, and **both** callers receive the successful response | C | NFR-AVL |
 | TC-X-20 | Same key, different body: `IDEMPOTENCY_CONFLICT`, nothing changed | I | NFR-AVL |
@@ -419,7 +436,7 @@ Each concurrency case runs the two operations at the same moment, 50 times, agai
 
 ## 6. UAT scenarios
 
-Run by the client on staging with their own stock file. Each scenario passes when the stated result is seen on screen and in the named report.
+Run by the client on staging with generated data; U-18 uses their own stock file in the temporary rehearsal instance. Each scenario passes when the stated result is seen on screen and in the named report.
 
 | # | Scenario | Steps | Expected result |
 |---|---|---|---|
@@ -448,7 +465,7 @@ Run by the client on staging with their own stock file. Each scenario passes whe
 |---|---|---|---|
 | Local | Development, unit and integration tests | Seed builders | Docker PostgreSQL |
 | CI | All automated levels on every pull request | Seed builders, fresh per run | Testcontainers / Compose |
-| Staging | E2E smoke after deploy, load test, restore drill, UAT | Large seed, then the client's opening stock file | Managed PostgreSQL, same version and settings as production |
+| Staging | E2E smoke after deploy, load test, restore drill, UAT | Large seed. Never the client's real files | Managed PostgreSQL, same version and settings as production |
 | Production | Smoke check after each release (login, read-only pages), nightly reconciliation | Live | Managed PostgreSQL |
 
 No test writes business records to production.
@@ -462,7 +479,7 @@ Milestones are defined in [13-delivery-plan.md](13-delivery-plan.md). Each modul
 | Module complete | Requirements for the module reviewed; endpoints in the OpenAPI file | `tools/test-floor.json` raised to the new number of test files in the same pull request; all TC for the module automated and passing; no open Critical or High defect; module rows in the traceability matrix have a passing TC |
 | Integration complete | All modules complete | Concurrency suite passes 20 consecutive runs; differential run has no unexplained difference; reconciliation passes on the large seed |
 | Release candidate | Integration complete; deployed to staging | Full e2e and visual suites pass; load and restore drill meet [04-nfr.md](04-nfr.md); security checks in [09-security.md](09-security.md) pass; no open Critical or High; Medium defects agreed with the client |
-| UAT | Release candidate accepted; client data loaded on staging | Every scenario in section 6 passed and signed by the client; open questions in document 14 answered or default accepted |
+| UAT | Release candidate accepted; the rehearsal import of the client's files has passed in the temporary rehearsal instance | Every scenario in section 6 passed and signed by the client; open questions in document 14 answered or default accepted |
 | Go-live | UAT signed | Cutover checklist in [12-data-migration-cutover.md](12-data-migration-cutover.md) complete; production smoke check passes; first nightly reconciliation passes |
 
 **No level passes empty.** `pnpm test:floor` fails when the number of unit, integration or end-to-end test files is below the floor in `tools/test-floor.json`. The floor starts at 0 for the empty skeleton, rises with every module, and is never lowered. The end-to-end job in CI is skipped only while its floor is 0; Playwright itself fails when it finds no tests.

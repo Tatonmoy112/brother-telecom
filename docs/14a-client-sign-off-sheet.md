@@ -84,6 +84,7 @@ While turning the demo into a real system we changed these things. Most make the
 | C-28 | Staff who enter purchases see only their own purchases, not those entered by others |
 | C-29 | Only the Owner can save lists to a file (customers, phones, purchases, sales, reports). Staff still see and search them on screen |
 | C-30 | The Owner sets a limit on how far below the target price staff may sell. To go lower, the Owner approves that sale on the spot |
+| C-33 | Two suppliers cannot have the same name. If two really share a name, add the area or owner's name to tell them apart |
 
 **Safer behaviour**
 

@@ -63,7 +63,7 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `TZ` | web, api | No | `Asia/Dhaka` |
 | `DATABASE_URL` | api | Yes | Application database account (no rights to change or delete audit rows) |
 | `DATABASE_MIGRATION_URL` | release step | Yes | Schema-owner account, used only by migrations |
-| `DATABASE_POOL_MAX` | api | No | Connection pool size (default 10) |
+| `DATABASE_POOL_MAX` | api, worker | No | Connection pool size: 10 for the API, 3 for the worker. Together they must stay under half the cluster's connection limit (document 06 §7.1) |
 | `SESSION_TOKEN_PEPPER` | api | Yes | Key for the stored session-token HMAC (at least 32 random bytes). Changing it signs every user out |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | api | No | File storage location |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api | Yes | File storage credentials |
@@ -77,6 +77,20 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `ALERT_WEBHOOK_URL` | worker | Yes | Where job failures are posted |
 | `RELEASE_VERSION` | web, api | No | Git commit of the image, shown in logs only. The health endpoints return no version |
 | `INITIAL_OWNER_LOGIN`, `INITIAL_OWNER_PASSWORD` | release step, first deploy only | Yes | Creates the first Owner account; removed afterwards |
+
+### 3.1 Database set-up
+
+Done once per database (production, staging, and every restored or rehearsal instance) by the operator with the provider's administrator account, before the first migration. The local equivalent is `infra/compose/postgres-init/01-roles-and-extensions.sql`.
+
+| Step | Detail |
+|---|---|
+| 1. Create the database | `ENCODING 'UTF8' LOCALE_PROVIDER builtin LOCALE 'C.UTF-8'` (document 06 §1). If the provider does not offer the built-in provider, record the locale it does use and the decision in document 14 before go-live |
+| 2. Create the roles | `bt_migrator`, `bt_app`, `bt_readonly`, each with its own generated password; none is a superuser. `bt_migrator` owns schema `public`; `PUBLIC` loses all rights on the database and the schema |
+| 3. Create the extensions | `citext` and `pg_trgm`. Both are trusted extensions, so the database owner can create them without a superuser |
+| 4. Cluster commit setting | Confirm that a commit waits for at least one standby (`synchronous_commit = on` with a synchronous standby). Record what the provider does when no standby is reachable |
+| 5. First migration | Creates the tables, the grants and the role settings of document 06 §7.1 (timeouts, UTC). After it, connect as `bt_app` and confirm `SHOW lock_timeout` returns `5s` |
+
+The worker image contains the PostgreSQL 17 client tools, because `pg_dump` must not be older than the server.
 
 ## 4. CI/CD pipeline
 
@@ -143,12 +157,12 @@ Use point-in-time recovery when the fault time is known and within 7 days. Other
 
 1. Declare the incident and tell the Owner the system is unavailable. Put the proxy into maintenance mode.
 2. Record the last time data is known to be good.
-3. **Point-in-time:** create a new database instance restored to that time. **From dump:** create an empty instance, download and decrypt the dump, restore it with `pg_restore`.
+3. **Point-in-time:** create a new database instance restored to that time. **From dump:** create an empty instance, carry out steps 1 to 3 of §3.1 (database, roles, extensions), download and decrypt the dump, restore it with `pg_restore --no-owner --role=bt_migrator`, then re-apply the grants and role settings by running the migrations' grant step.
 4. Run the integrity check (the nightly reconciliation job) against the restored database. It must pass.
 5. Compare with the Owner: last invoice number, count of devices In Stock, and available stock value.
 6. Point `DATABASE_URL` at the restored instance and restart `api` and the worker.
 7. Run the smoke tests. Remove maintenance mode.
-8. List the transactions entered after the recovery point from the paper outage book (§11) and re-enter them: sales as outage sales, purchases and returns with their real dates. If a customer was redacted after the recovery point, redact them again. Check the next invoice number with the Owner before the first new sale.
+8. List the transactions entered after the recovery point from the paper outage book (§11) and re-enter them: sales as outage sales, purchases and returns with their real dates. If a customer was redacted after the recovery point, redact them again. **Invoice numbers:** invoices printed after the recovery point exist on paper but not in the database, and the restored counter would issue the same numbers again. Before the first new sale the Owner sets the next invoice number, in Settings, above the highest number ever printed; each lost sale is re-entered as an outage sale with its printed number as the paper invoice number. Write a restore marker (date and time of the recovery point and of the restore) to the backup bucket, so the audit digest check (§5.4) skips the days in between.
 9. Keep the faulty instance for 14 days for investigation, then delete it.
 10. Write the incident record: cause, time lost, data re-entered, follow-up actions.
 
@@ -177,6 +191,20 @@ Run before go-live and once every quarter (NFR-OPS-07), in staging.
 
 Destroy the rehearsal instance when the drill is signed off. Real data is never left in a non-production environment.
 
+### 5.4 Audit digest check
+
+The worker writes one digest of the audit history per day to the backup bucket (document 06 §4.9) but cannot read the bucket, so it cannot check its own work, and a check kept in the database could be rewritten by whoever rewrote the audit rows. The comparison is therefore done away from the server.
+
+| Topic | Rule |
+|---|---|
+| Who and when | The developer, monthly, and during every restore drill. From a workstation, with the backup account's read access (multi-factor sign-in) and a read-only database connection opened for the purpose |
+| What | For each day since the last check: download the **first stored version** of that day's digest object (the add-only key can write a newer version but cannot remove the first), run the digest query of document 06 §4.9 for that day, compare count and hash |
+| Skipped days | Days between a recovery point and its restore, as recorded by a restore marker (§5.2 step 8) |
+| A difference | Is a security incident (§14) until explained |
+| Record | Date, days covered and result, in the operations notebook |
+
+## 6. Release and rollback
+
 ## 6. Release and rollback
 
 ### 6.1 Release procedure
@@ -193,6 +221,7 @@ Destroy the rehearsal instance when the drill is signed off. Real data is never 
 - Migrations move forward only. A fault is fixed with a new migration.
 - Every migration must work with the previous release still running (add first, remove one release later), so the application can be rolled back without touching the schema.
 - A destructive change (dropping a column or table) is a separate migration released at least one release after the code stopped using it.
+- Every migration sets `lock_timeout = '5s'` and runs in a transaction; concurrent index builds are not used. Triggers, grants and role settings are hand-written migrations, checked by the schema test (document 06 §8).
 
 ### 6.3 Rollback
 
@@ -228,17 +257,19 @@ Logs are JSON, one line per request, with request ID, user ID, route, status, du
 
 ## 8. Scheduled jobs
 
-Run by the worker container. Times are Asia/Dhaka.
+Run by the worker container. **What each job does is defined once, in document 08 §9**, and the reconciliation assertions in document 06 §6; this table adds only the production times (Asia/Dhaka) and the operational notes.
 
-| Job | When | What it does |
+| Job | When | Operational note |
 |---|---|---|
-| Reconciliation | 02:00 daily | Checks that every device's status agrees with its latest event and its open sale line; every sale total equals its lines; every sale and purchase is fully allocated by payments; invoice numbers have no gaps or duplicates; IMEIs are unique in `device_imeis`. Alerts on any mismatch |
-| Database dump | 03:00 daily | Encrypted dump uploaded to the backup bucket. The job does not delete anything: retention is the backup account's lifecycle rule. Because the job cannot list the bucket, it confirms success from the upload response and reports the object name and size |
+| Reconciliation | 02:00 daily | Alerts on any failing assertion |
+| Database dump | 03:00 daily | The job does not delete anything: retention is the backup account's lifecycle rule. Because the job cannot list the bucket, it confirms success from the upload response and reports the object name and size |
 | Files sync | 03:30 daily | Copies new files to the backup bucket |
-| Purge idempotency keys | 04:00 daily | Deletes `idempotency_keys` rows older than `IDEMPOTENCY_RETENTION_DAYS` |
-| Purge sessions | 04:10 daily | Deletes `sessions` rows expired more than 30 days ago |
+| Idempotency purge | 04:00 daily | Keys older than `IDEMPOTENCY_RETENTION_DAYS` |
+| Security event purge, import file removal | 04:10 daily | |
+| Audit digest | 07:00 daily (01:00 UTC) | Covers the previous UTC day |
+| Session and attempt purge | Every hour | |
 
-No job ever deletes business records or `audit_log` rows.
+Every run is recorded in `job_runs`. No job ever deletes business records or `audit_log` rows.
 
 ## 9. Routine operations
 
@@ -249,8 +280,8 @@ No job ever deletes business records or `audit_log` rows.
 | No Owner can sign in (password or authenticator lost and no second Owner) | Developer | The recovery tool, `owner:recover`, on the server, **only after** calling back the Owner's number on file and hearing the recovery phrase (document 09 §2.1). It sets a 72-hour temporary password, clears the authenticator and is shown to every Owner at next sign-in |
 | Deactivate a leaver | Owner | Settings → Users → Active off. Takes effect on their next request |
 | Change the invoice prefix or next number | Owner | Settings → Invoice & payments. The system rejects a number that would collide with an existing invoice. Stored in `document_counters` |
-| Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_no`; the nightly reconciliation reports the same check. Correct only through the settings screen so the change is audited |
-| Check a nightly job | Developer | Job log in the worker container; last-run status on the health dashboard |
+| Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_seq` for the prefix; the nightly reconciliation reports the same check (R-14). Correct only through the settings screen so the change is audited |
+| Check a nightly job | Developer | Table `job_runs` (last run, status, failing assertions); job log in the worker container |
 | Rotate secrets | Developer | Everything in the table of document 09 §9, once a year, when anyone with access leaves, and after any suspected leak. Rotating the pepper signs every user out |
 | Operating system and image updates | Developer | Monthly, outside shop hours, staging first |
 | Storage and growth review | Developer | Monthly check against NFR-CAP-04 |

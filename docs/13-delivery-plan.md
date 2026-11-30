@@ -99,7 +99,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 | Area | Work |
 |---|---|
 | Repository | **Done on branch `v2` (2026-11-29):** pnpm workspace with `apps/web`, `apps/api`, `packages/contracts`, `packages/domain`, `packages/config`; folder structure; lint, format, typecheck, commit and unused-code rules; module dependency-rule check; CI and security workflow definitions (documents 16 and 17, ADR-0018). Remaining: branch protection on GitHub |
-| API | NestJS skeleton; infrastructure modules `db`, `clock`, `idempotency`, `numbering`; error format; request ID and logging; health endpoints; migration tooling; tables `document_counters`, `idempotency_keys`, `audit_log`, `files` |
+| API | NestJS skeleton; infrastructure modules `db`, `clock`, `idempotency`, `numbering`; error format; request ID and logging; health endpoints; migration tooling, the schema test (TC-DB-01) and the role settings of document 06 §7.1; tables `document_counters`, `idempotency_keys`, `audit_log`, `files` |
 | Web | Next.js skeleton; application shell, navigation, page header, UI kit, date picker, selects, tables and dialogs ported from the demo with its layout CSS; API client and query layer |
 | Domain package | Money, date, mobile and IMEI functions ported from the demo with their unit tests |
 | Tests | Vitest, API integration harness with PostgreSQL, Playwright with API seeding; layout baselines for the empty shell |
@@ -109,7 +109,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `iam`: sign-in with throttling, second factor for Owners with backup codes, sessions with role-based timeouts, step-up, own-session list, users, permissions, password change and reset, recovery tool, security notices. Database roles and grants. `settings`: business details, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Tables `users`, `user_permissions`, `sessions`, `business_settings`, `payment_methods` |
+| API | `iam`: sign-in with throttling, second factor for Owners with backup codes, sessions with role-based timeouts, step-up, own-session list, users, permissions, password change and reset, recovery tool, security notices. Database roles and grants. `settings`: business details, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Tables `users`, `user_permissions`, `sessions`, `login_attempts`, `login_challenges`, `user_totp`, `user_backup_codes`, `security_events`, `business_settings`, `job_runs` |
 | Web | Login screen; account menu; Settings sections: Business details, Invoice & payments, Inventory settings, Users & permissions, Audit history; access-denied state; route guards; "Manage tabs" preferences |
 | Tests | FR-AUTH, FR-SET and FR-AUD requirements; every route checked as Owner, staff and staff with purchase permission; throttling, second factor, step-up and session expiry by role; database grants asserted as the application role; audit rows cannot be changed |
 
@@ -149,7 +149,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `reporting`: views `v_financial_events`, `v_stock_summary`, `v_supplier_ledger`, `v_customer_ledger`; six report endpoints with filters and totals; dashboard figures; streamed CSV and Excel exports with permission filtering; nightly reconciliation job |
+| API | `reporting`: views `v_financial_events`, `v_stock_summary`, `v_stock_losses`, the sale and purchase settlement views; six report endpoints with filters and totals; dashboard figures; streamed CSV and Excel exports with permission filtering; nightly reconciliation job |
 | Web | Reports screen (Stock Summary, Stock Aging, Purchase, Sales, Gross Profit, Daily Payment Summary) with search, filters, sorting, print, Excel and CSV; Dashboard (period selector, five cards, activity chart, recent lists, low stock, aging stock, quick actions); supplier and customer profile figures |
 | Tests | FR-RPT and FR-DSH requirements; each report total checked against a fixed dataset with sales, returns, cancellations and write-offs; export contents per role; 50,000-row export; reconciliation job detects a planted fault |
 

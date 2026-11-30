@@ -4,7 +4,7 @@ This document gives three views of one system: how it sits in its environment (P
 
 ## Architecture in one paragraph
 
-A Next.js web application talks to a NestJS REST API under the same web address. The API is a modular monolith: one deployable process, split into modules with enforced boundaries. All business rules run in the API inside PostgreSQL transactions; the browser only displays and collects. Pure rule functions (IMEI check, mobile normalisation, discount allocation, invoice document building) live in a shared package used by both sides. Files (logo, product images) are in object storage. There is no message queue, cache server or microservice: the load is one shop.
+A Next.js web application talks to a NestJS REST API under the same web address. The API is a modular monolith: one deployable process, split into modules with enforced boundaries. All business rules run in the API inside PostgreSQL transactions; the browser only displays and collects. Pure rule functions (IMEI check, mobile normalisation, discount allocation, invoice document building) live in a shared package used by both sides. Files (logo, product images, import files) are in object storage. There is no message queue, cache server or microservice: the load is one shop.
 
 ## Part A. System architecture
 
@@ -59,8 +59,8 @@ flowchart LR
 | Browser app | React 19, TanStack Query, jsPDF | Screens, forms, client-side validation for fast feedback, invoice PDF rendering, print |
 | `web` | Next.js (App Router) | Serves the application shell and static assets. Holds no business logic and no database access |
 | `api` | NestJS on Node.js 24 | Authentication, authorisation, all business rules, transactions, reports, exports |
-| `worker` | Same image as `api`, started in worker mode | Nightly reconciliation, purge of expired sessions and idempotency keys, off-site backup dump |
-| PostgreSQL | PostgreSQL 17, managed high-availability cluster: one primary and two standbys in separate zones, one synchronous | System of record. The API uses the cluster's single read-write address, so a switch-over needs no configuration change |
+| `worker` | Same image as `api`, started in worker mode, with its own small connection pool | The scheduled jobs listed in document 08 §9: reconciliation, purges, audit digest, import-file removal, off-site backup dump |
+| PostgreSQL | PostgreSQL 17, managed high-availability cluster: one primary and two standbys in separate zones; a commit is confirmed only after a standby has it | System of record. The API uses the cluster's single read-write address, so a switch-over needs no configuration change. Timeouts, pool sizes and switch-over behaviour are in document 06 §7.1 |
 | Object storage | S3-compatible | Logo, product images, import files, backup dumps (separate bucket and account) |
 | Reverse proxy | Caddy | TLS, routing `/api` to `api` and everything else to `web`, security headers |
 
@@ -71,7 +71,7 @@ Serving web and API under one origin means cookies are first-party and no cross-
 | Environment | Purpose | Data |
 |---|---|---|
 | Local | Development | Docker Compose: PostgreSQL and a local S3-compatible store; demo fixtures |
-| Staging | Client review and UAT | Demo fixtures, then a copy of the client's import files |
+| Staging | Client review and UAT | Generated data only; never the client's real files (document 11 §1). Import rehearsals with real files run in an isolated instance that is destroyed afterwards |
 | Production | The shop | Real data |
 
 Details are in [11-deployment-operations.md](11-deployment-operations.md).
@@ -80,16 +80,16 @@ Details are in [11-deployment-operations.md](11-deployment-operations.md).
 
 | Requirement area | Mechanism |
 |---|---|
-| NFR-PERF | Indexed queries (06 §4); server-side paging; reports aggregate in SQL; no N+1 queries (one query per list with joins) |
+| NFR-PERF | Indexed queries (06 §4); server-side paging; reports aggregate in SQL; no N+1 queries (one query per list with joins); statement and lock timeouts so one slow query cannot hold up the counter |
 | NFR-AVL (data safety) | Managed database with point-in-time recovery; nightly off-site dump; restore drill |
-| NFR-AVL (correctness under concurrency) | Row locks, unique indexes, idempotency keys (06 §7) |
+| NFR-AVL (correctness under concurrency) | Row locks, unique indexes, composite foreign keys, idempotency keys (06 §7) |
 | NFR-SEC | Server-side sessions, permission guards, response filtering by permission, append-only audit (09) |
 | NFR-USE | The demo's CSS and components are ported unchanged; Playwright layout specs kept as regression tests |
 | NFR-CAP | Single server sized for 10 users; database and API can be scaled up independently if needed |
 | NFR-OPS | Structured logs with request IDs, health endpoints, error tracking, nightly reconciliation |
 | NFR-MNT | Monorepo with shared contracts; dependency rules checked in CI; strict TypeScript |
 
-The database is a three-node cluster and survives one node failing without losing committed data (NFR-AVL-09). The transaction helper retries once when a connection drops or the database reports read-only during a switch-over; this is safe because every write command carries an idempotency key.
+The database is a three-node cluster and survives one node failing without losing committed data (NFR-AVL-09). When a connection drops or the database reports read-only during a switch-over, the transaction helper discards the connection and retries once, but only a command that carries an idempotency key: if the first attempt had committed, the key replays its result. A master-data edit or a read is not retried by the server; it returns `503` and the screen's retry is safe (06 §7.1).
 
 Limit to state plainly: one application server has no automatic failover. If it fails, service is restored by rebuilding it from the image and configuration; data is safe in the managed database. This is the basis of the availability and restore-time targets in document 04 (99.0% of shop hours, restore within 4 hours), and it is a risk the client accepts in writing.
 
@@ -159,7 +159,7 @@ flowchart TD
     reporting
     sales --> inventory & payments & parties & catalog & settings & numbering
     purchasing --> inventory & payments & parties & catalog & numbering
-    imports --> purchasing & parties & catalog & files
+    imports --> inventory & parties & catalog & files
     inventory --> catalog & numbering
     payments --> numbering
     settings --> files & numbering
@@ -171,22 +171,22 @@ flowchart TD
 
 | Module | Owns (tables) | Responsibility |
 |---|---|---|
-| `iam` | `users`, `user_permissions`, `sessions` | Sign-in, sessions, password rules, permission guard, current-user context |
+| `iam` | `users`, `user_permissions`, `sessions`, `login_attempts`, `login_challenges`, `user_totp`, `user_backup_codes`, `security_events` | Sign-in, throttling, second factor, step-up, sessions, password rules, permission guard, current-user context |
 | `settings` | `business_settings`, `attribute_values` | Settings sections |
 | `catalog` | `brands`, `models`, `variants` | Catalog maintenance; find-or-create used by purchasing |
 | `parties` | `suppliers`, `customers` | Directories and profiles; find-or-create used by purchasing and sales |
 | `inventory` | `devices`, `device_imeis`, `device_events`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` | Device queries; the only code that changes device status; adjustments; verification |
 | `purchasing` | `purchases`, `purchase_lines`, `supplier_returns` | Purchase entry; supplier return |
-| `sales` | `sales`, `sale_lines`, `customer_returns`, `sale_cancellations` | Preview, confirm, invoice document, return, exchange, cancellation |
-| `payments` | `payments`, `payment_allocations` | `record()` and `allocate()` used by sales and purchasing; payment history queries. No write endpoints of its own in v1 |
+| `sales` | `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `sale_cancellations` | Preview, approval, confirm, invoice document, return, exchange, cancellation |
+| `payments` | `payments`, `payment_allocations` | `record()` used by sales and purchasing; payment history queries. No write endpoints of its own in v1 |
 | `reporting` | views only | Dashboard and the six reports; CSV and Excel export. Read-only |
-| `imports` | `import_batches` | Dry run and import of suppliers, catalog, customers, opening stock |
-| `audit` | `audit_log` | `record()` called inside every transaction; audit history query |
+| `imports` | `import_batches` | Dry run and import of suppliers, catalog, customers, opening stock (devices are created through `inventory`; no purchase is involved) |
+| `audit` | `audit_log` | `record()` called inside every transaction; audit history query; daily digest |
 | `files` | `files` | Upload, re-encode, store, serve |
-| `numbering` | `document_counters` | Issue the next display code |
-| `idempotency` | `idempotency_keys` | Interceptor for mutating requests |
+| `numbering` | `document_counters`, the code sequences | The gapless invoice number; every other display code from a sequence |
+| `idempotency` | `idempotency_keys` | Owns the transaction of every keyed command |
 | `clock` | — | Current instant and current business date in Asia/Dhaka; replaceable in tests |
-| `db` | — | Connection pool, transaction helper, Drizzle schema |
+| `db` | `job_runs` | Connection pool, transaction and snapshot helpers, Drizzle schema, UUIDv7, scheduled-job runner |
 
 Dependency rules, checked in CI:
 
@@ -200,7 +200,7 @@ Dependency rules, checked in CI:
 | Layer | Contents | Rules |
 |---|---|---|
 | Controller | Routes, request parsing with `contracts` schemas, permission decorators | No business logic |
-| Application service | One method per command; opens the transaction; calls domain functions, repositories and other modules' services | The only place transactions start |
+| Application service | One method per command; runs inside the transaction opened for it (by `Idempotency.run` for a keyed command, by `db.transaction` otherwise); calls domain functions, repositories and other modules' services | Controllers and repositories never start a transaction |
 | Domain (`packages/domain`) | Pure functions: validate, calculate, decide | No database, no clock, no randomness; inputs in, result or error out |
 | Repository | SQL through Drizzle; takes the transaction handle | No business rules |
 | Presenter | Builds the response from rows for the caller's permissions | Fields the caller may not see are never selected or returned |
@@ -219,18 +219,19 @@ sequenceDiagram
     B->>P: POST /api/v1/... (cookie, Idempotency-Key)
     P->>G: forward + request ID
     G->>D: load session and user
-    G-->>B: 401 / 403 if not allowed
-    G->>I: allowed
-    I->>D: look up key
-    I-->>B: stored response if replay
-    I->>C: new request
+    G-->>B: 401 / 403 if not allowed (session, permission, step-up)
+    G->>C: allowed
     C->>C: validate body (contracts)
-    C->>S: command
-    S->>D: BEGIN
-    S->>D: locks, checks, writes, audit, idempotency row
-    S->>D: COMMIT
-    S-->>B: 201 + body
+    C->>I: command + key
+    I->>D: BEGIN, insert key (waits if the same key is in flight)
+    I-->>B: stored response if the key already exists
+    I->>S: new request
+    S->>D: locks, checks, writes, audit
+    I->>D: store response on the key, COMMIT
+    I-->>B: 201 + body
 ```
+
+The key is reserved by the first statement of the transaction and the response is stored by its last, so a request is either wholly done with a stored answer or leaves no trace.
 
 A failed rule raises a typed domain error; the transaction rolls back; a single exception filter turns it into the error format of document 07 with the code from SRS §15.
 
@@ -238,7 +239,7 @@ A failed rule raises a typed domain error; the transaction rolls back; a single 
 
 | Concern | Design |
 |---|---|
-| Transactions | One per command, started by the application service through `db.transaction()`. Nested module calls receive the same handle |
+| Transactions | One per command. Nested module calls receive the same handle. Nothing slow or external (password hashing, object storage, file parsing) runs inside one. Multi-statement reads use one read-only snapshot |
 | Time | `clock.today()` gives the business date. No code calls the system clock directly |
 | Identity | A request-scoped context holds the user, permissions and request ID |
 | Validation | Shape and format by `contracts` schemas at the controller; business rules in domain functions and services; final guarantees by database constraints |
@@ -281,17 +282,18 @@ sequenceDiagram
     A-->>W: invoice document (not saved)
     U->>W: Confirm sale
     W->>A: POST /sales (Idempotency-Key)
-    A->>D: BEGIN
+    A->>D: BEGIN, reserve idempotency key
+    A->>D: lock the approval row, if the sale carries one
     A->>D: find or create customer
     A->>Inv: lock devices in ID order
     Inv->>D: SELECT ... FOR UPDATE
-    A->>A: domain: validate, allocate discount
-    A->>N: next invoice number
+    A->>A: domain: validate, allocate discount, staff price limit
+    A->>N: next invoice number (last lock)
     N->>D: UPDATE document_counters RETURNING
-    A->>D: insert sale and sale lines (snapshots)
+    A->>D: mark approval used, insert sale and sale lines (snapshots)
     A->>Inv: mark sold + events
     A->>Pay: record sale receipt + allocation
-    A->>D: audit, idempotency row
+    A->>D: audit, store response on the key
     A->>D: COMMIT
     A-->>W: 201 sale + invoice document
     W-->>U: Invoice page (print / PDF)
@@ -317,9 +319,10 @@ sequenceDiagram
     A->>Par: find or create supplier
     A->>Cat: find or create brand, model, variant per row
     A->>A: domain: validate rows, IMEI Luhn, duplicates in request
-    A->>D: insert purchase and lines
+    A->>D: insert purchase
     A->>Inv: create devices + IMEIs + events
     Inv->>D: INSERT (unique IMEI index decides)
+    A->>D: insert purchase lines (each references its device)
     A->>Pay: record Cash purchase payment + allocation
     A->>D: audit, idempotency row
     A->>D: COMMIT
@@ -343,7 +346,7 @@ sequenceDiagram
     A->>Inv: lock device
     A->>A: domain: line open? IMEI matches? value and refund limits? dates?
     A->>D: insert customer_return, close sale line, update sale status
-    A->>Inv: mark quarantined + event
+    A->>Inv: mark quarantined, or in stock when restocked, + event
     A->>Pay: record customer refund + allocation (if value > 0)
     A->>D: audit, idempotency row
     A->>D: COMMIT

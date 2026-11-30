@@ -71,3 +71,7 @@ The security review (SEC-09, SEC-17) found the original wording too strong.
 - Anyone holding the schema-owner credential **can** alter audit history. The original text admitted only "a superuser". The compensating control is a nightly digest of each day's entries written to the add-only backup bucket, which makes a later change detectable (document 09 §7, reconciliation R-12).
 - Events that anyone can cause without signing in (failed sign-ins, refusals, policy reports) no longer go to the permanent audit log. They go to `security_events`, kept 90 days. A failed sign-in with an unknown login stores no login text.
 - Posted documents are immutable at the database: the application role has insert-only grants on them (document 06 §8.1).
+
+## Amendment, 2026-11-30: the digest is defined exactly and checked off the server
+
+The database review (D-28) found that the digest comparison could not run as described: the worker's storage key cannot read the bucket it writes to, and the hashed form of a row was not defined, so a different session time zone would have produced a different hash. Now: the digest expression is fixed in document 06 §4.9 (one UTC day, fixed column order, epoch microseconds, written at least one hour after the day ends); the timestamp trigger uses `clock_timestamp()`; the comparison is made monthly from outside the server against the first stored version of each digest (document 11 §5.4); a restore writes a marker so the days after the recovery point are skipped.

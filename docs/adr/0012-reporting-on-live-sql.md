@@ -64,3 +64,12 @@ Expected volume is small: one shop, perhaps tens of sales a day and a few thousa
 - ADR-0002, ADR-0003, ADR-0008, ADR-0009, ADR-0013
 - Documents 03 (report specifications), 06 (views), 11 (scheduled jobs, alerts)
 - FR-RPT and FR-DSH requirements; NFR-PERF category; Q-04, Q-05
+
+## Amendment, 2026-11-30: views and snapshots after the database review
+
+From the database review (D-28).
+
+- The supplier and customer ledger views are not built in version 1: no screen reads them. They return with the deferred credit features (document 06 §9).
+- `v_stock_summary` has no age column. Age is the business date supplied by the clock module minus `acquired_on`, computed in the report query, because the database session runs in UTC. The aging boundaries are three integer columns, not an array.
+- Reads whose statements must agree (the Dashboard, a report page with its totals, an export) run one after another in a single repeatable-read, read-only transaction. The earlier wording, "in parallel on one snapshot", is not possible on one connection.
+- The reconciliation job runs every assertion listed in document 06 §6 (R-01 to R-15, except the off-server digest check R-12) and records each run in `job_runs`.
