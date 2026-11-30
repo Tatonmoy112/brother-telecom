@@ -62,7 +62,8 @@ const bodies = {
   "API-INV-17": "DeviceCorrectionRequest",
   "API-MIG-04": "VoidRequest",
   "API-INV-18": "TargetPriceRequest",
-  "API-CAT-11": "TargetPriceRequest",
+  "API-INV-19": "TargetPriceRequest",
+  "API-MIG-05": "OpeningStockCorrectionRequest",
 };
 const responses = {
   "API-AUTH-01": "CurrentUser",
@@ -163,6 +164,7 @@ for (const [p, ops] of paths) {
         "API-DSH-01",
         "API-INV-08",
         "API-INV-02",
+        "API-INV-20",
       ].includes(r.id);
     out += `    ${r.method}:\n`;
     out += `      operationId: ${opId(r)}\n`;

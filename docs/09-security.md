@@ -203,7 +203,7 @@ Rules:
 - **V1 staff** always have `sales.create` and may additionally have `purchase.create`. The v1 user form exposes exactly one switch, "Allow purchase entry", as the demo does. The v1 API rejects any attempt to grant staff anything else.
 - The other permissions exist so that a future "manager" account needs data, not code. Before any staff account is given a third permission, the field matrix (§3.3) and the sort and filter rules (§3.5) are re-tested for that combination.
 
-**Role-only actions (SEC-12).** These are checked by `role = owner`, not by a permission, and can never be delegated: changing a customer's active status; customer redaction; imports and the undoing of an import; outage sales; backdating a purchase, return, supplier return or stock action; reading import files; managing one's own second factor. Everything else is checked by permission. No other document may say "Owner only" for an action that is not on this list.
+**Role-only actions (SEC-12).** These are checked by `role = owner`, not by a permission, and can never be delegated: changing a customer's active status; customer redaction; imports, the undoing of an import and the correction of an opening-stock phone's cost or supplier; outage sales; backdating a purchase, return, supplier return or stock action; reading import files; managing one's own second factor. Everything else is checked by permission. No other document may say "Owner only" for an action that is not on this list.
 
 ### 3.2 Role × action matrix
 

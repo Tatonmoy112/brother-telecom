@@ -123,7 +123,7 @@ stateDiagram-v2
 |---|---|
 | FR-SUP-001 | Create and edit suppliers with the fields above (`SUPPLIER_MOBILE_EXISTS` on duplicate mobile). **Δ C-33** A supplier name is unique, ignoring case and spacing (`SUPPLIER_NAME_EXISTS`), because purchases and the opening-stock import find a supplier by name |
 | FR-SUP-002 | Supplier list: search by name, mobile, address; filter by Active / Inactive; columns Supplier, Mobile, Address, Status; CSV export |
-| FR-SUP-003 | Supplier profile: header (name, mobile, address); cards Total purchases (sum of purchase totals) and Transactions (count of purchases); tabs Overview, Purchases, Payments, Devices |
+| FR-SUP-003 | Supplier profile: header (name, mobile, address); cards Total purchases (sum of purchase totals) and Transactions (count of purchases), where a voided purchase counts as zero and is not a transaction; tabs Overview, Purchases, Payments, Devices |
 | FR-SUP-004 | Supplier payment history: every supplier payment and supplier refund with receipt number, date, type, amount |
 | FR-SUP-005 | An inactive supplier cannot be chosen for a new purchase but remains visible in history |
 
@@ -251,7 +251,7 @@ Phone rows (one per physical device, at least one):
 | FR-INV-007 | Stock overview tab: one row per model with matching units, suppliers (`cost.view`), variants, available stock value (`cost.view`), badge Low stock / Available, link to that model's devices |
 | FR-INV-008 | Filters for both tabs: search (model, IMEI, device code); Status (default In Stock); Supplier (`cost.view`); Brand; Region; ROM; Colour; received date range. CSV export of the filtered list (needs `cost.view` and step-up; staff have no exports) |
 | FR-INV-009 | Model stock screen: the device table for one model with an added Variant filter, plus Supplier breakdown (`cost.view`) and Variant breakdown; clicking a breakdown row filters the table |
-| FR-INV-010 | Device details: device code, IMEI 1, IMEI 2, brand, model, ROM / RAM, colour / region, model code, condition, warranty, target price, received date and age; with `cost.view` also supplier, the purchase or opening-stock batch it came from, acquisition cost and internal notes; timeline of events; linked sales (selling price; gross profit with `cost.view`) |
+| FR-INV-010 | Device details: device code, IMEI 1, IMEI 2, brand, model, ROM / RAM, colour / region, model code, condition, warranty, target price, received date and age; with `cost.view` also supplier, the purchase or opening-stock batch it came from, acquisition cost and internal notes; timeline of events (for a user without `cost.view`: without events into or out of a status that user cannot see, and without correction events); linked sales (selling price; gross profit with `cost.view`) |
 | FR-INV-011 | Age in days = today − acquired date |
 | FR-INV-012 | A model is low stock when its count of In Stock devices ≤ the low-stock threshold |
 | FR-INV-013 | Global IMEI search: from 3 typed digits, match any part of IMEI 1 or IMEI 2 across all statuses the user may see; up to 7 results; selecting one opens device details. A full 15-digit entry followed by Enter, as a scanner sends it, opens that device directly when it exists and the user may see it |
@@ -298,7 +298,7 @@ Phone rows (one per physical device, at least one):
 |---|---|
 | FR-INV-023 | A user with `inventory.adjust` can correct, after step-up and with a reason, the IMEI, the IMEI 2 and the variant of a phone that is In Stock or Quarantined and has never been on a sale. A phone that has been sold at any time keeps what its invoice shows (`DEVICE_NOT_CORRECTABLE`) |
 | FR-INV-024 | A corrected IMEI follows every rule of FR-PUR-004. The old number is kept in the phone's history and becomes free to be recorded on another phone |
-| FR-INV-025 | For a **purchased** phone, the purchase rate, cost and supplier cannot be corrected this way; they are corrected by voiding the purchase on the day it was entered (§7.4). **Δ C-38** For an **opening-stock** phone that has never been sold, the same correction may also change its cost (> 0) and its supplier (an active supplier, or none), because no purchase and no payment depend on them; the batch's total follows. The acquired date is never corrected |
+| FR-INV-025 | For a **purchased** phone, the purchase rate, cost and supplier cannot be corrected this way; they are corrected by voiding the purchase on the day it was entered (§7.4). **Δ C-38** For an **opening-stock** phone that has never been sold, a separate correction, Owner only like every import action (FR-MIG-017), may change its cost (> 0) and its supplier (an active supplier, or none), because no purchase and no payment depend on them; the batch's total follows. The acquired date is never corrected |
 | FR-INV-026 | Each correction adds a "Details corrected" entry to the phone's timeline and an audit entry with the old and new values and the reason |
 
 ### 8.4 Changing a target price
@@ -568,6 +568,7 @@ Used at go-live and afterwards for bulk loading. The file formats and the cutove
 | FR-MIG-014 | Undoing a batch marks it "Voided" in the import history; its phones → Voided and count in no figure; their IMEIs become free. Suppliers and catalog items the import created stay. A corrected file, or the same file, can then be imported |
 | FR-MIG-015 | Supplier, catalog and customer imports never change an existing record. A row identical to an existing record is skipped and counted as "already present"; a row with the same name or mobile as an existing record but other details is an error that names the difference |
 | FR-MIG-016 | A CSV file must be UTF-8 (with or without a byte-order mark); any other encoding is refused (`IMPORT_ENCODING`) with the instruction to save the file as "CSV UTF-8". Names in Bangla are loaded unchanged |
+| FR-MIG-017 | The Owner can correct, after step-up and with a reason, the cost and the supplier of an opening-stock phone that is In Stock or Quarantined and has never been sold (`DEVICE_NOT_CORRECTABLE` otherwise, and always for a purchased phone). The batch's recorded total cost follows. The correction is on the phone's timeline and in the audit history with old and new values |
 
 ## 13. Calculations
 
@@ -652,10 +653,11 @@ All reports need `reports.view`. Common features:
 | ID | Requirement |
 |---|---|
 | FR-RPT-001 | Every report has free-text search, a date range, the filters listed below, a headline amount, a count of matching records, and a sortable table whose rows link to the underlying record |
-| FR-RPT-002 | Every report can be printed and exported to Excel and CSV. Exports contain all matching rows. Amounts are exported as numbers in taka under headers ending "BDT" |
+| FR-RPT-002 | Every report can be printed and exported to Excel and CSV. Exports contain all matching rows; an export of more than 100,000 rows is refused with the row count (`EXPORT_TOO_LARGE`) and asks for a shorter date range. It is never cut short silently. Amounts are exported as numbers in taka under headers ending "BDT" |
 | FR-RPT-003 | CSV files are UTF-8 with a byte-order mark; cells beginning with `=`, `+`, `-` or `@` are escaped |
 | FR-RPT-004 | Report totals are summed in poisha, never from rounded display values **Δ C-20** |
-| FR-RPT-011 | The Daily Payment Summary marks a payment that was entered on a later day than its own date (a backdated return, an outage sale) as "entered later", with the day it was entered, and marks a refund and its reversal as "voided". A day's total that changes after the cash was counted can then be explained |
+| FR-RPT-011 | The Daily Payment Summary marks a payment that was entered on a later day than its own date (a backdated return, an outage sale) as "entered later", with the day it was entered, A payment that belongs to a voided return, purchase or supplier return, and the reversal entry that cancels it, are left out of every total of the report and listed in a separate "Voided" block, so nothing is hidden and no total shows money that did not move. A day's total that changes after the cash was counted can then be explained |
+| FR-RPT-012 | Wherever a report or list filters by supplier, the choices include "Unknown supplier", which selects opening-stock phones loaded without one |
 
 | ID | Report | Rows | Columns | Filters | Headline |
 |---|---|---|---|---|---|
@@ -666,7 +668,7 @@ All reports need `reports.view`. Common features:
 | FR-RPT-009 | Gross Profit | Financial events | Event date, Invoice, Product, IMEI, Event, Net sales, Cost, Gross profit | Date, product, supplier | Σ gross profit; second card "Stock losses" for the period **Δ C-10** |
 | FR-RPT-010 | Daily Payment Summary | Payments | Date, Type, Reference, Received, Paid / refunded | Date, supplier | Payments received; payments made. **Δ C-15** Above the list: totals per day |
 
-In the payment report, "Received" is sale receipts and supplier refunds; "Paid / refunded" is purchase payments and customer refunds.
+In the payment report, "Received" is sale receipts and supplier refunds; "Paid / refunded" is purchase payments and customer refunds. The three reversal kinds (of a customer refund, a purchase payment and a supplier refund) are never counted on either side, and neither is the payment each one cancels: together they are the "Voided" block (FR-RPT-011). The same rule applies to the Dashboard, the supplier profile's Payments tab totals and the customer profile.
 
 Dashboard (`reports.view`):
 
@@ -679,7 +681,7 @@ Dashboard (`reports.view`):
 | FR-DSH-005 | Recent suppliers (last 4 created, with purchase count); Recent sales and Recent purchases within the period |
 | FR-DSH-006 | Stock needs attention: active models that are low stock (FR-INV-012), including those with zero. **Δ C-13** inactive models are excluded |
 | FR-DSH-007 | Aging stock: the three oldest In Stock devices older than the first aging boundary, with a link to Stock Aging |
-| FR-DSH-008 | Owner review list, for the selected period: sales below target price; every discount; every approval with its approver; purchases entered by staff; outage sales; returns with a retained fee; returns sent straight back to stock; write-offs. Each row links to its record |
+| FR-DSH-008 | Owner review list, for the selected period: sales below target price; every discount; every approval with its approver; purchases entered by staff; outage sales; returns with a retained fee; returns sent straight back to stock; write-offs; every void (of a return, a purchase, a supplier return, an import); every correction of a phone and every target-price change; failed approvals. Each row links to its record |
 
 ## 15. Error catalogue
 
@@ -742,6 +744,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `IMPORT_INVALID` | 422 | The file has errors. Download the error report, correct the rows and try again. |
 | `IMPORT_DUPLICATE` | 409 | This file has already been imported. |
 | `IMPORT_TOO_LARGE` | 413 | The file is too large. Split it into files of at most 5,000 rows. |
+| `EXPORT_TOO_LARGE` | 422 | This export has more than 100,000 rows. Choose a shorter date range. |
 | `IMPORT_ENCODING` | 422 | The file is not in UTF-8. In Excel choose Save As → "CSV UTF-8" and try again. |
 | `IMPORT_NOT_VOIDABLE` | 409 | This import can no longer be undone, because some of its phones have been sold or changed. |
 | `SUPPLIER_UNKNOWN` | 409 | This device has no recorded supplier and cannot be returned to one. |

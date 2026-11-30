@@ -42,7 +42,7 @@ Each endpoint has one list of allowed `sort` and filter keys **per permission vi
 
 ### 1.2 Idempotency
 
-Every `POST` that creates or changes business data requires the header `Idempotency-Key: <uuid>`. The web application creates the key when a form or dialog opens and reuses it for retries.
+The endpoints marked ✔ in §2 require the header `Idempotency-Key: <uuid>`: every command that creates or changes business records. The `POST` endpoints without the mark are sign-in steps, previews, approvals and uploads, which either change nothing or are harmless to repeat. The web application creates the key when a form or dialog opens and reuses it for retries.
 
 ```mermaid
 sequenceDiagram
@@ -110,7 +110,7 @@ Responses contain only the fields the caller is permitted to see. Fields marked 
 
 ### 1.6 Limits
 
-Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 crore). A purchase has at most 200 lines; a sale at most 50. Image upload 2 MB. Import file 5 MB and 5,000 data rows.
+Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 crore). A purchase has at most 200 lines; a sale at most 50. Image upload 2 MB. Import file 5 MB and 5,000 data rows. A stock count holds at most 20,000 scanned IMEIs. A variant-wide price change covers at most 2,000 phones. An export has at most 100,000 rows; a larger one is refused (`EXPORT_TOO_LARGE`), never cut short.
 
 ## 2. Endpoint catalogue
 
@@ -194,7 +194,6 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-CAT-08 | `GET /variants` | List; filters `modelId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
 | API-CAT-09 | `POST /variants` | Create | `catalog.manage` | ✔ | FR-CAT-003 |
 | API-CAT-10 | `PATCH /variants/{id}` | Edit | `catalog.manage` | | FR-CAT-003 |
-| API-CAT-11 | `POST /variants/{id}/target-price` | Set one target price for every unsold phone of the variant ⚿; returns the number changed | `inventory.adjust` | ✔ | FR-INV-028 to 030 |
 
 ### 2.6 Inventory (`INV`)
 
@@ -214,10 +213,12 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-INV-12 | `GET /stock-verifications` | List sessions | `inventory.adjust` | | FR-INV-021 |
 | API-INV-13 | `GET /stock-verifications/{id}` | Session with counts, missing and unexpected | `inventory.adjust` | | FR-INV-020 |
 | API-INV-14 | `PUT /stock-verifications/{id}/scans` | Replace the scanned IMEI list; returns the comparison | `inventory.adjust` | | FR-INV-019, 020 |
-| API-INV-15 | `POST /stock-verifications/{id}/close` | Close and store the result | `inventory.adjust` | | FR-INV-021 |
+| API-INV-15 | `POST /stock-verifications/{id}/close` | Close and store the result | `inventory.adjust` | ✔ | FR-INV-021 |
 | API-INV-16 | `GET /devices/imei-check?imei=` | For the purchase scan field: is this IMEI well-formed and not yet recorded? Returns `{ "valid", "available" }` and nothing else | `purchase.create` | | FR-PUR-017 |
-| API-INV-17 | `POST /devices/{id}/corrections` | Correct the IMEI, IMEI 2 or variant of a phone that has never been sold; for an opening-stock phone also its cost and supplier ⚿ | `inventory.adjust` | ✔ | FR-INV-023 to 026 |
+| API-INV-17 | `POST /devices/{id}/corrections` | Correct the IMEI, IMEI 2 or variant of a phone that has never been sold ⚿ | `inventory.adjust` | ✔ | FR-INV-023 to 026 |
 | API-INV-18 | `POST /devices/{id}/target-price` | Change the target price of one unsold phone ⚿ | `inventory.adjust` | ✔ | FR-INV-027, 029, 030 |
+| API-INV-19 | `POST /inventory/variants/{id}/target-price` | Set one target price for every unsold phone of the variant ⚿; returns the number changed | `inventory.adjust` | ✔ | FR-INV-028 to 030 |
+| API-INV-20 | `GET /inventory/variants/{id}/usage` | How many unsold and sold phones a variant has, for the variant-edit and price-change dialogs | `inventory.adjust` | | FR-CAT-008, FR-INV-028 |
 
 ### 2.7 Purchases (`PUR`)
 
@@ -268,6 +269,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-MIG-02 | `GET /imports` | Import history with status and counts | owner | | FR-MIG-010 |
 | API-MIG-03 | `GET /imports/{id}` | One batch: summary, counts, link to its error report | owner | | FR-MIG-010 |
 | API-MIG-04 | `POST /imports/{id}/void` | Undo an imported opening-stock batch ⚿; body `{ "reason" }` | owner | ✔ | FR-MIG-013, 014 |
+| API-MIG-05 | `POST /imports/devices/{id}/correction` | Correct the cost or supplier of an opening-stock phone that has never been sold ⚿ | owner | ✔ | FR-MIG-017, FR-INV-025 |
 
 ### 2.11 Operations (outside `/api/v1`)
 
@@ -355,10 +357,12 @@ Returned by preview, confirm and `GET /sales/{id}/invoice`. Built only from the 
   "preview": false,
   "invoiceNo": "BT-01001",
   "date": "2026-11-29",
+  "paperInvoiceNo": null,
+  "paperDate": null,
   "status": "completed",
   "business": { "name": "Brother Telecom", "address": "…", "phone": "…", "logoUrl": "/api/v1/files/…" },
   "billTo": { "name": "…", "phone": "…", "address": "…", "email": null },
-  "payment": { "method": "cash", "deviceCount": 2 },
+  "payment": { "method": "cash", "deviceCount": 2, "cashPaidMinor": 15450000, "exchangeCreditMinor": 0, "exchangeOfReturnNo": null },
   "lines": [
     { "description": "iPhone 17 Pro · 256 GB / Silver / Global / 8 GB", "imei": "356938035643809", "warranty": "…", "quantity": 1, "priceMinor": 11000000, "discountMinor": 35484, "amountMinor": 10964516 }
   ],
@@ -369,6 +373,15 @@ Returned by preview, confirm and `GET /sales/{id}/invoice`. Built only from the 
   "termsText": "…"
 }
 ```
+
+Fields that depend on the kind of sale (SRS FR-SAL-020):
+
+| Field | When it is set |
+|---|---|
+| `paperInvoiceNo`, `paperDate` | An outage sale. `date` is the date printed as the invoice date: the paper date |
+| `payment.exchangeCreditMinor`, `payment.exchangeOfReturnNo` | A replacement sale: the credit set against it and the return it came from. `payment.cashPaidMinor` is then the Cash actually paid, and `cashPaidMinor + exchangeCreditMinor = grandTotalMinor` |
+| `history[]` | Present when there has been a return, an exchange or a cancellation. Each entry: `on`, `type` (`receipt`, `refund`, `exchange_credit_to`, `voided`), `amountMinor`, `reference` (a `PAY-`, `RET-` or invoice number). `exchange_credit_to` appears on the original sale of an exchange and names the replacement invoice |
+| `cancellation` | `{ on, reason, exchangeVoided }`; `exchangeVoided` is true for a replacement sale withdrawn by the void of its exchange |
 
 ### 3.4 `POST /sales/{id}/returns`
 
@@ -455,6 +468,28 @@ Without `cost.view`:
 ```
 
 With `cost.view`, these are added: `supplier { id, name }`, `purchase { id, purchaseNo }`, `costMinor`, `notes`, each event's `reference`, and on each linked sale `grossProfitMinor`.
+
+### 3.9 Void state and the responses of the correction commands
+
+Nothing voided disappears; it is marked.
+
+| Record | Fields |
+|---|---|
+| Customer return, purchase, supplier return | `voidedAt`, `voidedBy { id, name }`, `voidReason`: null unless voided |
+| Payment | `voided`: true for a payment whose document was voided and for the reversal that cancels it; `reverses { id, paymentNo }` on a reversal. Lists and totals follow SRS FR-RPT-011 |
+| Import batch | `status` may be `voided`, with the same three void fields |
+| Device | `status` may be `voided`; such a device is returned only to a user with `cost.view` |
+
+| Command | Response `200` or `201` |
+|---|---|
+| Void a return (API-RET-05) | `{ return: { id, returnNo, voidedAt }, sale: { id, status }, replacementSale: { id, invoiceNo, status } \| null, reversalPaymentNo \| null }` |
+| Void a purchase (API-PUR-06) | `{ purchase: { id, purchaseNo, voidedAt }, deviceCount, reversalPaymentNo }` |
+| Void a supplier return (API-PUR-07) | `{ supplierReturn: { id, returnNo, voidedAt }, device: { id, status }, reversalPaymentNo }` |
+| Undo an import (API-MIG-04) | `{ batch: { id, batchNo, status }, deviceCount }` |
+| Corrections (API-INV-17, API-MIG-05) | The device, as `GET /devices/{id}` returns it |
+| One target price (API-INV-18) | The device |
+| Variant target price (API-INV-19) | `{ variantId, targetPriceMinor, changed }` |
+| Variant usage (API-INV-20) | `{ unsold, sold }` |
 
 ## 4. Mapping from demo commands
 

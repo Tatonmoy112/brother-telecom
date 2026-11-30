@@ -1192,35 +1192,6 @@ paths:
               schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
-  "/variants/{id}/target-price":
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    post:
-      operationId: api_cat_11
-      summary: "Set one target price for every unsold phone of the variant; returns the number changed"
-      tags: ["Catalog"]
-      x-api-id: API-CAT-11
-      x-permission: "inventory.adjust"
-      x-step-up: true
-      x-requirements: "FR-INV-028 to 030"
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/TargetPriceRequest" }
-      responses:
-        "201":
-          description: Success
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
-        default:
-          $ref: "#/components/responses/Problem"
   "/devices":
     get:
       operationId: api_inv_01
@@ -1522,8 +1493,10 @@ paths:
       x-api-id: API-INV-15
       x-permission: "inventory.adjust"
       x-requirements: "FR-INV-021"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
-        "200":
+        "201":
           description: Success
           content:
             application/json:
@@ -1562,7 +1535,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_inv_17
-      summary: "Correct the IMEI, IMEI 2 or variant of a phone that has never been sold; for an opening-stock phone also its cost and supplier"
+      summary: "Correct the IMEI, IMEI 2 or variant of a phone that has never been sold"
       tags: ["Inventory"]
       x-api-id: API-INV-17
       x-permission: "inventory.adjust"
@@ -1606,6 +1579,56 @@ paths:
             schema: { $ref: "#/components/schemas/TargetPriceRequest" }
       responses:
         "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/inventory/variants/{id}/target-price":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_inv_19
+      summary: "Set one target price for every unsold phone of the variant; returns the number changed"
+      tags: ["Inventory"]
+      x-api-id: API-INV-19
+      x-permission: "inventory.adjust"
+      x-step-up: true
+      x-requirements: "FR-INV-028 to 030"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TargetPriceRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/inventory/variants/{id}/usage":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_inv_20
+      summary: "How many unsold and sold phones a variant has, for the variant-edit and price-change dialogs"
+      tags: ["Inventory"]
+      x-api-id: API-INV-20
+      x-permission: "inventory.adjust"
+      x-requirements: "FR-CAT-008, FR-INV-028"
+      responses:
+        "200":
           description: Success
           content:
             application/json:
@@ -2321,6 +2344,35 @@ paths:
               schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
+  "/imports/devices/{id}/correction":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_mig_05
+      summary: "Correct the cost or supplier of an opening-stock phone that has never been sold"
+      tags: ["Import"]
+      x-api-id: API-MIG-05
+      x-permission: "owner"
+      x-step-up: true
+      x-requirements: "FR-MIG-017, FR-INV-025"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpeningStockCorrectionRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     sessionCookie:
@@ -2639,6 +2691,8 @@ components:
       properties:
         preview: { type: boolean }
         invoiceNo: { type: [string, "null"] }
+        paperInvoiceNo: { type: [string, "null"] }
+        paperDate: { type: [string, "null"], format: date }
         date: { $ref: "#/components/schemas/BusinessDate" }
         status: { $ref: "#/components/schemas/SaleStatus" }
         business:
@@ -2660,6 +2714,9 @@ components:
           properties:
             method: { const: cash }
             deviceCount: { type: integer }
+            cashPaidMinor: { $ref: "#/components/schemas/Money" }
+            exchangeCreditMinor: { $ref: "#/components/schemas/Money" }
+            exchangeOfReturnNo: { type: [string, "null"] }
         lines:
           type: array
           items:
@@ -2772,7 +2829,7 @@ components:
       properties:
         reason: { type: string, minLength: 1, maxLength: 300 }
     DeviceCorrectionRequest:
-      description: At least one field other than reason must differ from the stored value. imei2 null removes the second IMEI. costMinor and supplierId are accepted only for an opening-stock phone; supplierId null means unknown.
+      description: At least one of imei1, imei2 and variantId must differ from the stored value. imei2 null removes the second IMEI.
       type: object
       additionalProperties: false
       required: [reason]
@@ -2780,6 +2837,13 @@ components:
         imei1: { type: string, pattern: "^[0-9]{15}$" }
         imei2: { type: [string, "null"], pattern: "^[0-9]{15}$" }
         variantId: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+    OpeningStockCorrectionRequest:
+      description: Opening-stock phones only. At least one of costMinor and supplierId must differ from the stored value. supplierId null means unknown.
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
         costMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
         supplierId: { type: [string, "null"], format: uuid }
         reason: { type: string, minLength: 1, maxLength: 300 }

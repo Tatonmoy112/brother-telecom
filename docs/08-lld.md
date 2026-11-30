@@ -105,7 +105,7 @@ Unique constraints and their error codes. The names are those of document 06 and
 
 ### 1.6 Presenters and field visibility
 
-Each read endpoint has a presenter with two views: base and `cost.view`. A view defines the columns selected, the keys that may be used to sort and filter, and the figures in `summary`; a sort or filter key outside the caller's view is rejected by the request schema as unknown. The repository query is built from the chosen set, so restricted columns are not read from the database for a user who may not see them. Row rules (own sales by `sold_by`, own purchases by `created_by`, hidden device statuses) are `WHERE` conditions added by the repository from the request context, never filters applied after the query.
+Each read endpoint has a presenter with two views: base and `cost.view`. A view defines the columns selected, the keys that may be used to sort and filter, and the figures in `summary`; a sort or filter key outside the caller's view is rejected by the request schema as unknown. The repository query is built from the chosen set, so restricted columns are not read from the database for a user who may not see them. Row rules (own sales by `sold_by`, own purchases by `created_by`, hidden device statuses) are `WHERE` conditions added by the repository from the request context, never filters applied after the query. In the base view a device's timeline leaves out events into or out of a hidden status and `corrected` events, so a phone back in stock does not show staff that it was once written off or sent to a supplier.
 
 ## 2. Purchasing
 
@@ -419,23 +419,24 @@ New in production (C-36). Corrects what was recorded about a phone that has neve
 | Step | Detail | Errors |
 |---|---|---|
 | 0 | Guard: `inventory.adjust`, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
-| 1 | Read the device without a lock. If the request changes the cost, lock its `import_batches` row first (lock order step 1: the same order as undoing that import, so the two cannot deadlock). Then `lockDevices([id])`. Status `in_stock` or `quarantined`; no `sale_lines` row exists for the device, open or closed | `NOT_FOUND`, `DEVICE_NOT_CORRECTABLE` |
-| 2 | At least one of `imei1`, `imei2`, `variantId`, `costMinor`, `supplierId` differs from the stored value; reason not blank. Each new IMEI passes `isValidImei`; the two IMEIs differ; IMEI 1 cannot be removed, IMEI 2 can (`null`). `costMinor` (≥ 1) and `supplierId` (an active supplier, or `null` for unknown) are accepted only when the device's `source` is `opening_stock` | `VALIDATION_FAILED`, `IMEI_INVALID`, `DEVICE_NOT_CORRECTABLE`, `SUPPLIER_INACTIVE` |
+| 1 | `lockDevices([id])`. Status `in_stock` or `quarantined`; no `sale_lines` row exists for the device, open or closed | `NOT_FOUND`, `DEVICE_NOT_CORRECTABLE` |
+| 2 | At least one of `imei1`, `imei2`, `variantId` differs from the stored value; reason not blank. Each new IMEI passes `isValidImei`; the two IMEIs differ; IMEI 1 cannot be removed, IMEI 2 can (`null`) | `VALIDATION_FAILED`, `IMEI_INVALID` |
 | 3 | New variant, if given: it, its model and its brand are active | `CATALOG_INACTIVE` |
 | 4 | For each changed slot: release the row in force (`UPDATE device_imeis SET released_at = now() WHERE device_id = $1 AND slot = $2 AND released_at IS NULL`), then insert the new row | `IMEI_EXISTS` (unique index) |
-| 5 | `UPDATE devices SET variant_id = …, cost_minor = …, supplier_id = …, version = version + 1 RETURNING version` (only the fields given); when the cost changed, `UPDATE import_batches SET total_cost_minor = total_cost_minor + (new − old)` for the phone's batch, so reconciliation R-01 still holds; insert a `device_events` row of type `corrected` (status unchanged, `event_on` = the device's `last_event_on`, `ref_type` `correction`) | |
+| 5 | `Inventory.applyCorrection(tx, device, {variantId})`: `UPDATE devices SET variant_id = …, version = version + 1 RETURNING version`; insert a `device_events` row of type `corrected` (status unchanged, `event_on` = the device's `last_event_on`, `ref_type` `correction`) | |
 | 6 | Audit `device.correct` with the reason, `before` and `after` limited to the changed fields | |
 
-For a purchased phone, cost and supplier are never touched here. The acquired date and the target price recorded at purchase are never touched for any phone. Every lookup by IMEI in this document reads rows in force (`released_at IS NULL`), so the old number no longer finds the phone and may be recorded on another one.
+Cost, supplier, the acquired date and the target price recorded at purchase are never touched here. The cost and supplier of an opening-stock phone are corrected by a command of the `imports` module (§8.3), which owns the batch total that has to follow; it calls the same primitive `Inventory.applyCorrection` with `{costMinor, supplierId}`, so `inventory` remains the only module that writes a device. Every lookup by IMEI in this document reads rows in force (`released_at IS NULL`), so the old number no longer finds the phone and may be recorded on another one.
 
-### 4.5 Target price — API-INV-18, API-CAT-11
+### 4.5 Target price — API-INV-18, API-INV-19
 
-New in production (C-37).
+New in production (C-37). Both belong to `inventory`, which owns the phones; the variant only selects which phones.
 
 | Method | Steps |
 |---|---|
 | `setTargetPrice(deviceId, price)` | Guard `inventory.adjust`, step-up, idempotency. `lockDevices([id])`; status `in_stock` or `quarantined` (`INVALID_DEVICE_STATE`); price ≥ 1; `UPDATE devices SET target_price_minor` (no status event, no version change); audit `device.target_price` with old and new price |
 | `setVariantTargetPrice(variantId, price)` | Same guards. Select the IDs of the variant's devices that are `in_stock` or `quarantined`; `lockDevices` on them in ID order; re-check status under the lock and skip any that has just been sold; one `UPDATE` for the rest; one audit entry `variant.target_price` with the new price, the count and, per device, the old price. Returns the number changed. At most 2,000 devices in one command |
+| `variantUsage(variantId)` (API-INV-20) | `{unsold, sold}`: counts of the variant's devices by status group. Read by the variant-edit and price-change dialogs, so `catalog` never has to count phones |
 
 A sale stores the target price it read under its own device lock (§3.1 step 7), so a price change that commits after a sale never alters that sale's below-target flag or price-limit check.
 
@@ -457,7 +458,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | `Parties.saveSupplier` | Name, mobile, address required |
 | `Parties.saveCustomer` | Name, mobile, address required; email format; changing `isActive` needs role Owner. Saving a redacted customer with an address clears `redacted_at` and `redaction_reason` (Owner only) |
 | `Parties.redactCustomer` | Owner only; reason required. One `UPDATE` with the usual `version` condition: address `''`, email null, notes `''`, `is_active = false`, `redacted_at = now()`, `redaction_reason = $reason`, `version = version + 1`, `updated_at`, `updated_by`. Audit `customer.redact` with `after: {fields: ['address', 'email', 'notes'], reason}` and no `before` values |
-| `Catalog.saveBrand / saveModel / saveVariant` | ROM, RAM, colour required for a variant. Changing a variant's ROM, RAM, colour or region when any device references it needs step-up; the read endpoint returns the number of unsold and sold devices so the dialog can state what the edit will rename |
+| `Catalog.saveBrand / saveModel / saveVariant` | ROM, RAM, colour required for a variant. Changing an existing variant's ROM, RAM, colour or region always needs step-up (no count is taken here: `catalog` does not read `inventory`). The dialog shows how many unsold and sold phones the edit renames, from `Inventory.variantUsage` (API-INV-20) |
 | `Settings.updateBusiness` | `logoFileId` must reference an image file |
 | `Settings.updateInvoicing` | Prefix pattern (upper-case letters, digits, hyphen; at most 10); staff price limit 0 to 100; `nextInvoiceNumber`: lock the `invoice` counter row, then check `SELECT max(invoice_seq) FROM sales WHERE invoice_prefix = $newPrefix` (unique index) is below the new next number; otherwise `INVOICE_NUMBER_IN_USE`. The audit entry `settings.invoicing` records the old and new prefix and number; it marks the start of a new run for R-08 |
 | `Settings.updateInventory` | Threshold ≥ 0; three increasing positive boundaries; suggestion lists replaced as a whole (delete and insert in the same transaction) |
@@ -523,10 +524,10 @@ Each report is one SQL statement for the page and one for the totals, both built
 | Stock Summary, Stock Aging | `v_stock_summary` | Age = `$today − acquired_on`, where `$today` is the business date passed in from `Clock`; the band is computed in SQL from the three `business_settings.aging_days_*` columns |
 | Purchase Report | `purchases` + `v_purchase_settlement` | Product filter: `EXISTS` on the purchase's devices (the variant is held on the device). Voided purchases are listed, marked, with total 0 |
 | Sales Report, Gross Profit | `v_financial_events` joined to sale, customer, variant, model | Below-target flag: `kind = 'sale' AND amount < target_price snapshot`. Stock losses card: `SUM(loss_minor)` from `v_stock_losses` for the date range |
-| Daily Payment Summary | `payments` | Second query: `GROUP BY paid_on, direction` for the totals block |
+| Daily Payment Summary | `payments` joined to the document each settles | Second query: `GROUP BY paid_on, direction` for the totals block. A payment whose document is voided, and every reversal kind, are excluded from the rows and both totals and returned as a separate `voided` list (SRS FR-RPT-011). `enteredLater` is true when the business date of `created_at` is after `paid_on` |
 | Dashboard | `v_financial_events`, `devices`, `purchases`, `suppliers` | One endpoint running its queries one after another in one `Db.snapshot` (a connection runs one statement at a time) |
 
-Exports run in a `Db.snapshot` and stream rows from a cursor through the CSV writer or `exceljs` streaming workbook, applying the same filters without paging. CSV cells are escaped as in SRS FR-RPT-003.
+Exports run in a `Db.snapshot` and stream rows from a cursor through the CSV writer or `exceljs` streaming workbook, applying the same filters without paging. The row count is taken first in the same snapshot; above 100,000 the export is refused (`EXPORT_TOO_LARGE`) before a byte is sent. CSV cells are escaped as in SRS FR-RPT-003.
 
 ## 8. Imports — API-MIG-01
 
@@ -574,6 +575,20 @@ New in production (C-38). Undoes an imported opening-stock batch, so a corrected
 | 6 | Audit `import.void` with the reason and `after: {batchNo, openingNo, deviceCount, totalCost}` | |
 
 No payment is involved: opening stock never had one. Suppliers and catalog items the import created stay. The same file can be imported again, because the fingerprint rule covers batches whose status is `imported`.
+
+### 8.3 `ImportsService.correctOpeningDevice` — API-MIG-05
+
+New in production (C-38). Corrects the cost or the supplier of an opening-stock phone. It lives in `imports` because the batch's total cost, which this module owns, must follow the phone's cost.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 0 | Guard: role Owner, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
+| 1 | Read the device without a lock; its `source` must be `opening_stock`. Lock its `import_batches` row (lock order step 1, the same first lock as undoing the import, so the two cannot deadlock); the batch must be `imported` | `NOT_FOUND`, `DEVICE_NOT_CORRECTABLE` |
+| 2 | `Inventory.lockDevices([id])`. Status `in_stock` or `quarantined`; no `sale_lines` row exists for the device | `DEVICE_NOT_CORRECTABLE` |
+| 3 | At least one of `costMinor` (≥ 1) and `supplierId` (an active supplier, or `null` for unknown) differs from the stored value; reason not blank | `VALIDATION_FAILED`, `SUPPLIER_INACTIVE` |
+| 4 | `Inventory.applyCorrection(tx, device, {costMinor, supplierId})`: updates the device, increments its version and writes the `corrected` event | |
+| 5 | When the cost changed: `UPDATE import_batches SET total_cost_minor = total_cost_minor + (new − old)`, so reconciliation R-01 still holds | |
+| 6 | Audit `import.device_correct` with the reason and the old and new values | |
 
 ## 9. Scheduled jobs (worker)
 

@@ -316,6 +316,8 @@ components:
       properties:
         preview: { type: boolean }
         invoiceNo: { type: [string, "null"] }
+        paperInvoiceNo: { type: [string, "null"] }
+        paperDate: { type: [string, "null"], format: date }
         date: { $ref: "#/components/schemas/BusinessDate" }
         status: { $ref: "#/components/schemas/SaleStatus" }
         business:
@@ -337,6 +339,9 @@ components:
           properties:
             method: { const: cash }
             deviceCount: { type: integer }
+            cashPaidMinor: { $ref: "#/components/schemas/Money" }
+            exchangeCreditMinor: { $ref: "#/components/schemas/Money" }
+            exchangeOfReturnNo: { type: [string, "null"] }
         lines:
           type: array
           items:
@@ -449,7 +454,7 @@ components:
       properties:
         reason: { type: string, minLength: 1, maxLength: 300 }
     DeviceCorrectionRequest:
-      description: At least one field other than reason must differ from the stored value. imei2 null removes the second IMEI. costMinor and supplierId are accepted only for an opening-stock phone; supplierId null means unknown.
+      description: At least one of imei1, imei2 and variantId must differ from the stored value. imei2 null removes the second IMEI.
       type: object
       additionalProperties: false
       required: [reason]
@@ -457,6 +462,13 @@ components:
         imei1: { type: string, pattern: "^[0-9]{15}$" }
         imei2: { type: [string, "null"], pattern: "^[0-9]{15}$" }
         variantId: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+    OpeningStockCorrectionRequest:
+      description: Opening-stock phones only. At least one of costMinor and supplierId must differ from the stored value. supplierId null means unknown.
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
         costMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
         supplierId: { type: [string, "null"], format: uuid }
         reason: { type: string, minLength: 1, maxLength: 300 }

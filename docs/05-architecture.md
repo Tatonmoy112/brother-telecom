@@ -175,12 +175,12 @@ flowchart TD
 | `settings` | `business_settings`, `attribute_values` | Settings sections |
 | `catalog` | `brands`, `models`, `variants` | Catalog maintenance; find-or-create used by purchasing |
 | `parties` | `suppliers`, `customers` | Directories and profiles; find-or-create used by purchasing and sales |
-| `inventory` | `devices`, `device_imeis`, `device_events`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` | Device queries; the only code that changes device status; adjustments; verification |
-| `purchasing` | `purchases`, `purchase_lines`, `supplier_returns` | Purchase entry; supplier return |
-| `sales` | `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `sale_cancellations` | Preview, approval, confirm, invoice document, return, exchange, cancellation |
+| `inventory` | `devices`, `device_imeis`, `device_events`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` | Device queries; the only code that changes device status, and the only code that writes any column of a device; adjustments; verification; device corrections (IMEI, variant); target prices, for one phone or a variant's phones |
+| `purchasing` | `purchases`, `purchase_lines`, `supplier_returns` | Purchase entry; supplier return; same-day void of either |
+| `sales` | `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `sale_cancellations` | Preview, approval, confirm, invoice document, return, exchange, cancellation, same-day void of a return |
 | `payments` | `payments`, `payment_allocations` | `record()` used by sales and purchasing; payment history queries. No write endpoints of its own in v1 |
 | `reporting` | views only | Dashboard and the six reports; CSV and Excel export. Read-only |
-| `imports` | `import_batches` | Dry run and import of suppliers, catalog, customers, opening stock (devices are created through `inventory`; no purchase is involved) |
+| `imports` | `import_batches` | Dry run and import of suppliers, catalog, customers, opening stock (devices are created through `inventory`; no purchase is involved); undo of an opening-stock import; correction of an opening-stock phone's cost or supplier, through `inventory`, with the batch total it owns |
 | `audit` | `audit_log` | `record()` called inside every transaction; audit history query; daily digest |
 | `files` | `files` | Upload, re-encode, store, serve |
 | `numbering` | `document_counters`, the code sequences | The gapless invoice number; every other display code from a sequence |

@@ -13,7 +13,7 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 | 3 | Sign-in, second factor, step-up, approvals, permissions | Applied |
 | 4 | Imports, opening stock, cutover day, outage trading, restore | Applied |
 | 5 | Database behaviour under failure | Applied |
-| 6 | API contract, screens and reports | Not started |
+| 6 | API contract, screens and reports | Applied |
 | 7 | Readiness to build | Not started |
 
 ## Stage 1: sales, returns, exchange, cancellation, payments
@@ -63,7 +63,7 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 |---|---|---|---|---|---|
 | E2-01 | High | GAP | A saved purchase could never be corrected. A mistyped IMEI meant the phone could not be found by scanning and its customer return would be refused; the phone could not be entered again because the number was taken | The Owner can void a purchase on the day it was entered, and can correct the IMEI, IMEI 2 or variant of a phone that has never been sold (decision D-30, differences C-35, C-36) | 03 §4, §7.4, §8.3; 06 §4.5, §4.6, §4.8, §7, §8.1, R-17; 07 API-PUR-06, API-INV-17; 08 §2.3, §4.4; 09; TC-PUR-23, 24, 26, 27; TC-INV-14, 15 |
 | E2-02 | High | GAP | A supplier return entered by mistake was permanent and recorded a Cash refund that never happened | Same-day void by the Owner (D-30, C-35) | 03 §7.4; 06 §4.6; 07 API-PUR-07; 08 §2.4; TC-PUR-25 |
-| E2-03 | High | GAP | Target price was fixed at purchase. As prices fall, more and more ordinary staff sales would have needed the Owner's approval | The Owner can change the target price of one unsold phone or of all unsold phones of a variant (D-31, C-37) | 03 §8.4; 06 §4.5, §8.1; 07 API-INV-18, API-CAT-11; 08 §4.5; TC-INV-16, 17 |
+| E2-03 | High | GAP | Target price was fixed at purchase. As prices fall, more and more ordinary staff sales would have needed the Owner's approval | The Owner can change the target price of one unsold phone or of all unsold phones of a variant (D-31, C-37) | 03 §8.4; 06 §4.5, §8.1; 07 API-INV-18, API-INV-19 (moved from the catalog module to inventory in stage 6); 08 §4.5; TC-INV-16, 17 |
 | E2-04 | Medium | DEFECT | Because IMEI rows are never deleted, a voided purchase would have kept its IMEIs taken | IMEI rows carry `released_at`; uniqueness covers rows in force only | 06 §4.5 |
 | E2-05 | Medium | GAP | A stock count while trading gave false alarms: a phone scanned and then sold showed as unexpected, a phone bought during the count as missing | Phones with any event after the count started are listed as "Changed during the count" | 03 FR-INV-020; 06 §4.5; 08 §4.2; TC-INV-18 |
 | E2-06 | Medium | GAP | Editing a variant silently renamed every phone under it, sold or not | Step-up, and the dialog states how many phones are affected | 03 FR-CAT-008; 08 §5; TC-INV-19 |
@@ -132,7 +132,7 @@ Also changed: `purchase_lines.variant_id` is removed (it was a copy that a corre
 
 | ID | Severity | Type | Finding | Fix | Where |
 |---|---|---|---|---|---|
-| E4-01 | High | DEFECT | Opening stock could not be corrected after loading, and the migration document advised a write-off or a supplier return, which record a loss or a refund that never happened | The correction of a never-sold phone also covers cost and supplier when the phone is opening stock (decision D-32, difference C-38); the advice is replaced by a table of the right correction for each mistake | 03 FR-INV-025; 06 §4.5, §8.1; 07 API-INV-17; 08 §4.4; 12 §8; TC-INV-20 |
+| E4-01 | High | DEFECT | Opening stock could not be corrected after loading, and the migration document advised a write-off or a supplier return, which record a loss or a refund that never happened | The correction of a never-sold phone also covers cost and supplier when the phone is opening stock (decision D-32, difference C-38); the advice is replaced by a table of the right correction for each mistake | 03 FR-INV-025; 06 §4.5, §8.1; 07 API-MIG-05 and 08 §8.3 (moved to the imports module in stage 6); 12 §8; TC-INV-20 |
 | E4-02 | High | GAP | Undoing a bad import needed a database restore of up to four hours, on cutover night | The Owner can undo an opening-stock batch while its phones are untouched (D-32, C-38) | 03 FR-MIG-013, 014; 06 §4.9, §7, R-17; 07 API-MIG-04; 08 §8.2; 12 §8; TC-MIG-10, 11 |
 | E4-03 | High | DEFECT | The restore runbook took the list of lost entries "from the paper outage book", where system sales never were, and gave no order for re-entering them | The list is exported from the faulty instance; order: purchases, sales, returns, then stock actions and corrections | 11 §5.2 |
 | E4-04 | High | GAP | After a restore, the number printed on a customer's invoice no longer found the sale entered again for it | Sales search and the start of a return match the paper invoice number too | 03 FR-SAL-024; 06 §4.7; TC-SAL-33 |
@@ -170,7 +170,7 @@ Also changed: `purchase_lines.variant_id` is removed (it was a copy that a corre
 |---|---|---|---|---|---|
 | E5-01 | High | DEFECT | The nightly dump ran as the application role, whose 60-second transaction limit would have ended it once the database had grown | The dump and the digest query switch the limits off for their own session | 06 §7.1; 08 §9; 11 §5.1; ADR-0015; TC-DB-12 |
 | E5-02 | High | DEFECT | The timeouts were to be set "by a migration", which the migration role has no right to do | The application sets them on its connections; the operator sets the role defaults | 06 §7.1, §8; 08 §1.2; 11 §3.1, §6.2; init SQL; TC-DB-13 |
-| E5-03 | High | DEFECT | A cost correction (phone, then batch) and the undo of that batch (batch, then phones) could deadlock | The correction takes the batch row first | 06 §7; 08 §4.4; TC-DB-14 |
+| E5-03 | High | DEFECT | A cost correction (phone, then batch) and the undo of that batch (batch, then phones) could deadlock | The correction takes the batch row first | 06 §7; 08 §8.3; TC-DB-14 |
 | E5-04 | Medium | GAP | Reports and exports could hold most of the API's ten connections and leave sales waiting | At most three snapshot reads at once | 06 §7.1; 08 §1.2; TC-DB-15 |
 | E5-05 | Medium | GAP | A stopped worker raised no alert | `/api/health/jobs`, watched by the outside monitor | 07 §2; 11 §7; 04 NFR-OPS-03; TC-DB-16 |
 | E5-06 | Medium | GAP | No way to repair data that reconciliation finds inconsistent | "Data repair" runbook: a reviewed migration with its own audit entry | 11 §9 |
@@ -190,3 +190,44 @@ Also changed: `purchase_lines.variant_id` is removed (it was a copy that a corre
 | Worker stopped for a day | Jobs endpoint unavailable after the first missed interval; readiness unaffected |
 
 **Checked and sound after four stages of changes.** Every new write (voids, corrections, price changes, sign-in counters, job runs) is covered by the grants table. Every new constraint is expressible: partial unique indexes, composite foreign keys onto a stored generated column, the device-move check including the "same status" correction, the paired void columns. A retried save after a switch-over cannot create a duplicate. A restore resets the internal number sequences to a point before the lost entries, so nothing collides. No remaining pair of commands takes its locks in opposite orders.
+
+## Stage 6: API contract, screens and reports
+
+**Scenarios walked.** Every report figure recomputed for a sale, a return, each exchange case and each of the new voids; the cash report for a day with voids in it; every error code used in documents 03, 07, 08 and 09 against the catalogue (all are defined); each new command against the module that owns the tables it writes; the invoice document for each kind of sale; lists and exports at their limits; what a staff member can learn from each screen they may open.
+
+**Result.** 2 High, 6 Medium, 3 Low. Both High findings come from the commands added in stages 2 and 4.
+
+| ID | Severity | Type | Finding | Fix | Where |
+|---|---|---|---|---|---|
+| E6-01 | High | DEFECT | The Daily Payment Summary would have shown money that never moved: a voided purchase of 300 as 300 paid and 300 received | A voided payment and its reversal are in no total; they are listed in a "Voided" block | 03 §14, FR-RPT-011; 08 §7; TC-RPT-12 |
+| E6-02 | High | CONTRA | Two commands broke the module rules that lint enforces: the opening-stock cost correction made `inventory` write a table of `imports`; the variant-wide price change sat under `catalog` but changed phones | The opening-stock correction is an `imports` command (API-MIG-05) that calls `inventory`; the variant-wide price change is an `inventory` command (API-INV-19) | 03 FR-MIG-017, FR-INV-025; 05 B.3; 06 §7; 07; 08 §4.4, §4.5, §8.3; TC-X-29 |
+| E6-03 | Medium | CONTRA | The invoice document in the API lacked what the requirements print: paper number and date, exchange credit, a voided exchange | Fields added, with a table of when each is set | 07 §3.3; schema; TC-SAL-34 |
+| E6-04 | Medium | GAP | Responses did not show void state; the new commands had no stated response | Void fields per record and a response per command | 07 §3.9 |
+| E6-05 | Medium | GAP | An export over 100,000 rows had no stated outcome | Refused, never cut short | 03 FR-RPT-002, §15; 07 §1.6; 08 §7; TC-RPT-13 |
+| E6-06 | Medium | CONTRA | "Every POST that changes data needs a key" contradicted the endpoint table | The rule follows the ✔ marks; closing a stock count gains one | 07 §1.2, API-INV-15 |
+| E6-07 | Medium | GAP | The Owner review list missed voids, corrections, price changes, undone imports and failed approvals | Added | 03 FR-DSH-008 |
+| E6-08 | Medium | CONTRA | The variant-edit rule made `catalog` count phones | Step-up always; the count comes from `inventory` (API-INV-20) | 07; 08 §4.5, §5 |
+| E6-09 | Low | GAP | Supplier filters could not select phones with no supplier | "Unknown supplier" | 03 FR-RPT-012; TC-RPT-13 |
+| E6-10 | Low | GAP | Staff saw a phone's whole timeline, including a past write-off or supplier return | The staff timeline omits those events | 03 FR-INV-010; 08 §1.6; TC-X-29 |
+| E6-11 | Low | GAP | Supplier totals and the limits list did not mention voided purchases or the new bulk limits | Stated | 03 FR-SUP-003; 07 §1.6 |
+
+**Module ownership after the fix.** Every command, the tables it writes, and through whom:
+
+| Command | Module | Writes directly | Through another module's service |
+|---|---|---|---|
+| Void a return (08 §3.7) | sales | `customer_returns`, `sale_lines`, `sales`, `sale_cancellations` | inventory (devices, events); payments |
+| Void a purchase (§2.3), void a supplier return (§2.4) | purchasing | `purchases`, `supplier_returns` | inventory (devices, events, IMEI release); payments |
+| Correct a phone (§4.4), target prices (§4.5) | inventory | `devices`, `device_imeis`, `device_events` | none |
+| Undo an import (§8.2), correct an opening-stock phone (§8.3) | imports | `import_batches` | inventory (devices, events, IMEI release) |
+| Approval failures, re-entry counters | iam | `login_attempts`, `sessions`, `security_events` | called by sales for approvals |
+
+**Walked again after the fixes.**
+
+| Scenario | Result |
+|---|---|
+| One sale of 100, one purchase of 300 voided, one refund of 90 voided, all on one day | Received 100, Paid 0. Voided block: purchase payment 300 and its reversal, refund 90 and its reversal |
+| Invoice of the original sale after an exchange | History has the receipt and "exchange credit to" the replacement invoice; nothing reads as still held |
+| Invoice of a replacement sale whose exchange was voided | Status cancelled, `exchangeVoided` true, the receipt and its refund in the history |
+| Export of 100,001 rows | Refused before any byte is sent |
+
+**Checked and sound.** Net revenue, profit, units sold and customer totals are right through every void and correction, because a sale keeps its own snapshot of cost and target price and a voided return is counted nowhere. Staff cannot derive cost from anything they are shown. A list or an export can never contain more than the screen for the same user.
