@@ -15,6 +15,7 @@ Source: the `Command` union in `src/domain/types.ts` and the cases of `transact(
 | `customerReturn` | Kept; Changed: C-25 | BR-RET-01 to 05, 08 | FR-RET-001 to 005 | API-RET-01 | `customer_returns`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.4 | TC-RET-01 to 07, 09 |
 | Exchange (demo: `customerReturn` then `sale` with `exchangeReturnId`) | Changed: C-24, C-09 | BR-RET-06 | FR-RET-006 to 009, FR-RET-013 | API-RET-03, API-RET-04 | `customer_returns.settlement`, `sales.exchange_of_return_id`, `sales.exchange_credit_minor` | 08 §3.6 | TC-RET-08, TC-RET-14 to 16, TC-RET-18, TC-SAL-19 |
 | `cancelSale` | Kept | BR-RET-07, 08 | FR-RET-010 to 012 | API-RET-02 | `sale_cancellations`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.5 | TC-SAL-18 to 20 |
+| Void of a return (no demo case) | New: C-34 | BR-RET-01 to 05 | FR-RET-014 to 019 | API-RET-05 | `customer_returns` void columns, `payments` kind `refund_reversal`, `sale_cancellations` | 08 §3.7 | TC-RET-19 to 22 |
 | `supplierReturn` (refund) | Kept; Changed: C-10 | BR-PUR-06 | FR-PUR-013 to 015 | API-PUR-05 | `supplier_returns`, `devices`, `device_events`, `payments` | 08 §2.2 | TC-PUR-13 to 15 |
 | `supplierReturn` (credit) | Deferred | — | SRS §16 | — | `supplier_returns.settlement` reserved | 06 §9 | TC-PAY-03 |
 | `adjust` | Kept; Changed: C-10 | BR-INV-03, 04 | FR-INV-014 to 018 | API-INV-09, API-INV-10 | `stock_adjustments`, `devices`, `device_events` | 08 §4.1 | TC-INV-01 to 04, 11 |

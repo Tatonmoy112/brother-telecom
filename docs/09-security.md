@@ -115,7 +115,7 @@ Some actions need the password again even inside a valid session, because a sess
 |---|---|
 | How | `POST /auth/step-up` with the current password sets `sessions.stepped_up_at` |
 | Valid for | 10 minutes |
-| Required for | Customer return, exchange, sale cancellation; stock action, supplier return; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import; customer redaction; ending other sessions; regenerating backup codes |
+| Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import; customer redaction; ending other sessions; regenerating backup codes |
 | When missing | `403 STEP_UP_REQUIRED`; the web app asks for the password and repeats the request with the same idempotency key |
 | Not required for | Sales, purchases, customer edits, reading anything |
 
@@ -185,7 +185,7 @@ Permissions are a fixed list defined in code and stored per user in `user_permis
 | `purchase.create` | Enter a purchase using existing suppliers and existing variants; view **own** purchase history; view the product catalog |
 | `catalog.manage` | Create and edit brands, models and variants; create and edit suppliers, including inline during a purchase; upload product images |
 | `inventory.adjust` | Quarantine, release, write off, recover; stock verification; adjustment history; supplier returns |
-| `sales.refund` | Customer return, exchange, sale cancellation; approve a below-limit sale |
+| `sales.refund` | Customer return, exchange, sale cancellation, same-day void of a return; approve a below-limit sale |
 | `cost.view` | See acquisition cost, supplier, purchase link, internal notes, profit, stock value, payments; see all sales and all purchases, not only own; see every device status; export sales, customers, suppliers and purchases |
 | `reports.view` | Dashboard, the Owner review list and all reports with their exports |
 | `settings.manage` | Business settings, invoice numbering, inventory thresholds, staff price limit, audit history; upload the logo |
@@ -241,7 +241,7 @@ Y = allowed, — = not allowed (the API answers 403; the web app hides the contr
 | Sales | Outage sale ⚿ | Y | — | — | role |
 | Sales | History, detail, invoice, PDF, print | All | Own only | Own only | row rule 3.4 |
 | Sales | Export sales list ⚿ | Y | — | — | `cost.view` |
-| Sales | Customer return, exchange, cancellation ⚿ | Y | — | — | `sales.refund` |
+| Sales | Customer return, exchange, cancellation, void of a return ⚿ | Y | — | — | `sales.refund` |
 | Payments | Payment history | Y | — | — | `cost.view` |
 | Reports | All six reports | Y | — | — | `reports.view` |
 | Reports | Print, Excel, CSV ⚿ | Y | — | — | `reports.view` |

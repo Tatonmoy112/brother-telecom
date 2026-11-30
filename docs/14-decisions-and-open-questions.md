@@ -121,6 +121,7 @@ Current count: 31 questions. 1 Open (Q-21: hosting, domain and budget). 30 close
 | D-26 | The Owner sets how far below target price staff may sell; a lower price needs an Owner's approval on that sale | Project owner | 2026-11-30 |
 | D-27 | The security review of 2026-11-30 is fixed in the documents before development; its backlog items wait for their stated triggers | Project owner | 2026-11-30 |
 | D-28 | The database and architecture review of 2026-11-30 is fixed in the documents before development ([reviews/2026-11-30-database-review.md](reviews/2026-11-30-database-review.md)). Its design choices: only invoice numbers are gapless, every other code comes from a database sequence; general request rate limits are counted in the API process; the supplier and customer ledger views are not built in version 1; supplier names are unique | Project owner | 2026-11-30 |
+| D-29 | The Owner can void a customer return on the day it was entered, with a reason; an exchange is voided as a whole. Found by the edge-case review, stage 1 ([reviews/2026-11-30-edge-case-review.md](reviews/2026-11-30-edge-case-review.md)) | Project owner | 2026-11-30 |
 
 D-15 and D-16 are the owner's account of what the client wants. They are treated as decided for planning, and they appear on the sign-off sheet so the client confirms them in writing.
 
@@ -165,6 +166,7 @@ The client approved the demo, not these changes. The last two columns are what t
 | C-31 | Anyone picks an account to sign in; one session lasts as long as the browser | Owners sign in with a password and an authenticator code, are signed out after 30 idle minutes, and re-enter the password before refunds, stock actions, exports and settings | — | Safer behaviour | The Owner signs in with a password and a 6-digit code from a phone app, is signed out after 30 minutes without use, and is asked for the password again before refunds, stock changes, exports and settings |
 | C-32 | The invoice preview can be printed like an invoice | The preview carries a "NOT SAVED · NOT A RECEIPT" watermark and cannot be printed or saved | — | Safer behaviour | The invoice preview is marked "not a receipt" and cannot be printed. Only a saved sale gives a printable invoice |
 | C-33 | Two suppliers may have the same name if their mobiles differ | A supplier name is unique, ignoring case and spacing | — | Stricter rule | Two suppliers cannot have the same name. If two really share a name, add the area or owner's name to tell them apart |
+| C-34 | A return, once saved, cannot be undone | The Owner can void a return on the day it was entered, before anything else happens to the phone, and enter it again | — | Safer behaviour | If a return was entered wrongly (for example the wrong amount), the Owner can undo it the same day and enter it again. After that day it cannot be undone |
 
 ## Part D. Project owner decisions still open
 

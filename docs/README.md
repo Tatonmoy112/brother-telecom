@@ -39,7 +39,7 @@ No production code is written until the gates in [13-delivery-plan.md](13-delive
 | 16 | [Engineering standards](16-engineering-standards.md) | Everyone who writes code | In force |
 | 17 | [Technology stack](17-tech-stack.md) | Engineering, operations | In force |
 | — | [adr/](adr/) | Engineering | Draft |
-| — | [reviews/](reviews/) | Engineering, project lead | Design review of 2026-11-30 with its response, the security review of 2026-11-30, and the database and architecture review of 2026-11-30 |
+| — | [reviews/](reviews/) | Engineering, project lead | Design review of 2026-11-30 with its response, the security review of 2026-11-30, the database and architecture review of 2026-11-30, and the staged edge-case review |
 | — | [legacy/](legacy/) | Reference only | Superseded |
 
 "Draft" means written and internally consistent but not yet reviewed by the client. Every assumption that still needs a client answer is marked inline as `[ASSUMED Q-nn]` and listed in document 14.

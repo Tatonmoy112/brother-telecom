@@ -27,7 +27,7 @@ PostgreSQL 17. Extensions: `citext`, `pg_trgm`. The database is created with `EN
 | Enumerations | `text` with a `CHECK (col in (...))` constraint, so values can be added by migration without type rewrites |
 | Text uniqueness | Functional unique index on `lower(btrim(col))` |
 | Mobile numbers | Stored normalised; `CHECK (phone ~ '^01[3-9][0-9]{8}$')` |
-| Per-line money | Rate, price, cost and target price columns carry `CHECK (col <= 100000000000)` (1,000,000,000 taka), the same ceiling as the API. Totals carry no ceiling |
+| Per-line money | Rate, price, cost and target price columns carry `CHECK (col <= 1000000000)`: 1,000,000,000 poisha, which is ৳1,00,00,000, the ceiling of SRS FR-GEN-018. Totals carry no ceiling |
 | Constraint names | Every constraint and index is named explicitly in the migration, never left to the tool: `<table>_pkey`; unique `<table>_<columns>_uq`; foreign key `<table>_<columns>_fk`; check `<table>_<what>_ck`; plain index `<table>_<columns>_idx`. The names the API maps to error codes are listed in document 08 §1.5 and must match |
 
 Display-code prefixes: `SUP-` supplier, `CUS-` customer, `DEV-` device, `PUR-` purchase, `PAY-` payment, `RET-` customer return, `SR-` supplier return, `ADJ-` adjustment, `VER-` verification, `IMP-` import attempt, `OPN-` opening-stock batch. Invoices use the configured prefix (default `BT`).
@@ -56,10 +56,10 @@ Every table belongs to one class. The class fixes its standard columns and the s
 | `user_backup_codes` | Housekeeping | `(user_id, code_hash)` | |
 | `sessions`, `login_attempts`, `login_challenges`, `idempotency_keys`, `job_runs` | Housekeeping | `id`; `idempotency_keys`: `(user_id, key)` | No `created_by` |
 | `security_events` | Append-only, purged at 90 days | `id` | |
-| `devices`, `purchases`, `sales`, `sale_lines`, `sale_approvals`, `import_batches`, `files`, `stock_verifications` | Document | `id` | Columns that may change are listed in §8.1 |
+| `devices`, `purchases`, `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `import_batches`, `files`, `stock_verifications` | Document | `id` | Columns that may change are listed in §8.1 |
 | `stock_verification_scans` | Housekeeping while its session is open | `id` | |
 | `device_imeis` | Append-only | `(device_id, slot)` | |
-| `device_events`, `purchase_lines`, `stock_adjustments`, `supplier_returns`, `customer_returns`, `payments`, `payment_allocations`, `audit_log` | Append-only | `id` | |
+| `device_events`, `purchase_lines`, `stock_adjustments`, `supplier_returns`, `payments`, `payment_allocations`, `audit_log` | Append-only | `id` | |
 | `sale_cancellations` | Append-only | `sale_id` | |
 
 ## 3. Entity-relationship diagrams
@@ -253,7 +253,7 @@ Indexes: `(occurred_at)`; `(user_id, occurred_at)`. Purged after 90 days.
 | key | text | no | PK; `CHECK (key = 'invoice')` |
 | prefix | text | no | `CHECK (prefix ~ '^[A-Z0-9-]{1,10}$')`: upper case only, so `BT` and `bt` cannot both exist |
 | next_value | bigint | no | `CHECK (> 0)` |
-| pad_width | int | no | 5 |
+| pad_width | int | no | 5. A minimum width: number 100000 is printed in full, never cut to five digits |
 
 One row. Its row lock is what makes invoice numbers gapless: the number is taken inside the sale's transaction and is given back if the sale rolls back. Editable from Settings (prefix and next number).
 
@@ -411,6 +411,7 @@ PK `(device_id, slot)`. Partial search uses a trigram index: `CREATE INDEX devic
 | `written_off` | `in_stock` or `quarantined` | `written_off` |
 | `recovered` | `written_off` | `quarantined` |
 | `returned_to_supplier` | `in_stock` or `quarantined` | `returned_to_supplier` |
+| `return_voided` | `quarantined` or `in_stock` | `sold` |
 
 Indexes: `(ref_type, ref_id)`; `(event_on)`. The unique index on `(device_id, device_version)` serves the device timeline.
 
@@ -515,8 +516,8 @@ Indexes: `(supplier_id)`; `(purchase_id)`; `(returned_on)`.
 |---|---|---|---|
 | invoice_prefix | text | no | The counter's prefix at the time of sale |
 | invoice_seq | bigint | no | The counter value taken. UQ `sales_invoice_seq_uq` on `(invoice_prefix, invoice_seq)` |
-| invoice_no | text | no | UQ `sales_invoice_no_uq`. `CHECK (invoice_no = invoice_prefix \|\| '-' \|\| lpad(invoice_seq::text, 5, '0'))`. Kept as its own column because it is what is printed and searched |
-| sold_on | date | no | Business date of the sale. Today, except for an outage sale, where it is the paper date and `created_at` shows when it was really entered |
+| invoice_no | text | no | UQ `sales_invoice_no_uq`. `CHECK (invoice_no = invoice_prefix \|\| '-' \|\| lpad(invoice_seq::text, greatest(5, length(invoice_seq::text)), '0'))`. Five digits is the minimum width, not a limit: `lpad` with a fixed 5 would cut number 100000 to `10000`. Kept as its own column because it is what is printed and searched |
+| sold_on | date | no | Business date of the sale. Today, except for an outage sale, where it is the paper date or, when the rules do not allow that date, the earliest later date they do allow (see `paper_date`). `created_at` shows when it was really entered |
 | sold_by | uuid | no | FK users |
 | customer_id | uuid | no | FK customers |
 | customer_name, customer_phone, customer_address | text | no | snapshot |
@@ -527,12 +528,13 @@ Indexes: `(supplier_id)`; `(purchase_id)`; `(returned_on)`.
 | discount_minor | bigint | no | `CHECK (>= 0 and discount_minor < subtotal_minor)` |
 | total_minor | bigint | no | `CHECK (total_minor = subtotal_minor − discount_minor)` |
 | status | text | no | `completed`, `partially_returned`, `returned`, `cancelled` |
-| exchange_of_return_id | uuid | yes | FK customer_returns; UQ where not null. Set on the replacement sale of an exchange |
+| exchange_of_return_id | uuid | yes | FK customer_returns; UQ `sales_exchange_of_return_uq` where not null: a return has at most one replacement sale. Set on the replacement sale of an exchange. The link stays when the return is voided (the replacement sale is then cancelled) |
 | exchange_credit_minor | bigint | no | default 0. The part of the return value set against this sale instead of paid in Cash. `CHECK (exchange_credit_minor >= 0 and exchange_credit_minor <= total_minor)`; `CHECK (exchange_credit_minor = 0 or exchange_of_return_id is not null)` |
 | staff_limit_percent | smallint | yes | Null when the seller was an Owner at the time. Otherwise the staff price limit in force when the sale was confirmed; `CHECK (between 0 and 100)`. Stored because both the limit and a user's role can change later |
 | approval_id | uuid | yes | FK sale_approvals; set when a staff sale below the price limit was approved. UQ `sales_approval_uq` where not null: an approval serves one sale |
 | paper_invoice_no | text | yes | Outage sales only. UQ `sales_paper_invoice_uq` on `lower(btrim(paper_invoice_no))` where not null |
 | outage_reason | text | yes | Outage sales only; `CHECK ((paper_invoice_no is null) = (outage_reason is null))` |
+| paper_date | date | yes | Outage sales only: the date written in the paper book. `CHECK ((paper_invoice_no is null) = (paper_date is null))`; `CHECK (paper_date <= sold_on)`. Normally equal to `sold_on`; earlier only when the paper date could not be used as the sale date (SRS FR-SAL-028) |
 | due_date | date | yes | reserved; `CHECK (due_date is null)` in v1 |
 | tax_minor | bigint | no | default 0; reserved; `CHECK (tax_minor = 0)` in v1 |
 | version | int | no | default 1; incremented on status change |
@@ -581,7 +583,7 @@ Index `(device_id)` over all lines, for a device's sale history.
 |---|---|---|---|
 | return_no | text | no | UQ, `RET-…` |
 | sale_id | uuid | no | FK sales |
-| sale_line_id | uuid | no | UQ `customer_returns_sale_line_uq`: a line is returned once |
+| sale_line_id | uuid | no | Partial UQ `customer_returns_sale_line_uq` on `(sale_line_id) where voided_at is null`: a line has at most one return in force |
 | device_id | uuid | no | FK devices |
 | returned_on | date | no | |
 | verified_imei_slot | smallint | no | `CHECK (verified_imei_slot in (1, 2))`: which of the device's IMEIs was entered to confirm it |
@@ -592,6 +594,11 @@ Index `(device_id)` over all lines, for a device's sale history.
 | line_amount_minor | bigint | no | copy of the line amount; `CHECK (value_minor <= line_amount_minor)` |
 | fee_retained_minor | bigint | no | generated, stored: `line_amount_minor − value_minor` |
 | reason | text | no | not blank |
+| voided_at | timestamptz | yes | Set when the Owner voids the return on the day it was entered (SRS §11.4). Set by `UPDATE … WHERE voided_at IS NULL` |
+| voided_by | uuid | yes | FK users |
+| void_reason | text | yes | `CHECK` : the three void columns are null together or set together, and the reason is not blank |
+
+A voided return stays as a row for history but counts in no figure (§5). Its sale line is open again, so the line can be returned once more.
 
 `customer_returns_line_fk`: `(sale_line_id, sale_id, device_id, line_amount_minor)` → `sale_lines (id, sale_id, device_id, amount_minor)`. The sale, the device and the amount copied onto the return cannot differ from the line's.
 
@@ -617,14 +624,14 @@ Index `(cancelled_on)`.
 | payment_no | text | no | UQ, `PAY-…` |
 | paid_on | date | no | |
 | direction | text | no | `in`, `out` |
-| kind | text | no | `sale_receipt`, `customer_refund`, `purchase_payment`, `supplier_refund` |
+| kind | text | no | `sale_receipt`, `customer_refund`, `purchase_payment`, `supplier_refund`, `refund_reversal` (the entry that cancels the refund of a voided return; it is not a new receipt of money for a sale) |
 | customer_id | uuid | yes | FK customers |
 | supplier_id | uuid | yes | FK suppliers |
 | method | text | no | default `'cash'`; `CHECK (method = 'cash')`. Every payment is Cash (C-23). The column is kept so another method can be allowed later by changing this one constraint |
 | amount_minor | bigint | no | `CHECK (> 0)` |
 | notes | text | no | default `''` |
 
-Constraints: `UNIQUE (id, kind, amount_minor)` (the target of the allocation foreign key below); `CHECK (num_nonnulls(customer_id, supplier_id) = 1)`; `CHECK` that `kind` and `direction` agree (`sale_receipt` and `supplier_refund` are `in`; the other two are `out`); `CHECK` that customer kinds carry `customer_id` and supplier kinds carry `supplier_id`.
+Constraints: `UNIQUE (id, kind, amount_minor)` (the target of the allocation foreign key below); `CHECK (num_nonnulls(customer_id, supplier_id) = 1)`; `CHECK` that `kind` and `direction` agree (`sale_receipt`, `supplier_refund` and `refund_reversal` are `in`; the other two are `out`); `CHECK` that customer kinds carry `customer_id` and supplier kinds carry `supplier_id`.
 
 Indexes: `(paid_on, direction)`; `(customer_id, paid_on)`; `(supplier_id, paid_on)`.
 
@@ -648,7 +655,7 @@ In v1 every payment has exactly one allocation, for its full amount, to one docu
 | One allocation per payment | `UNIQUE (payment_id)` |
 | Allocation amount equals payment amount, and the kind copy is correct | Composite foreign key `(payment_id, payment_kind, amount_minor)` → `payments (id, kind, amount_minor)` |
 | Exactly one target | `CHECK (num_nonnulls(sale_id, purchase_id, customer_return_id, supplier_return_id, sale_cancellation_id) = 1)` |
-| The target matches the kind | `CHECK` : `sale_receipt` → `sale_id`; `purchase_payment` → `purchase_id`; `supplier_refund` → `supplier_return_id`; `customer_refund` → `customer_return_id` or `sale_cancellation_id` |
+| The target matches the kind | `CHECK` : `sale_receipt` → `sale_id`; `purchase_payment` → `purchase_id`; `supplier_refund` → `supplier_return_id`; `customer_refund` → `customer_return_id` or `sale_cancellation_id`; `refund_reversal` → `customer_return_id` |
 | The payment's party is the target document's party | Deferred constraint trigger `payment_allocations_party_check`: the payment's `customer_id` must equal the customer of the sale (directly, or through the return or cancellation); the payment's `supplier_id` must equal the supplier of the purchase or supplier return. Checked at commit |
 | Every payment has an allocation | Deferred constraint trigger `payments_allocated_check` on `payments`: at commit, a payment without an allocation is rejected |
 | Payment and allocation are saved together | Both are written by `Payments.record` in the caller's transaction (document 08 §1.4) |
@@ -767,7 +774,7 @@ Index `(job, started_at)`. A failed reconciliation or digest run appears in the 
 
 | View | Purpose | Built from |
 |---|---|---|
-| `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
+| `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` that are not voided (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
 | `v_stock_losses` | `event_on, kind, device_id, loss_minor` | `stock_adjustments where loss_minor <> 0`; `supplier_returns where loss_minor > 0` |
 | `v_sale_settlement` | Per sale: `total, cash_received, exchange_credit_in, cash_refunded, exchange_credit_out, collected, fees_retained, net_revenue, cost, gross_profit, due` (formulas below) | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
 | `v_purchase_settlement` | Per purchase: `total, paid, returned, refunded, due` (formulas below) | `purchases`, `payment_allocations`, `supplier_returns` |
@@ -778,9 +785,9 @@ Index `(job, started_at)`. A failed reconciliation or digest run appears in the 
 | Column | Definition |
 |---|---|
 | `cash_received` | Σ `sale_receipt` payments allocated to this sale |
-| `exchange_credit_in` | this sale's `exchange_credit_minor` (non-zero only on a replacement sale) |
-| `cash_refunded` | Σ `customer_refund` payments allocated to this sale's returns or to its cancellation |
-| `exchange_credit_out` | Σ `exchange_credit_minor` of the replacement sales whose `exchange_of_return_id` is one of this sale's returns: the part of this sale's money that was carried over to another sale instead of being paid back |
+| `exchange_credit_in` | this sale's `exchange_credit_minor` (non-zero only on a replacement sale), counted only while the return it came from is not voided |
+| `cash_refunded` | Σ `customer_refund` payments allocated to this sale's returns or to its cancellation − Σ `refund_reversal` payments allocated to its returns |
+| `exchange_credit_out` | Σ `exchange_credit_minor` of the replacement sales whose `exchange_of_return_id` is one of this sale's returns that is not voided: the part of this sale's money that was carried over to another sale instead of being paid back |
 | `collected` | `cash_received + exchange_credit_in − cash_refunded − exchange_credit_out` |
 | `net_revenue` | the sum of the sale's rows in `v_financial_events` (SRS §13.2), never a second formula |
 | `due` | `net_revenue − collected` |
@@ -820,12 +827,13 @@ Reconciliation assertions. The nightly job runs **every assertion in this table*
 | R-07 | For every device, the event with `device_version = devices.version` exists and its `to_status` equals `devices.status` |
 | R-08 | Invoice numbers have no duplicate, and no gap within a run. A run is the numbers issued under one prefix between two audited changes of the counter (`settings.invoicing` audit entries); a jump at such a change is expected |
 | R-09 | For every allocation, the payment's party equals the target document's party, and the payment's kind is one allowed for that target |
-| R-10 | For every sale that is not cancelled, `net_revenue` = `total_minor` − Σ `customer_returns.value_minor`; for every cancelled sale, `net_revenue` = 0 |
-| R-11 | For every customer return: `value_minor` = exchange credit on its replacement sale (0 when there is none) + Cash refunded for it; with settlement `refund` there is no replacement sale. For every replacement sale: `total_minor` = `exchange_credit_minor` + Cash received |
+| R-10 | For every sale that is not cancelled, `net_revenue` = `total_minor` − Σ `value_minor` of its returns that are not voided; for every cancelled sale, `net_revenue` = 0 |
+| R-11 | For every customer return that is not voided: `value_minor` = exchange credit on its replacement sale (0 when there is none) + Cash refunded for it; with settlement `refund` there is no replacement sale. For every replacement sale: `total_minor` = `exchange_credit_minor` + Cash received |
 | R-12 | For each day checked, the count and SHA-256 of that day's `audit_log` rows equal the digest first stored in the backup bucket for that day. Run off the server, monthly (document 11 §5.4), not by the nightly job |
 | R-13 | For every sale with `staff_limit_percent` not null: each line with `amount_minor × 100 < target_price_minor × (100 − staff_limit_percent)` means the sale has an `approval_id`. Every approval with `used_at` set is referenced by exactly one sale |
 | R-14 | `document_counters.next_value` is greater than the highest `invoice_seq` under the current prefix |
 | R-15 | Every device has a `device_imeis` row with `slot = 1` |
+| R-16 | For every voided return: the refunds paid on it equal the reversals recorded on it; if it has a replacement sale, that sale is cancelled; and its sale line is either open or covered by a later return that is not voided |
 
 ## 7. Locking, isolation and concurrency
 
@@ -836,13 +844,13 @@ Isolation level for commands: `READ COMMITTED` with explicit row locks. Every co
 | Step | Lock | How |
 |---|---|---|
 | 0 | The request's idempotency key | Insert into `idempotency_keys` (§4.9). First statement of the transaction |
-| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange or a cancellation; the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR UPDATE`. For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
+| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange, a cancellation or the void of a return (the void of an exchange also locks the replacement sale: both rows in one statement, ordered by ID); the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR UPDATE`. For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
 | 2 | Every device involved | `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, in one statement |
 | 3 | The invoice counter | `UPDATE document_counters … RETURNING`. Taken after all other locks so it is held for the shortest time |
 
 Rules that follow from it:
 
-- No command needs two rows from step 1: a sale that carries an approval is always a new sale, and returns, exchanges and cancellations are made by a user who needs no approval.
+- No command needs two kinds of row from step 1: a sale that carries an approval is always a new sale, and returns, exchanges and cancellations are made by a user who needs no approval. The one command that locks two sales, the void of an exchange, takes both in a single statement ordered by ID, so it cannot deadlock with a return on either of them.
 - A command that touches devices but no existing row (a sale without approval, a stock adjustment, a supplier return) starts at step 2.
 - A command never locks a second document after locking devices. An exchange locks the original `sales` row, then every device involved (the returned one and the replacements) in one statement; the replacement sale and the return are new rows.
 - New rows (a new sale, new devices, a new customer) are not locks in this sense. Sequences take no lock at all, so a new supplier, customer or product may be inserted at any point of a command.
@@ -858,7 +866,9 @@ Rules that follow from it:
 | Double submit / network retry | `idempotency_keys` row reserved as the first statement of the transaction; a concurrent duplicate waits on it and then replays the stored response |
 | Two users edit the same master record | `version` compared in the `UPDATE … WHERE id = $1 AND version = $2`; zero rows updated means `STALE_VERSION` |
 | Return and cancellation of the same sale at once | Both lock the `sales` row first |
-| Two purchases create the same brand, model, variant or supplier at once | Find-or-create is `INSERT … ON CONFLICT (<the unique index>) DO NOTHING` followed by a select, so the second request uses the first one's row instead of failing |
+| Two purchases create the same brand, model or variant at once | Find-or-create is `INSERT … ON CONFLICT (<the unique index>) DO NOTHING` followed by a select, so the second request uses the first one's row instead of failing |
+| Two requests create a customer or a supplier with the same mobile at once | Not find-or-create: the second is refused with `CUSTOMER_MOBILE_EXISTS` or `SUPPLIER_MOBILE_EXISTS` by the unique index. A sale or purchase is never silently attached to a record another user has just created under a possibly different name |
+| A return is voided while its phone, or a replacement phone, is being sold or returned | Both lock the sale rows first, then the devices; the void re-checks after the locks that the phone has had no later event |
 | One approval, authenticator code, backup code or sign-in challenge used twice at once | Each is marked used by a conditional `UPDATE … WHERE <not yet used>`; zero rows updated means refusal |
 | Scans added while a verification is being closed | Both lock the `stock_verifications` row; `setScans` re-checks `closed_at is null` after the lock |
 
@@ -881,7 +891,7 @@ Rules:
 
 1. **Nothing slow or external happens inside a transaction.** No object-storage call, no password hashing, no file parsing. A file is uploaded to storage before `BEGIN` and its `files` row is inserted inside; if the transaction fails, the orphaned object is removed by the import-file removal job.
 2. **Pools.** The API holds at most 10 connections (`DATABASE_POOL_MAX`) and the worker at most 3, with a 5-second connection timeout, TCP keepalive on, and connections recycled after 30 minutes. The total must stay under half the cluster's connection limit.
-3. **Switch-over.** When a statement fails because the connection was lost, the server is shutting down (`57P01`) or the node has become read-only (`25006`), the connection is destroyed, not returned to the pool. A command that carries an idempotency key is then retried once on a fresh connection: if the first attempt had in fact committed, the key replays its stored response. A request without a key (a master-data edit, a read) is not retried; it returns `503` and the browser's own retry is safe, because an edit that had committed answers `412` and the screen reloads the record.
+3. **Switch-over.** When a statement fails because the connection was lost, the server is shutting down (`57P01`) or the node has become read-only (`25006`), the connection is destroyed, not returned to the pool. A timeout is not one of these cases: a statement, idle-transaction or transaction timeout (`57014`, `25P03`, `25P04`) is never retried, although the last two also end the connection. A command that carries an idempotency key is then retried once on a fresh connection: if the first attempt had in fact committed, the key replays its stored response. A request without a key (a master-data edit, a read) is not retried; it returns `503` and the browser's own retry is safe, because an edit that had committed answers `412` and the screen reloads the record.
 4. **Cluster requirement.** The managed cluster must confirm a commit only after at least one of the two standbys has written it. What the provider does when both standbys are unreachable (refuse writes, or continue unprotected) is recorded when the provider is chosen (document 14, O-02).
 
 ## 8. Migrations and seed data
@@ -910,7 +920,8 @@ Rules:
 | Every table and view, and the migration journal | `SELECT` |
 | Every sequence in §4.2 | `USAGE` |
 | `audit_log` | `INSERT` only |
-| `payments`, `payment_allocations`, `device_imeis`, `device_events`, `purchases`, `purchase_lines`, `customer_returns`, `supplier_returns`, `sale_cancellations`, `stock_adjustments` | `INSERT` only |
+| `payments`, `payment_allocations`, `device_imeis`, `device_events`, `purchases`, `purchase_lines`, `supplier_returns`, `sale_cancellations`, `stock_adjustments` | `INSERT` only |
+| `customer_returns` | `INSERT`; `UPDATE (voided_at, voided_by, void_reason)` |
 | `security_events` | `INSERT`, `DELETE` (the 90-day purge) |
 | `sales` | `INSERT`; `UPDATE (status, version)` |
 | `sale_lines` | `INSERT`; `UPDATE (closed_at, closed_reason)` |
@@ -962,6 +973,7 @@ Part payments, collections and advances need two of the v1 payment constraints r
 | Purchase lines with quantity and device list | One line per device | Matches the confirmed form |
 | Cancellation embedded in the sale | `sale_cancellations` | Own date, reason and refund link |
 | Exchange = a full refund payment plus a separately paid sale | One command; `sales.exchange_credit_minor` and Cash only for the difference | The cash report must show the money that really moved (C-24) |
+| A return is final | The Owner can void a return on the day it was entered (`customer_returns.voided_at`, payment kind `refund_reversal`) | A mistyped return value must be correctable (C-34) |
 | A returned phone is always Quarantined | `customer_returns.condition` and `restocked`; a phone in good condition may return to In Stock | The Owner inspects before accepting (C-25) |
 | Logo base64 copied into every sale | `logo_file_id` reference to an immutable file | Size |
 | Existing stock was never loaded (the demo started empty) | Opening-stock batch (`import_batches` + `devices.source`) with no purchase and no payment | Stock that the shop already owns is not a new purchase and was not paid for on go-live day |

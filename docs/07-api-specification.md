@@ -246,6 +246,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-RET-02 | `POST /sales/{id}/cancel` | Cancel the sale ⚿ | `sales.refund` | ✔ | FR-RET-009 to 012 |
 | API-RET-03 | `POST /sales/{id}/exchange` | Return one line and sell replacement phones in one transaction; only the difference is paid ⚿ | `sales.refund` | ✔ | FR-RET-006 to 009, FR-RET-013 |
 | API-RET-04 | `POST /sales/{id}/exchange/preview` | Validate an exchange and return the settlement and the replacement invoice; saves nothing | `sales.refund` | | FR-RET-008 |
+| API-RET-05 | `POST /returns/{id}/void` | Void a return on the day it was entered ⚿; body `{ "reason" }`. Voiding an exchange also cancels its replacement sale | `sales.refund` | ✔ | FR-RET-014 to 019 |
 
 ### 2.10 Payments, reports, dashboard, audit, import
 
@@ -321,10 +322,10 @@ Response `201`: the purchase as returned by `GET /purchases/{id}`.
 
 There is no payment object either. Every sale is paid in full in Cash (C-23), and the API records the payment itself. Request schemas are strict: a body that carries `payment`, `refund`, a method or account details is rejected with `VALIDATION_FAILED`.
 
-An outage sale (Owner only, FR-SAL-027) adds one object; this is the only way a sale gets another date:
+An outage sale (Owner only, FR-SAL-027) adds one object; this is the only way a sale gets another date. `paperDate` is the date written in the paper book. The response and the preview return both `paperDate` and the `soldOn` the system used, which differ only in the cases of FR-SAL-028:
 
 ```json
-"outage": { "soldOn": "2026-11-28", "paperInvoiceNo": "P-0042", "reason": "Internet down 14:00 to 19:30" }
+"outage": { "paperDate": "2026-11-28", "paperInvoiceNo": "P-0042", "reason": "Internet down 14:00 to 19:30" }
 ```
 
 Preview response `200`:

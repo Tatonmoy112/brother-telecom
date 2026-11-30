@@ -80,6 +80,8 @@ stateDiagram-v2
     Sold --> InStock: Sale cancelled
     Sold --> Quarantined: Customer return, held for inspection
     Sold --> InStock: Customer return, good condition, back to stock
+    Quarantined --> Sold: Return voided the same day
+    InStock --> Sold: Return voided the same day
     InStock --> Quarantined: Quarantine
     Quarantined --> InStock: Release after inspection
     InStock --> WrittenOff: Write off
@@ -325,8 +327,8 @@ Used only to enter sales that were written on paper while the system was unavail
 
 | ID | Requirement |
 |---|---|
-| FR-SAL-027 | A user with Owner role can confirm a sale as an **outage sale** by giving three extra values: the date of the paper sale (not in the future, at most 7 days before today), the paper invoice number (1–30 characters) and a reason (1–300 characters) |
-| FR-SAL-028 | An outage sale follows every other sale rule. Its sale date and its payment date are the paper date. The date-order rule applies: the paper date may not be before the latest event of any device on it (`DATE_BEFORE_DEVICE_EVENT`) |
+| FR-SAL-027 | A user with Owner role can confirm a sale as an **outage sale** by giving three extra values: the date of the paper sale (not in the future), the paper invoice number (1–30 characters) and a reason (1–300 characters) |
+| FR-SAL-028 | An outage sale follows every other sale rule. Its sale date and its payment date are the paper date whenever the rules allow it. When they do not, because the paper date is more than 7 days before today or a phone on the sale has had a later event (FR-GEN-006), the sale is still accepted: it is dated with the earliest date that is allowed, and the paper date is kept beside it and shown on the invoice, the sale detail and the Sales Report. The form shows the date that will be used before the Owner confirms |
 | FR-SAL-029 | The system invoice number is issued at entry, in sequence. The invoice shows the paper date as its date and prints "Paper invoice: {number}" |
 | FR-SAL-030 | The same paper invoice number cannot be entered twice (`PAPER_INVOICE_EXISTS`) |
 | FR-SAL-031 | Outage sales are marked in the sales history, the Sales Report and the audit history, with the paper number, the reason and who entered them |
@@ -356,14 +358,17 @@ stateDiagram-v2
     Completed --> PartiallyReturned: Some lines returned
     PartiallyReturned --> Returned: Last line returned
     Completed --> Returned: All lines returned
-    Completed --> Cancelled: Cancel sale
+    Completed --> Cancelled: Cancel sale, or its exchange voided
+    PartiallyReturned --> Completed: Its only return voided
+    Returned --> PartiallyReturned: One of its returns voided
+    Returned --> Completed: Its only return voided
 ```
 
 ### 10.5 Invoice document
 
 | ID | Requirement |
 |---|---|
-| FR-SAL-020 | The invoice shows, from the sale's snapshots: business name, address, phone, logo; "INVOICE", number, date, status; Bill To (name, mobile, address, email); Payment ("Cash", device count; on a replacement sale also "Exchange credit (return RET-…)" and the Cash actually paid); lines (description, IMEI, warranty, quantity 1, price, discount, amount); Subtotal, Discount, Grand total, Paid, Refunded (if any); a payment history table when there has been a return or cancellation; warranty and terms; closing thanks line |
+| FR-SAL-020 | The invoice shows, from the sale's snapshots: business name, address, phone, logo; "INVOICE", number, date, status; Bill To (name, mobile, address, email); Payment ("Cash", device count; on a replacement sale also "Exchange credit (return RET-…)" and the Cash actually paid); lines (description, IMEI, warranty, quantity 1, price, discount, amount); Subtotal, Discount, Grand total, Paid, Refunded (if any); a payment history table when there has been a return, exchange or cancellation (on the original sale of an exchange it includes the line "Exchange credit to invoice {number}", so the invoice does not show money as still held that now sits on the replacement invoice); warranty and terms; closing thanks line |
 | FR-SAL-021 | The invoice never shows cost, supplier, profit or internal notes |
 | FR-SAL-022 | The invoice can be printed (A4) and downloaded as PDF. Both have the same content. PDF text is selectable |
 | FR-SAL-023 | A cancelled sale's invoice remains viewable and shows "Cancelled" with the date and reason |
@@ -415,7 +420,7 @@ Extra fields when the settlement is Exchange:
 
 | ID | Requirement |
 |---|---|
-| FR-RET-006 | A user with `sales.refund` can exchange: the return and the replacement sale are saved in one transaction, or neither is. The replacement sale is made to the customer of the original sale, is dated today, and follows every sale rule of §10 |
+| FR-RET-006 | A user with `sales.refund` can exchange: the return and the replacement sale are saved in one transaction, or neither is. The replacement sale is made to the customer of the original sale, is dated today, and follows every sale rule of §10. A customer who is inactive or redacted can be refunded but cannot exchange (`CUSTOMER_INACTIVE`); the dialog then offers Refund only and says why |
 | FR-RET-007 | Settlement, where V is the return value and T the replacement total: the **exchange credit** is `min(V, T)`. If T > V the customer pays `T − V` in Cash (one sale receipt). If T < V the shop pays `V − T` in Cash (one customer refund). If T = V no payment is recorded |
 | FR-RET-008 | The dialog shows V, T and the difference with its direction ("Customer pays" or "Shop pays") before confirmation, and offers a preview of the replacement invoice. Previewing saves nothing |
 | FR-RET-009 | **Δ C-09** A replacement sale cannot be cancelled (`EXCHANGE_NOT_CANCELLABLE`). The screen states that it is reversed by returning its device. When such a device is returned, its return value may be paid out in Cash up to the amount collected on the replacement sale, where collected includes the exchange credit |
@@ -440,6 +445,23 @@ Worked examples (the customer returns a phone and the Owner agrees a return valu
 | FR-RET-010 | A user with `sales.refund` can cancel a sale only when: status is Completed; it is not a replacement sale; every device on it is still Sold (`SALE_NOT_CANCELLABLE`) |
 | FR-RET-011 | Cancellation date = today |
 | FR-RET-012 | On save: a cancellation record (date, reason, refunded amount, user); sale status → Cancelled; every line closed as cancelled; every device → In Stock with a "Sale cancelled · Stock restored" event; a customer refund payment equal to the amount collected |
+
+### 11.4 Voiding a return
+
+**Δ C-34.** A return entered by mistake (wrong value, condition, destination or phone) can be undone on the same day and entered again. Without this, a mistyped return value would stay in the cash figures permanently.
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| Reason | text 1–300 | Yes | |
+
+| ID | Requirement |
+|---|---|
+| FR-RET-014 | A user with `sales.refund` can void a customer return, after step-up, only when: it was entered today; it is not already voided; and nothing has happened to the returned phone since (it has not been released, sold, written off or sent to the supplier). Otherwise `RETURN_NOT_VOIDABLE` |
+| FR-RET-015 | On void of a return settled by Refund, in one transaction: the return is marked voided with the reason, the user and the time; the sale line is open again; the phone → Sold with a "Return voided" event; the sale status is recomputed; the Cash refund is cancelled by a reversal entry of the same amount and date |
+| FR-RET-016 | An exchange is voided as a whole. In addition to FR-RET-015, the replacement sale is cancelled, its phones → In Stock, and any Cash the customer paid for the difference is refunded. This is allowed only while every replacement phone is still Sold on that sale |
+| FR-RET-017 | A voided return counts in no revenue, profit or return figure. The return, the refund and the reversal all remain visible in the sale detail, the payment history and the audit history, marked "Voided" |
+| FR-RET-018 | After a void, the same line can be returned or exchanged again |
+| FR-RET-019 | The invoice number of a replacement sale withdrawn by a void is not reused; the invoice remains viewable and shows "Cancelled · exchange voided" |
 
 ## 12. Settings and audit (`SET`, `AUD`)
 
@@ -507,6 +529,7 @@ Example: `T = 101`, weights equal → `[51, 50]`. The shares always sum to `T`.
 | Collected | Σ Cash receipts for the sale + exchange credit applied to it − Σ Cash refunds paid on it − exchange credit carried from its returns to replacement sales. (When a phone from this sale is exchanged, the part of its value set against the new sale is no longer held on this one.) Amount due on a sale = net revenue − collected, and is always zero in version 1 |
 | Exchange credit | In an exchange, the part of the return value that is set against the replacement sale instead of being paid out in Cash |
 | Return fee retained | line amount − return value, per return |
+| Voided return | A voided return (§11.4) is left out of every figure in this table. Its refund is cancelled by its reversal in Collected, and its exchange credit no longer counts on either sale |
 | **Net revenue of a sale** | 0 if cancelled; otherwise total − Σ line amount of returned lines + Σ return fees retained. This equals **total − Σ return values** (a return value counts whether it was paid out in Cash or used as exchange credit), and equals the sum of the sale's financial events in §13.3 |
 | Cost of a sale | 0 if cancelled; otherwise Σ cost snapshot of lines not returned |
 | Gross profit of a sale | net revenue − cost |
@@ -527,6 +550,8 @@ Reports are built from dated events, so a return next month reduces next month's
 Return fees retained are part of net revenue and gross profit, and are also shown as their own line ("Return fees retained") in the Sales Report and Gross Profit report so the Owner can see them separately.
 
 A cancellation reverses each sale line exactly once: a sale can have only one cancellation, and a cancelled sale cannot be returned or cancelled again.
+
+A voided return (§11.4) produces no financial event: its "Customer return" and "Return fee retained" rows are withdrawn. Voiding an exchange also cancels the replacement sale, whose lines are reversed on the same day they were sold.
 
 **Worked example.** A phone is sold for ৳100,000; its cost is ৳80,000. The customer returns it and is refunded ৳90,000.
 
@@ -568,6 +593,7 @@ All reports need `reports.view`. Common features:
 | FR-RPT-002 | Every report can be printed and exported to Excel and CSV. Exports contain all matching rows. Amounts are exported as numbers in taka under headers ending "BDT" |
 | FR-RPT-003 | CSV files are UTF-8 with a byte-order mark; cells beginning with `=`, `+`, `-` or `@` are escaped |
 | FR-RPT-004 | Report totals are summed in poisha, never from rounded display values **Δ C-20** |
+| FR-RPT-011 | The Daily Payment Summary marks a payment that was entered on a later day than its own date (a backdated return, an outage sale) as "entered later", with the day it was entered, and marks a refund and its reversal as "voided". A day's total that changes after the cash was counted can then be explained |
 
 | ID | Report | Rows | Columns | Filters | Headline |
 |---|---|---|---|---|---|
@@ -604,6 +630,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `FORBIDDEN` | 403 | Owner authorization is required for this action. |
 | `STEP_UP_REQUIRED` | 403 | Enter your password to continue. |
 | `SECOND_FACTOR_REQUIRED` | 403 | Set up your authenticator app to continue. |
+| `CODE_ALREADY_USED` | 409 | That code was already used. Wait for the next code and try again. |
 | `PASSWORD_TOO_COMMON` | 422 | Choose a password that is harder to guess. |
 | `PRICE_BELOW_LIMIT` | 422 | This price is below what staff may sell at. Ask the owner to approve the sale. |
 | `APPROVAL_INVALID` | 409 | This approval has expired or does not match the sale. Ask the owner to approve again. |
@@ -616,7 +643,6 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `DATE_BEFORE_DEVICE_EVENT` | 422 | Transaction date cannot precede the device's latest lifecycle event. |
 | `DATE_BEFORE_SETTLEMENT` | 422 | Date cannot precede the invoice's latest settlement event. |
 | `BACKDATE_NOT_ALLOWED` | 403 | Only the owner may record a past date. |
-| `OUTAGE_DATE_TOO_OLD` | 422 | An outage sale can be dated at most 7 days back. |
 | `PAPER_INVOICE_EXISTS` | 409 | This paper invoice number has already been entered. |
 | `SUPPLIER_MOBILE_EXISTS` | 409 | A supplier with this mobile already exists. Select their profile instead. |
 | `SUPPLIER_NAME_EXISTS` | 409 | A supplier with this name already exists. Select their profile instead. |
@@ -647,6 +673,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `RESTOCK_NOT_ALLOWED` | 422 | Only a phone in good condition can go straight back to stock. |
 | `SALE_NOT_CANCELLABLE` | 409 | Only an unreturned completed sale can be cancelled. |
 | `EXCHANGE_NOT_CANCELLABLE` | 409 | A replacement sale is reversed by returning its device. |
+| `RETURN_NOT_VOIDABLE` | 409 | This return can no longer be undone. A return can be voided only on the day it was entered and before anything else happens to the phone. |
 | `INVOICE_NUMBER_IN_USE` | 409 | Invoice number already exists. Choose a higher number. |
 | `SETTINGS_INVALID` | 422 | (field-level messages, e.g. "Use a valid stock threshold and three increasing age boundaries.") |
 | `IMPORT_INVALID` | 422 | The file has errors. Download the error report, correct the rows and try again. |

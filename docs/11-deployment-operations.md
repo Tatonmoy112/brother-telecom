@@ -334,7 +334,7 @@ The system needs an internet connection. This is the procedure when the system o
 
 1. The Owner writes the end time in the book.
 2. Before any new sale, the Owner enters every paper sale as an **outage sale** (SRS FR-SAL-027): the real date, the paper number and the reason. The system gives each one a normal invoice number. Write that number beside the paper entry.
-3. If a paper sale cannot be entered because the phone shows as not In Stock, stop and resolve it with the paper book and the physical stock before continuing.
+3. If a paper sale cannot be entered because the phone shows as not In Stock, stop and resolve it with the paper book and the physical stock before continuing. If the phone is In Stock but something was recorded on it after the paper sale (for example it was written off as missing and then recovered), the sale is still accepted: the system dates it with that later event and keeps the paper date on the record and the invoice.
 4. Check: number of paper entries = number of outage sales entered; paper total = Daily Payment Summary for the outage date; the outage tray is empty.
 5. The Owner signs the page. Outage sales are marked in the Sales Report and the audit history.
 
@@ -342,7 +342,7 @@ The system needs an internet connection. This is the procedure when the system o
 
 | Rule | Reason |
 |---|---|
-| An outage sale can be dated at most 7 days back | Longer gaps need the developer and a written record |
+| An outage sale is dated at most 7 days back. An older paper sale is still entered: the system dates it 7 days back and keeps the paper date beside it | Nobody, the developer included, can write a sale into the database by hand, so every paper sale must have a way in |
 | Only the Owner can enter outage sales | They are backdated financial records |
 | If the outage runs past midnight, each sale keeps the date it was written | That is why outage sales carry their own date instead of today's |
 | The system invoice number follows entry order, not sale date | Invoice numbers stay gapless; the paper number and real date are on the record |

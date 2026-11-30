@@ -30,10 +30,10 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 | Service | Method | Behaviour |
 |---|---|---|
-| `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error; retries up to 3 times on deadlock or serialisation failure. Idempotent commands use `Idempotency.run` instead, which wraps this. On a lost connection, a server shutdown (`57P01`) or a read-only node (`25006`) the connection is destroyed; the command is retried once only when it carries an idempotency key, otherwise the request ends with `503` (document 06 §7.1) |
+| `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error; retries up to 3 times on deadlock or serialisation failure. Idempotent commands use `Idempotency.run` instead, which wraps this. On a lost connection, a server shutdown (`57P01`) or a read-only node (`25006`) the connection is destroyed; the command is retried once only when it carries an idempotency key, otherwise the request ends with `503` (document 06 §7.1). A timeout is never retried |
 | `Db` | `snapshot(fn)` | Runs `fn(tx)` in one `REPEATABLE READ, READ ONLY` transaction with the longer read timeout. Used by the Dashboard, reports and exports, whose statements must agree with each other |
 | `Clock` | `now()`, `today()` | Instant, and business date in Asia/Dhaka. A command reads `today()` once, at its start, and passes that date to every step |
-| `Numbering` | `nextInvoice(tx)` | `UPDATE document_counters SET next_value = next_value + 1 WHERE key = 'invoice' RETURNING prefix, next_value − 1, pad_width`. Gapless; always the last lock of a command (document 06 §7) |
+| `Numbering` | `nextInvoice(tx)` | `UPDATE document_counters SET next_value = next_value + 1 WHERE key = 'invoice' RETURNING prefix, next_value − 1, pad_width`. Gapless; always the last lock of a command (document 06 §7). The number is padded to at least `pad_width` digits and never cut (`String.padStart`), so number 100000 prints as `BT-100000` |
 | `Numbering` | `next(tx, code)`, `reserve(tx, code, n)` | Every other display code: `nextval` of that code's sequence (document 06 §4.2), formatted with its prefix. `reserve` takes `n` values in one statement. No lock, no ordering rule; may be called at any point of a command |
 | `Audit` | `record(tx, {action, entityType, entityId, reference, reason?, before?, after?})` | Inserts into `audit_log` with actor, request ID and IP from the request context |
 | `Idempotency` | `run(key, route, requestHash, fn)` | Owns the transaction for every idempotent command. `requestHash` is SHA-256 over the method, the resolved path with its IDs, the query string and the body (for an upload, the file's own hash). Steps: (1) `BEGIN`; (2) `INSERT INTO idempotency_keys … ON CONFLICT (user_id, key) DO NOTHING RETURNING key`, which waits if another transaction holds the same key; (3) if no row was returned, the key already exists and is committed (at most 3 requests per user may wait on one key, counted in the API process; more get `RATE_LIMITED`): `SELECT` it, return the stored status and body when route and hash match, otherwise `IDEMPOTENCY_CONFLICT`, and end; (4) otherwise call `fn(tx)`; (5) `UPDATE` the key row with the status and response; (6) `COMMIT`. If `fn` throws, the transaction rolls back and the reservation disappears with it, so the user can correct the request and send the same key again. A missing header is `IDEMPOTENCY_KEY_REQUIRED` |
@@ -43,7 +43,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 **Nothing slow inside a transaction.** Password hashing, object-storage calls and file parsing happen before `BEGIN` or after `COMMIT` (document 06 §7.1). `Idempotency.run` is entered only after the body has been parsed and validated by its schema.
 
-**Find or create.** Wherever a command creates a master row if it does not exist (supplier, brand, model, variant, customer), the insert is `INSERT … ON CONFLICT (<its unique index>) DO NOTHING RETURNING *`; when nothing is returned, another request created the row a moment earlier and it is selected and used. A user never sees `BRAND_EXISTS` for something they did not type twice.
+**Find or create.** Where a purchase or an import creates a brand, model or variant that does not exist yet, the insert is `INSERT … ON CONFLICT (<its unique index>) DO NOTHING RETURNING *`; when nothing is returned, another request created the row a moment earlier and it is selected and used. A user never sees `BRAND_EXISTS` for something they did not type twice. This does **not** apply to a new customer or supplier: if another request has just created one with the same mobile, the unique index refuses the second (`CUSTOMER_MOBILE_EXISTS`, `SUPPLIER_MOBILE_EXISTS`) and the user picks the existing profile, as SRS FR-SAL-004 and FR-PUR-002 require.
 
 **Used once.** An approval, an authenticator step, a backup code and a sign-in challenge are each marked used by a conditional `UPDATE … WHERE <not yet used>`; when no row is updated the request is refused.
 
@@ -60,7 +60,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | Method | Steps |
 |---|---|
 | `record(tx, {kind, party, amountMinor, paidOn, target})` | Every payment is Cash (C-23), so there is no method argument and the `method` column takes its default; `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount, copying the payment's kind. Before inserting it checks that the kind is allowed for the target and that the party equals the target document's party; the database repeats both checks (document 06 §4.8) |
-| `collectedForSale(tx, saleId)` | The `collected` column of `v_sale_settlement` (document 06 §5): Σ Cash receipts allocated to the sale + its own `exchange_credit_minor` − Σ Cash refunds allocated to its returns and cancellation − Σ exchange credit that its returns carried over to replacement sales |
+| `collectedForSale(tx, saleId)` | The `collected` column of `v_sale_settlement` (document 06 §5): Σ Cash receipts allocated to the sale + its own `exchange_credit_minor` − Σ Cash refunds allocated to its returns and cancellation (less their reversals) − Σ exchange credit that its returns carried over to replacement sales. Voided returns and their credit are not counted |
 
 ### 1.5 Error mapping
 
@@ -74,7 +74,7 @@ One exception filter converts errors to the problem format.
 | PostgreSQL check or foreign-key violation (`23514`, `23503`) | `500` and an alert: a rule reached the database without being caught by the service, which is a defect |
 | Deadlock or serialisation failure | The transaction is retried up to 3 times, then `409` |
 | Lock wait timed out (`55P03`) | `409 BUSY`: another user is changing the same record; the screen offers "Try again" |
-| Statement or transaction timed out (`57014`, `25P04`) | `503` and an alert |
+| Statement, idle-transaction or transaction timed out (`57014`, `25P03`, `25P04`) | `503` and an alert. Never retried, although the last two also close the connection |
 | Connection lost, shutdown or read-only node | Retried once for a keyed command, otherwise `503` (§1.2) |
 | Anything else | `500` with the request ID; details only in logs |
 
@@ -91,6 +91,7 @@ Unique constraints and their error codes. The names are those of document 06 and
 | `sales_paper_invoice_uq` | `PAPER_INVOICE_EXISTS` |
 | `sale_lines_open_device_uq` | `DEVICE_NOT_AVAILABLE` |
 | `sales_approval_uq` | `APPROVAL_INVALID` |
+| `sales_exchange_of_return_uq` | `LINE_NOT_RETURNABLE` |
 | `customer_returns_sale_line_uq` | `LINE_NOT_RETURNABLE` |
 | `import_batches_imported_file_uq` | `IMPORT_DUPLICATE` |
 | `users_login_uq` | `LOGIN_EXISTS` |
@@ -212,10 +213,10 @@ Replaces demo cases `saleEntry` and `sale` up to the point of saving.
 | Step | Detail | Errors |
 |---|---|---|
 | 1 | 1–50 lines; no `deviceId` repeated | `DEVICE_DUPLICATED` |
-| 2 | Sale date: `today` (read once for the whole command), unless `outage` is present. Then the caller must be Owner; `today − 7 ≤ outage.soldOn ≤ today`; paper number and reason not blank. The **sale date** becomes `outage.soldOn`, and it is the one date used for the sale, its device events and its payment | `FORBIDDEN`, `DATE_INVALID`, `OUTAGE_DATE_TOO_OLD` |
+| 2 | Sale date: `today` (read once for the whole command), unless `outage` is present. Then the caller must be Owner; `outage.paperDate ≤ today`; paper number and reason not blank. The **sale date** of an outage sale is fixed after the devices are read in step 5: the latest of `paperDate`, `today − 7` and each device's `last_event_on`. Normally that is the paper date itself. It is the one date used for the sale, its device events and its payment; `paper_date` keeps what was written on paper | `FORBIDDEN`, `DATE_INVALID` |
 | 3 | Approval, when the request carries `approvalId`: load the `sale_approvals` row, with `FOR UPDATE` when `lock` is true. This is the command's one existing row and is locked before the devices. It must be unused, unexpired, requested by this seller, and its `request_hash` must equal the hash of this request | `APPROVAL_INVALID` |
 | 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code (a sequence, so no lock) and audited. An exchange calls `prepare` from §3.6 with the original sale's customer | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
-| 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; sale date ≥ `device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
+| 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; sale date ≥ `device.last_event_on` (an outage sale's date is moved forward to satisfy this, step 2, so it is never refused for it) | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
 | 6 | `priceSale(lines, discountMinor)` | `DISCOUNT_TOO_LARGE` |
 | 6a | Staff price limit (seller is not an Owner): `staffLimitPercent` = the setting now. For each line, `amount × 100 ≥ target_price × (100 − staffLimitPercent)`, in integer arithmetic. If any line fails and step 3 found no valid approval → `PRICE_BELOW_LIMIT` with the failing lines. For an Owner `staffLimitPercent` is null | `PRICE_BELOW_LIMIT` |
 | 7 | Build line snapshots: cost, target price, `variantDescription`, IMEI 1, warranty text from settings | |
@@ -234,7 +235,7 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 | 0 | Guard: `sales.create`. `Idempotency.run` reserves the key and opens the transaction | `FORBIDDEN` |
 | 1 | `prepare(lock = true)` (lock order: the approval row if any, then devices by ID) | as §3.1 |
 | 2 | `Numbering.nextInvoice()` → prefix, sequence and `invoiceNo`. This is the last lock taken | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
-| 3 | If there is an approval: `UPDATE sale_approvals SET used_at = now() WHERE id = $1 AND used_at IS NULL`, one row required. Insert `sales` (`invoice_prefix`, `invoice_seq`, `invoice_no`, `sold_on` = the sale date, `sold_by = user`, `staff_limit_percent`, `approval_id`, status `completed`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `APPROVAL_INVALID`, `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
+| 3 | If there is an approval: `UPDATE sale_approvals SET used_at = now() WHERE id = $1 AND used_at IS NULL`, one row required. Insert `sales` (`invoice_prefix`, `invoice_seq`, `invoice_no`, `sold_on` = the sale date, `sold_by = user`, `staff_limit_percent`, `approval_id`, status `completed`, and for an outage sale `paper_invoice_no`, `paper_date` and `outage_reason`) and `sale_lines` | `APPROVAL_INVALID`, `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
 | 4 | For each device: `Inventory.transition(device, 'sale', saleDate, ref)` | |
 | 5 | `Payments.record({kind: 'sale_receipt', party: customer, amount: total, paidOn: the sale date, target: sale})` | |
 | 6 | Audit `sale.confirm` with `after: {invoiceNo, customer, total, deviceCount}` | |
@@ -317,6 +318,26 @@ New in production (C-24). The demo did this as a `customerReturn` followed by a 
 
 `settleExchange` is a pure function in `packages/domain` and carries the three worked examples of SRS §11.2 as unit tests. `Payments.collectedForSale` counts the credit as collected on the replacement sale and as no longer collected on the original sale (§1.4), so after an exchange both sales have `due = 0`.
 
+### 3.7 `SalesService.voidReturn` — API-RET-05
+
+New in production (C-34). Undoes a return on the day it was entered, so that a mistyped value, condition or destination can be corrected by entering the return again.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 0 | Guard: `sales.refund`, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
+| 1 | Read the return without a lock to learn its sale and, for an exchange, its replacement sale. Lock those `sales` rows in one statement, ordered by ID. Read the return again: it must not be voided | `NOT_FOUND`, `RETURN_NOT_VOIDABLE` |
+| 2 | Entered today: the business date of the return's `created_at` in Asia/Dhaka equals today | `RETURN_NOT_VOIDABLE` |
+| 3 | `Inventory.lockDevices([returned device, …replacement devices])`. The returned device's latest event (`device_version = devices.version`) must be this return's event: nothing has happened to the phone since. For an exchange, the replacement sale must be `completed` and each of its devices `sold` | `RETURN_NOT_VOIDABLE` |
+| 4 | Reason not blank | `VALIDATION_FAILED` |
+| 5 | `UPDATE customer_returns SET voided_at = now(), voided_by, void_reason WHERE id = $1 AND voided_at IS NULL`; one row required | `RETURN_NOT_VOIDABLE` |
+| 6 | Reopen the sale line (`closed_at` and `closed_reason` to null); `setStatus(original sale, saleStatusAfter(lines))` | |
+| 7 | `Inventory.transition(returned device, 'return_voided', return.returned_on, ref)` → `sold`. The event carries the return's own date, so the phone's latest date does not move forward and the return can be entered again with the right date | |
+| 8 | If Cash was refunded on the return: `Payments.record({kind: 'refund_reversal', party: customer, amount: that refund, paidOn: the refund's date, target: customerReturn})`. The refund and its reversal fall on the same day, so that day's Cash total is what it was before the mistake | |
+| 9 | Exchange only, the replacement sale is withdrawn: insert `sale_cancellations` for it (`cancelled_on` = today, reason "Exchange voided: " + the reason, `refunded_minor` = the Cash received on it); close its lines as `cancelled`; status `cancelled`; each replacement device `Inventory.transition(device, 'sale_cancelled', today, ref)` → `in_stock`; if Cash was received, `Payments.record({kind: 'customer_refund', amount: that Cash, paidOn: today, target: cancellation})` | |
+| 10 | Audit `customer_return.void` with the reason and `after: {returnNo, invoiceNo, value, refundReversed, replacementInvoiceNo}` | |
+
+After a void, both sales have `due = 0` again: the voided return and its exchange credit are counted nowhere (document 06 §5), the refund is cancelled by its reversal, and the replacement sale's receipt by its refund. A replacement sale cannot be cancelled on its own (§3.5 step 2); this is the one path that withdraws it, together with the return that created it.
+
 ## 4. Inventory
 
 ### 4.1 `InventoryService.adjust` — API-INV-09
@@ -393,7 +414,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | 6 | On failure: insert a `login_attempts` row; insert `security_events` (`login_failed`, with `user_id` only when the login matched a user; the typed login is never stored); if a staff account reaches 30 failures set `paused_until = now + 15 min` and raise `account_paused`. → `AUTH_INVALID` |
 | 7 | Not active, or the temporary password has expired → as step 6 |
 | 8 | **Staff:** create the session (step 10). **Owner without a confirmed authenticator:** create a session limited to enrolment (API-AUTH-14, 15) and password change. **Owner with one:** return `{ codeRequired: true, pendingToken }`; the pending token is random and its keyed hash is stored in `login_challenges` with the client address and a 5-minute expiry. It is not a session |
-| 9 | API-AUTH-10: load the challenge by token hash; it must be unexpired, unconsumed and from the same address. Check the code against the decrypted secret for the current step ± 1 and claim the step with `UPDATE user_totp SET last_used_step = $s WHERE user_id = $u AND coalesce(last_used_step, 0) < $s` (no row updated = code already used); or claim a backup code with `UPDATE user_backup_codes SET used_at = now() WHERE user_id = $u AND code_hash = $h AND used_at IS NULL`. Failure counts as step 6. On success the challenge is consumed with `UPDATE … WHERE consumed_at IS NULL` |
+| 9 | API-AUTH-10: load the challenge by token hash; it must be unexpired, unconsumed and from the same address. Check the code against the decrypted secret for the current step ± 1 and claim the step with `UPDATE user_totp SET last_used_step = $s WHERE user_id = $u AND coalesce(last_used_step, 0) < $s` (no row updated = the code was right but its step was already used: `CODE_ALREADY_USED`, which is **not** counted as a failure, because the password and the code were both correct and the Owner only has to wait for the next code); or claim a backup code with `UPDATE user_backup_codes SET used_at = now() WHERE user_id = $u AND code_hash = $h AND used_at IS NULL`. A wrong code counts as step 6. On success the challenge is consumed with `UPDATE … WHERE consumed_at IS NULL` |
 | 10 | Create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with the role's absolute expiry; set the cookie `__Host-bt_session` (name and attributes are constants); insert a successful `login_attempts` row; audit `auth.login`. If the address is new for this Owner, raise `new_address` |
 | 11 | Return the user, permissions, `mustChangePassword`, and for an Owner the pending security notice |
 

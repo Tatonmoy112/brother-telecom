@@ -101,6 +101,7 @@ While turning the demo into a real system we changed these things. Most make the
 | C-27 | On New purchase each scan of an IMEI opens a new phone box with the IMEI already in it. A "Same as phone above" button copies the other details |
 | C-31 | The Owner signs in with a password and a 6-digit code from a phone app, is signed out after 30 minutes without use, and is asked for the password again before refunds, stock changes, exports and settings |
 | C-32 | The invoice preview is marked "not a receipt" and cannot be printed. Only a saved sale gives a printable invoice |
+| C-34 | If a return was entered wrongly (for example the wrong amount), the Owner can undo it the same day and enter it again. After that day it cannot be undone |
 
 **New in reports**
 

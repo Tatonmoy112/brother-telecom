@@ -270,7 +270,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 |---|---|---|---|
 | TC-SAL-01 | Confirming a sale marks devices Sold, records the receipt for the full total, takes the next invoice number, stores snapshots and writes events and audit, in one transaction | I | FR-SAL, FR-PAY |
 | TC-SAL-23 | `parseMoney`: `0.01`, `0.10`, `1.05`, `1.99`, `100000.50` convert exactly; `1.005`, `1,000`, `-5`, `1e3` and empty input are rejected; no intermediate value is a floating-point number | U | FR-GEN |
-| TC-SAL-24 | Outage sale: Owner only; date within 7 days and not before the device's latest event; paper number unique; sale and payment carry the paper date while the invoice number follows entry order; marked in history, report and audit | I | FR-SAL |
+| TC-SAL-24 | Outage sale: Owner only; a paper date within 7 days and not before the device's latest event is used as the sale date; paper number unique; sale and payment carry the paper date while the invoice number follows entry order; marked in history, report and audit | I | FR-SAL |
 | TC-SAL-25 | New sale by scanner: scanning an In Stock phone (IMEI 1 or IMEI 2) adds its row with details filled; scanning a sold, unknown or already-added phone adds nothing and says why | E, I | FR-SAL |
 | TC-SAL-26 | Staff price limit: a staff sale with any line below target × (1 − limit) is refused naming the lines; the same sale by an Owner succeeds; the discount share is included in the comparison | I | FR-SAL |
 | TC-SAL-27 | Approval: works once, only for the identical sale, only for 5 minutes, only from an Owner with password and code; a failed approval counts as a failed sign-in for that Owner and creates no session | I, E | FR-SAL, FR-AUTH |
@@ -319,6 +319,18 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-RET-18 | A device bought in an exchange can be returned for Cash up to the amount collected on the replacement sale, counting the exchange credit | I | FR-RET |
 | TC-RET-09 | Two parallel returns of the same line: one succeeds | C | FR-RET |
 | TC-RET-10 | Staff cannot return, exchange or cancel | I, E | FR-RET, FR-AUTH |
+| TC-RET-19 | Void of a refund return on the same day: the phone is Sold again, the line is open, the sale status is recomputed, the refund and its reversal are both listed and marked voided, revenue and Cash for the day equal what they were before the return; the line can then be returned again with another value | I, E | FR-RET |
+| TC-RET-20 | Void of an exchange, for each of the three cases of SRS §11.2: the replacement sale is cancelled and its phones are In Stock, every Cash entry is matched by its opposite, `due` is zero on both sales, and reconciliation R-04, R-11 and R-16 pass | I | FR-RET, FR-RPT |
+| TC-RET-21 | Void refused (`RETURN_NOT_VOIDABLE`): on the next day (clock injected); after the phone was released, sold or written off; after a replacement phone was returned; when already voided. Staff are refused; step-up is required | I | FR-RET, FR-AUTH |
+| TC-RET-22 | Void of an exchange and a return of its replacement phone at the same moment: exactly one succeeds; no deadlock | C | FR-RET |
+| TC-RET-23 | Discount split with prices 0.01 and 10,000: the small line's amount may be zero; its return value is zero and no payment is recorded | U, I | FR-SAL, FR-RET |
+| TC-RET-24 | A redacted or inactive customer is refunded normally and is refused an exchange with `CUSTOMER_INACTIVE` | I | FR-RET |
+| TC-SAL-29 | Invoice numbers 99999 and 100000 are both issued, stored and printed in full (`BT-99999`, `BT-100000`) | I | FR-SAL |
+| TC-SAL-30 | Outage sale whose paper date cannot be used (older than 7 days; before the phone's latest event): accepted, dated with the earliest allowed date, paper date stored and shown on the invoice and report | I | FR-SAL |
+| TC-SAL-31 | Two sales creating a new customer with the same mobile at the same moment: one succeeds, the other gets `CUSTOMER_MOBILE_EXISTS`; no sale is attached to the other request's customer | C | FR-SAL |
+| TC-SAL-32 | The same Owner approves two sales within 30 seconds: the second attempt with the same code gets `CODE_ALREADY_USED`, no failure is counted, and five such attempts do not throttle the Owner; a wrong code still counts | I | FR-SAL, FR-AUTH |
+| TC-RPT-11 | The Daily Payment Summary marks a backdated return and an outage sale as entered later, and a voided refund with its reversal as voided | I | FR-RPT |
+| TC-DB-11 | A statement, idle-transaction or transaction timeout is not retried by the server, including when it closes the connection | I | NFR-AVL |
 
 ### PAY: payments and refunds
 

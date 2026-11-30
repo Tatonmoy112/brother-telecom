@@ -1878,6 +1878,35 @@ paths:
               schema: { $ref: "#/components/schemas/ExchangeSettlement" }
         default:
           $ref: "#/components/responses/Problem"
+  "/returns/{id}/void":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_ret_05
+      summary: "Void a return on the day it was entered; body { \"reason\" }. Voiding an exchange also cancels its replacement sale"
+      tags: ["Returns and cancellation"]
+      x-api-id: API-RET-05
+      x-permission: "sales.refund"
+      x-step-up: true
+      x-requirements: "FR-RET-014 to 019"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoidReturnRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
   "/payments":
     get:
       operationId: api_pay_01
@@ -2386,11 +2415,11 @@ components:
               priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
         discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
         outage:
-          description: Owner only. Enters a sale written on paper during an outage, with its real date.
+          description: Owner only. Enters a sale written on paper during an outage. paperDate is the date in the paper book; the system uses it as the sale date when the rules allow, otherwise the earliest allowed date.
           type: object
-          required: [soldOn, paperInvoiceNo, reason]
+          required: [paperDate, paperInvoiceNo, reason]
           properties:
-            soldOn: { $ref: "#/components/schemas/BusinessDate" }
+            paperDate: { $ref: "#/components/schemas/BusinessDate" }
             paperInvoiceNo: { type: string, minLength: 1, maxLength: 30 }
             reason: { type: string, minLength: 1, maxLength: 300 }
     InvoiceDocument:
@@ -2524,6 +2553,12 @@ components:
             customerPaysMinor: { $ref: "#/components/schemas/Money" }
             shopPaysMinor: { $ref: "#/components/schemas/Money" }
         invoice: { $ref: "#/components/schemas/InvoiceDocument" }
+    VoidReturnRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 300 }
     CancelSaleRequest:
       type: object
       additionalProperties: false
