@@ -38,7 +38,7 @@ Unless stated, performance targets are measured at the server on the production-
 
 | ID | Requirement | Target | How verified |
 |---|---|---|---|
-| NFR-AVL-01 | The system is available during shop hours | ≥ 99.5% per month during shop hours (about 2 hours of unplanned downtime a month at most) | Uptime monitor report |
+| NFR-AVL-01 | The system is available during shop hours | ≥ 99.0% per month during shop hours (09:00–23:00, about 420 hours a month, so at most about 4 hours of unplanned downtime). This is what one application server with a 4-hour recovery time can honestly meet: a single serious failure uses the whole month's allowance `[ASSUMED Q-20]` | Uptime monitor report |
 | NFR-AVL-02 | Data loss after a failure is bounded (recovery point) | ≤ 15 minutes `[ASSUMED Q-20]` | Database point-in-time recovery enabled; restore drill |
 | NFR-AVL-03 | Service is restored after a failure (recovery time) | ≤ 4 hours `[ASSUMED Q-20]` | Timed restore drill |
 | NFR-AVL-04 | Planned maintenance does not interrupt trading | Done outside shop hours; ≤ 5 minutes of downtime per release | Release log |
@@ -47,7 +47,9 @@ Unless stated, performance targets are measured at the server on the production-
 | NFR-AVL-07 | One phone can never be sold twice | Of N parallel sales of the same IMEI, exactly one succeeds | Concurrency test |
 | NFR-AVL-08 | Invoice numbers are unique and have no gaps | Zero duplicates and zero gaps under parallel sales and failed saves | Concurrency test |
 
-Offline operation is not required `[ASSUMED Q-19]`.
+Offline operation is not required `[ASSUMED Q-19]`. When the system or the shop's internet is down, the shop trades on paper using the outage procedure in document 11 §11.
+
+**Accepted risk.** Production runs on one application server with no automatic failover (ADR-0015). A higher availability target needs a second server and a tested failover, at higher monthly cost. The client chooses between the two in writing (sign-off sheet, Q-20); until then the single-server target above applies.
 
 ## 4. Security (`SEC`)
 
@@ -118,7 +120,7 @@ Detail and the threat model are in [09-security.md](09-security.md).
 | NFR-MNT-03 | Database changes are controlled | Every schema change is a versioned, reviewed migration; no manual changes to production | Migration history table |
 | NFR-MNT-04 | Nothing merges untested | Lint, typecheck, unit, integration and e2e must pass before merge | Branch protection |
 | NFR-MNT-05 | Module boundaries hold | No import that breaks the dependency rules in 05 | Dependency-rule check in CI |
-| NFR-MNT-06 | Supported runtimes | Node.js 22 LTS or later and PostgreSQL 16 or later, both within vendor support | CI matrix; quarterly review |
+| NFR-MNT-06 | Supported runtimes | Node.js 24 and PostgreSQL 17 in every environment (development, CI, staging, production). A new major is adopted everywhere at once, in its own pull request, while both remain within vendor support | CI matrix; quarterly review |
 | NFR-MNT-07 | Documentation stays current | A change to behaviour, schema or an endpoint updates documents 03, 06 or 07 in the same pull request | Pull-request checklist |
 
 ## 9. Dependencies on open questions

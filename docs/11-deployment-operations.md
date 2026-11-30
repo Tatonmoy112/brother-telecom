@@ -8,7 +8,7 @@ Hosting ownership and budget are open `[ASSUMED Q-21]`: the client owns the host
 
 | Environment | Purpose | Data | Where |
 |---|---|---|---|
-| Local | Development | Seed data from the test builders | Developer machine: Docker Compose with PostgreSQL and MinIO; web and API run with hot reload |
+| Local | Development | Seed data from the test builders | Developer machine: Docker Compose with PostgreSQL and a local S3-compatible store; web and API run with hot reload |
 | CI | Automated checks | Created and destroyed per run | GitHub Actions with a PostgreSQL service container |
 | Staging | Client review, UAT, release rehearsal, restore drills | Generated dataset; never a copy of production customer data unless masked | Same shape as production, smaller server |
 | Production | The shop | Real | Section 2 |
@@ -42,9 +42,9 @@ flowchart TB
 | Reverse proxy | Caddy | Automatic TLS certificates; serves web and API under one origin, so no cross-origin setup is needed |
 | `web` | Next.js image built from `apps/web` | Stateless |
 | `api` | NestJS image built from `apps/api` | Stateless; the same image runs as the worker with `APP_MODE=worker` |
-| Database | Managed PostgreSQL 16, 2 vCPU, 4 GB RAM, private network only | Point-in-time recovery, 7-day window at minimum |
+| Database | Managed PostgreSQL 17, 2 vCPU, 4 GB RAM, private network only | Point-in-time recovery, 7-day window at minimum |
 | File storage | S3-compatible bucket, private | Shop logo and product images; served through the API |
-| Backup storage | Second bucket in a separate account, write-only credentials from production | Nightly dumps, 30-day retention `[ASSUMED Q-20]` |
+| Backup storage | Second bucket in a separate account. Production holds credentials that can add objects and nothing else: no read, no list, no delete | Nightly dumps. 30-day retention `[ASSUMED Q-20]` is enforced by a lifecycle rule configured in the backup account, with object versioning on, so neither the application nor an attacker who takes over production can remove or overwrite backups |
 
 The VM holds no data that cannot be rebuilt: it can be replaced from images and configuration.
 
@@ -71,7 +71,7 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | api | No | File storage location |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api | Yes | File storage credentials |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET` | worker | No | Backup location |
-| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | worker | Yes | Write-only backup credentials |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | worker | Yes | Backup credentials limited to adding objects (no read, list or delete) |
 | `BACKUP_ENCRYPTION_KEY` | worker | Yes | Encrypts dumps before upload. A copy is held offline by the client |
 | `IDEMPOTENCY_RETENTION_DAYS` | worker | No | Default 30 |
 | `LOG_LEVEL` | web, api | No | Default `info` |
@@ -138,7 +138,7 @@ Use point-in-time recovery when the fault time is known and within 7 days. Other
 5. Compare with the Owner: last invoice number, count of devices In Stock, and available stock value.
 6. Point `DATABASE_URL` at the restored instance and restart `api` and the worker.
 7. Run the smoke tests. Remove maintenance mode.
-8. List the transactions entered after the recovery point (from paper invoices or the Owner's memory) and re-enter them. Check the next invoice number with the Owner before the first new sale.
+8. List the transactions entered after the recovery point from the paper outage book (§11) and re-enter them: sales as outage sales, purchases and returns with their real dates. If a customer was redacted after the recovery point, redact them again. Check the next invoice number with the Owner before the first new sale.
 9. Keep the faulty instance for 14 days for investigation, then delete it.
 10. Write the incident record: cause, time lost, data re-entered, follow-up actions.
 
@@ -211,7 +211,7 @@ Run by the worker container. Times are Asia/Dhaka.
 | Job | When | What it does |
 |---|---|---|
 | Reconciliation | 02:00 daily | Checks that every device's status agrees with its latest event and its open sale line; every sale total equals its lines; every sale and purchase is fully allocated by payments; invoice numbers have no gaps or duplicates; IMEIs are unique in `device_imeis`. Alerts on any mismatch |
-| Database dump | 03:00 daily | Encrypted dump to the backup bucket; deletes dumps older than 30 days |
+| Database dump | 03:00 daily | Encrypted dump uploaded to the backup bucket. The job does not delete anything: retention is the backup account's lifecycle rule. Because the job cannot list the bucket, it confirms success from the upload response and reports the object name and size |
 | Files sync | 03:30 daily | Copies new files to the backup bucket |
 | Purge idempotency keys | 04:00 daily | Deletes `idempotency_keys` rows older than `IDEMPOTENCY_RETENTION_DAYS` |
 | Purge sessions | 04:10 daily | Deletes `sessions` rows expired more than 30 days ago |
@@ -246,5 +246,44 @@ No job ever deletes business records or `audit_log` rows.
 - [ ] Uptime monitor and every alert in section 7 tested with a deliberate failure
 - [ ] Load test passed on production-sized data
 - [ ] Rollback rehearsed in staging
-- [ ] Offline copy of `BACKUP_ENCRYPTION_KEY` held by the client
+- [ ] Offline copy of `BACKUP_ENCRYPTION_KEY` held by the client, who can therefore restore a backup without the developer
+- [ ] Lifecycle rule and versioning verified on the backup bucket; production credentials verified unable to list or delete
+- [ ] Paper outage book printed and at the counter; Owner and staff walked through §11
 - [ ] Cutover steps in [12-data-migration-cutover.md](12-data-migration-cutover.md) scheduled
+
+## 11. Trading during an outage
+
+The system needs an internet connection `[ASSUMED Q-19]`. This is the procedure when the system or the connection is down. It is written so staff can follow it without deciding anything on the spot.
+
+### 11.1 Before it happens
+
+| Preparation | Detail |
+|---|---|
+| Paper outage book | A bound, pre-numbered duplicate book kept at the counter. Its numbers start with `P-` (`P-0001`, `P-0002`, …) so they can never be confused with system invoice numbers |
+| Second connection | A mobile hotspot on a different network from the shop's main line, tested monthly. Most outages are the internet line, not the system, and the hotspot removes them |
+| Who decides | Only the Owner, or a person the Owner has named in writing, may start paper trading |
+
+### 11.2 During the outage
+
+1. Try the hotspot. If the system works over it, carry on normally and stop here.
+2. The Owner authorises paper trading and writes the start time on the first free page.
+3. For each sale, write in the book: date and time, customer name, mobile and address, each phone's model and **IMEI (copied from the box or `*#06#`, not from memory)**, price of each phone, discount, total, payment method, and for bank or wallet the transaction ID. The customer gets the top copy.
+4. Put every sold phone's empty slot or box label in the **outage tray**. A phone written in the book is not available to anyone else.
+5. No returns, exchanges, cancellations or purchases are processed on paper. They wait until the system is back, unless the Owner decides otherwise and writes it in the book.
+
+### 11.3 After the system is back
+
+1. The Owner writes the end time in the book.
+2. Before any new sale, the Owner enters every paper sale as an **outage sale** (SRS FR-SAL-027): the real date, the paper number and the reason. The system gives each one a normal invoice number. Write that number beside the paper entry.
+3. If a paper sale cannot be entered because the phone shows as not In Stock, stop and resolve it with the paper book and the physical stock before continuing.
+4. Check: number of paper entries = number of outage sales entered; paper totals by method = Daily Payment Summary for the outage date; the outage tray is empty.
+5. The Owner signs the page. Outage sales are marked in the Sales Report and the audit history.
+
+### 11.4 Limits
+
+| Rule | Reason |
+|---|---|
+| An outage sale can be dated at most 7 days back `[ASSUMED Q-29]` | Longer gaps need the developer and a written record |
+| Only the Owner can enter outage sales | They are backdated financial records |
+| If the outage runs past midnight, each sale keeps the date it was written | That is why outage sales carry their own date instead of today's |
+| The system invoice number follows entry order, not sale date | Invoice numbers stay gapless; the paper number and real date are on the record |

@@ -14,7 +14,7 @@ Principles:
 6. **Snapshots are stored.** What an invoice showed at the time of sale is copied onto the sale.
 7. **Room for deferred features** without table changes (see §9).
 
-PostgreSQL 16 or later. Extensions: `citext`, `pg_trgm`.
+PostgreSQL 17. Extensions: `citext`, `pg_trgm`.
 
 ## 2. Conventions
 
@@ -372,7 +372,7 @@ Index `(purchased_on)`, `(supplier_id, purchased_on)`.
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | invoice_no | text | no | **UQ** |
-| sold_on | date | no | |
+| sold_on | date | no | Business date of the sale. Today, except for an outage sale, where it is the paper date and `created_at` shows when it was really entered |
 | sold_by | uuid | no | FK users |
 | customer_id | uuid | no | FK customers |
 | customer_name, customer_phone, customer_address | text | no | snapshot |
@@ -384,6 +384,8 @@ Index `(purchased_on)`, `(supplier_id, purchased_on)`.
 | total_minor | bigint | no | `CHECK (total_minor = subtotal_minor − discount_minor)` |
 | status | text | no | `completed`, `partially_returned`, `returned`, `cancelled` |
 | exchange_of_return_id | uuid | yes | FK customer_returns; **UQ** where not null |
+| paper_invoice_no | text | yes | Outage sales only. **UQ** where not null |
+| outage_reason | text | yes | Outage sales only; `CHECK ((paper_invoice_no is null) = (outage_reason is null))` |
 | due_date | date | yes | reserved; `CHECK (due_date is null)` in v1 |
 | tax_minor | bigint | no | default 0; reserved `[ASSUMED Q-01]` |
 | version | int | no | incremented on status change |

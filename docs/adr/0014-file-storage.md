@@ -13,7 +13,7 @@ Neither survives production: base64 in rows bloats `sales` and every query that 
 
 ## Decision
 
-- Binary files are stored in **S3-compatible object storage**, accessed only through a `StoragePort` interface in the `files` module (`put`, `get`, `delete`, `signedUrl`). The production adapter targets any S3-compatible service; development and tests use a local MinIO container or a filesystem adapter.
+- Binary files are stored in **S3-compatible object storage**, accessed only through a `StoragePort` interface in the `files` module (`put`, `get`, `delete`, `signedUrl`). The production adapter targets any S3-compatible service; development and tests use a local S3 mock container or a filesystem adapter.
 - Table `files (id, sha256, mime, bytes, storage_key, created_at, created_by)` with `UNIQUE(sha256)`. Uploading identical content returns the existing row.
 - Files are **immutable**. Replacing a logo creates a new `files` row; nothing is overwritten.
 - References:

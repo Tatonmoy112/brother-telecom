@@ -31,7 +31,7 @@ Rules:
 - `packages/domain` has no I/O, no clock and no database access. The current date is passed in.
 - `apps/web` and `apps/api` never import from each other.
 - The demo is read from the tag when needed, for example `git show demo-v1-confirmed:src/domain/engine.ts` or `git worktree add ../bt-demo demo-v1-confirmed`. It is never copied into `v2`.
-- One TypeScript, ESLint and Prettier configuration, held in `packages/config`; Node 22.12 or later (development uses Node 24). Tooling is recorded in ADR-0018.
+- One TypeScript, ESLint and Prettier configuration, held in `packages/config`; Node 24 in every environment. Tooling is recorded in ADR-0018.
 
 ## Consequences
 

@@ -42,13 +42,13 @@ Each folder has a README saying what belongs in it.
 
 ## Setup
 
-Requirements: Node.js 24 (22.12 or later works), Docker.
+Requirements: Node.js 24, Docker.
 
 ```bash
 corepack enable              # once per machine; makes `pnpm` available (may need an administrator shell on Windows)
 pnpm install
 cp .env.example .env         # then fill in SESSION_TOKEN_PEPPER
-pnpm services:up             # local PostgreSQL and MinIO
+pnpm services:up             # local PostgreSQL and S3 mock
 ```
 
 If `corepack enable` is not possible, prefix commands with `corepack`, for example `corepack pnpm install`.
@@ -65,7 +65,7 @@ If `corepack enable` is not possible, prefix commands with `corepack`, for examp
 | `pnpm knip`                               | Unused files, exports and dependencies                                   |
 | `pnpm docs:check`                         | Cross-references in `docs/`                                              |
 | `pnpm docs:openapi`                       | Regenerates `docs/api/openapi.yaml`                                      |
-| `pnpm services:up` / `pnpm services:down` | Local PostgreSQL and MinIO                                               |
+| `pnpm services:up` / `pnpm services:down` | Local PostgreSQL and S3 mock                                             |
 
 Run `pnpm check` before pushing.
 

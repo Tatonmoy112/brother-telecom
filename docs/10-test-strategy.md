@@ -250,6 +250,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 |---|---|---|---|
 | TC-SAL-01 | Confirming a sale marks devices Sold, records the receipt for the full total, takes the next invoice number, stores snapshots and writes events and audit, in one transaction | I | FR-SAL, FR-PAY |
 | TC-SAL-23 | `parseMoney`: `0.01`, `0.10`, `1.05`, `1.99`, `100000.50` convert exactly; `1.005`, `1,000`, `-5`, `1e3` and empty input are rejected; no intermediate value is a floating-point number | U | FR-GEN |
+| TC-SAL-24 | Outage sale: Owner only; date within 7 days and not before the device's latest event; paper number unique; sale and payment carry the paper date while the invoice number follows entry order; marked in history, report and audit | I | FR-SAL |
 | TC-SAL-02 | Discount split is exact: 101 poisha over two equal lines gives 51 and 50; line discounts sum to the invoice discount; device costs are unchanged | U, I | FR-SAL |
 | TC-SAL-03 | Discount must be a whole amount, zero or more and less than the subtotal (20001 on 20000, −1 and 0.1 rejected) | U, I | FR-SAL |
 | TC-SAL-04 | Sale needs an active customer with name, mobile and address; a new customer is created with the sale | I, E | FR-SAL, FR-CUS |

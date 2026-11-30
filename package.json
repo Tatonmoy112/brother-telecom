@@ -6,7 +6,7 @@
   "description": "Brother Telecom shop management system",
   "packageManager": "pnpm@12.23.0",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.0.0 <25"
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0",

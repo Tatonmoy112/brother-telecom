@@ -17,7 +17,7 @@ This document specifies exactly what the system must do. It is the home of every
 | FR-GEN-002 | Screen money format: `৳ ` followed by the amount with `en-BD` digit grouping. Invoice, PDF and export format: `BDT` |
 | FR-GEN-003 | The business date of "today" is the current date in Asia/Dhaka. Dates are displayed as `DD Mon YYYY` and entered as DD/MM/YYYY |
 | FR-GEN-004 | No transaction may carry a business date in the future |
-| FR-GEN-005 | **Δ C-14** Sales and sale cancellations are always dated today. Purchases, customer returns, supplier returns and stock adjustments default to today; only a user with Owner role may choose an earlier date |
+| FR-GEN-005 | **Δ C-14** Sales and sale cancellations are always dated today (the only exception is an outage sale, FR-SAL-027). Purchases, customer returns, supplier returns and stock adjustments default to today; only a user with Owner role may choose an earlier date |
 | FR-GEN-006 | A transaction on a device may not be dated before that device's most recent event |
 | FR-GEN-007 | Mobile numbers are normalised before validation and storage: remove spaces and the characters `( ) + . -`; a leading `880` becomes `0`. A valid mobile matches `^01[3-9]\d{8}$` |
 | FR-GEN-008 | Text inputs are trimmed. Name comparisons for uniqueness ignore case and surrounding spaces |
@@ -292,13 +292,25 @@ Payment box:
 | FR-SAL-007 | The discount is shared across lines in proportion to price using the allocation rule in §13.1. Line amount = price − line discount |
 | FR-SAL-008 | The sale is paid in full: one sale receipt payment equal to the total, by the chosen method, dated today |
 | FR-SAL-009 | The payment method must be enabled in settings (`METHOD_DISABLED`). **Δ C-04** Cash is always enabled |
-| FR-SAL-010 | Sale date = today (FR-GEN-005) |
+| FR-SAL-010 | Sale date = today (FR-GEN-005), except for an outage sale (FR-SAL-027) |
 | FR-SAL-011 | "Preview invoice" runs every rule and returns the invoice exactly as it would be saved, marked "not yet saved", with a placeholder in place of the invoice number. It saves nothing and uses no invoice number |
 | FR-SAL-012 | "Confirm sale" re-runs every rule. Each device must still be In Stock (`DEVICE_NOT_AVAILABLE`); two simultaneous confirmations of the same device result in exactly one sale |
 | FR-SAL-013 | On confirm, in one transaction: any new customer; the sale with the next invoice number (§10.3); sale lines with snapshots (FR-SAL-014); devices → Sold with a "Sold" event; the sale receipt payment; audit entries. The user is taken to the invoice |
 | FR-SAL-014 | Each sale stores snapshots taken at confirmation: customer name, mobile, address, email; business name, address, phone, logo, warranty text, terms; per line the device cost, description (`Model · ROM / Colour / Region / RAM`), IMEI 1 and warranty text |
 | FR-SAL-015 | Starting a sale from a device opens the form with that device selected |
 | FR-SAL-016 | If no device is In Stock, the form says so and offers "Record a purchase" to users with `purchase.create` |
+
+### 10.1a Outage sales
+
+Used only to enter sales that were written on paper while the system was unavailable (document 11 §11) `[ASSUMED Q-29]`.
+
+| ID | Requirement |
+|---|---|
+| FR-SAL-027 | A user with Owner role can confirm a sale as an **outage sale** by giving three extra values: the date of the paper sale (not in the future, at most 7 days before today), the paper invoice number (1–30 characters) and a reason (1–300 characters) |
+| FR-SAL-028 | An outage sale follows every other sale rule. Its sale date and its payment date are the paper date. The date-order rule applies: the paper date may not be before the latest event of any device on it (`DATE_BEFORE_DEVICE_EVENT`) |
+| FR-SAL-029 | The system invoice number is issued at entry, in sequence. The invoice shows the paper date as its date and prints "Paper invoice: {number}" |
+| FR-SAL-030 | The same paper invoice number cannot be entered twice (`PAPER_INVOICE_EXISTS`) |
+| FR-SAL-031 | Outage sales are marked in the sales history, the Sales Report and the audit history, with the paper number, the reason and who entered them |
 
 ### 10.2 Payment details (sales and refunds)
 
@@ -563,6 +575,8 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `DATE_BEFORE_DEVICE_EVENT` | 422 | Transaction date cannot precede the device's latest lifecycle event. |
 | `DATE_BEFORE_SETTLEMENT` | 422 | Date cannot precede the invoice's latest settlement event. |
 | `BACKDATE_NOT_ALLOWED` | 403 | Only the owner may record a past date. |
+| `OUTAGE_DATE_TOO_OLD` | 422 | An outage sale can be dated at most 7 days back. |
+| `PAPER_INVOICE_EXISTS` | 409 | This paper invoice number has already been entered. |
 | `SUPPLIER_MOBILE_EXISTS` | 409 | A supplier with this mobile already exists. Select their profile instead. |
 | `CUSTOMER_MOBILE_EXISTS` | 409 | A customer with this mobile already exists. Select their profile instead. |
 | `SUPPLIER_INACTIVE` | 422 | Select an active supplier. |

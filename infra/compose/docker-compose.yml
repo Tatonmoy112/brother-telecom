@@ -1,10 +1,11 @@
 # Local development services only. Production topology is in docs/11-deployment-operations.md.
 # Start with `pnpm services:up`. Credentials here are throwaway local values that match .env.example.
+# Images are pinned by tag and digest (docs/16-engineering-standards.md, section 7). Dependabot updates them.
 name: brother-telecom
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -22,19 +23,13 @@ services:
       timeout: 3s
       retries: 20
 
-  minio:
-    image: minio/minio:latest
+  # S3-compatible test double for local development. It accepts any credentials and is not for production.
+  # The bucket named in .env.example is created by the API at start-up when it is missing (milestone M0).
+  s3:
+    image: adobe/s3mock:5.2.3@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92
     restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: bt_local
-      MINIO_ROOT_PASSWORD: bt_local_secret
     ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
-    volumes:
-      - minio-data:/data
+      - "127.0.0.1:9090:9090"
 
 volumes:
   postgres-data:
-  minio-data:

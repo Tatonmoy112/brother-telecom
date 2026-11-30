@@ -206,7 +206,7 @@ Before cutover day:
 - [ ] A4 invoice printed on the shop's printer from staging and approved
 - [ ] Barcode scanner tested on the purchase form, IMEI search and stock verification
 - [ ] Production settings, users, suppliers, catalog and customers loaded and checked by the Owner
-- [ ] Paper invoice book available as the fallback for day 0
+- [ ] Pre-numbered paper outage book at the counter and the outage procedure (document 11 §11) rehearsed once with the Owner
 
 Cutover evening (Day −1), in order:
 
@@ -257,7 +257,7 @@ The signed record lists each figure, who checked it and when. It is kept with th
 |---|---|---|
 | During import | Dry run cannot be made clean, or the import fails | Nothing was saved. Fix the file and run again. If it cannot be fixed that evening, postpone go-live; the shop trades the old way next day |
 | After import, before the first sale | Reconciliation fails | Restore the `pre-opening-stock` snapshot, correct the file, import again |
-| Day 0, system unusable | Fault that cannot be fixed within 1 hour | Switch to paper invoices. When the system is back, enter the paper sales the same day so the sale date is correct. Sales cannot be backdated |
+| Day 0, system unusable | Fault that cannot be fixed within 1 hour | Follow the outage procedure in document 11 §11: trade from the paper outage book, then the Owner enters each paper sale as an outage sale with its real date |
 | Days 1–14, serious fault | Wrong totals, lost data, or repeated outages | Decide with the client: fix forward, or stop using the system. If stopped, export the Sales, Purchase and Stock Summary reports to Excel so no trading record is lost, and trade on paper until a new date is set |
 
 A phone imported by mistake, or with a wrong cost, is corrected after go-live by a stock adjustment (write-off), or by a supplier return when it has a supplier `[ASSUMED Q-24]`. Before the first sale it is simpler to restore the snapshot and import a corrected file.

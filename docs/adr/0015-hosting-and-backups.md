@@ -17,7 +17,7 @@ Production holds the shop's stock, sales and refund records. The old spec requir
 - Region: Singapore, the nearest major region to Dhaka. `[ASSUMED Q-21]`
 - **Managed PostgreSQL** with automated backups and point-in-time recovery, in the same region, reachable only from the VM.
 - S3-compatible object storage for files (ADR-0014).
-- Environments: `production` and `staging` (same shape, smaller size, never holds production data unmasked). Local development uses Docker Compose with Postgres and MinIO.
+- Environments: `production` and `staging` (same shape, smaller size, never holds production data unmasked). Local development uses Docker Compose with PostgreSQL and a local S3-compatible store.
 - Configuration and secrets come from environment variables injected at deploy time; nothing secret is in the repository or the images.
 
 **Release**
@@ -31,7 +31,7 @@ Production holds the shop's stock, sales and refund records. The old spec requir
 | Item | Mechanism | Target |
 |---|---|---|
 | Database, continuous | Provider point-in-time recovery | Lose at most 15 minutes of data (RPO) |
-| Database, off-site | Nightly `pg_dump`, encrypted, to object storage in a **different account or provider** | 30 daily copies kept |
+| Database, off-site | Nightly `pg_dump`, encrypted, to object storage in a **different account or provider**. Production holds credentials that can only add objects. Old copies are removed by that account's lifecycle rule, not by the application | 30 daily copies kept |
 | Files | Bucket versioning plus nightly sync to the off-site location | Same retention |
 | Restore | Written runbook; full restore into staging rehearsed every quarter | Service restored within 4 hours (RTO) |
 
@@ -45,7 +45,7 @@ Production holds the shop's stock, sales and refund records. The old spec requir
 - Everything is containers plus standard Postgres and S3, so moving provider is a configuration exercise.
 
 **Bad**
-- The single VM is a single point of failure: if it dies the shop cannot sell until it is rebuilt. Rebuilding from images takes minutes, and data is not on the VM, but there is no automatic failover. This is the main risk accepted here; it is stated against NFR-AVL.
+- The single VM is a single point of failure: if it dies the shop cannot sell until it is rebuilt. Rebuilding from images takes minutes, and data is not on the VM, but there is no automatic failover. This is the main risk accepted here. NFR-AVL-01 is therefore set at 99.0% of shop hours, which one 4-hour recovery in a month still meets; 99.5% was withdrawn on 2026-11-30 because a single failure would have broken it.
 - Shop internet outages stop all work, since there is no offline mode.
 - Latency from Dhaka to Singapore adds tens of milliseconds per request; acceptable against NFR-PERF.
 - Brief downtime during deploys unless a rolling restart is configured.

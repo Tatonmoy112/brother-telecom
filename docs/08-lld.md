@@ -180,9 +180,10 @@ Replaces demo cases `saleEntry` and `sale` up to the point of saving.
 |---|---|---|
 | 1 | 1–50 lines; no `deviceId` repeated | `DEVICE_DUPLICATED` |
 | 2 | Payment method enabled | `METHOD_DISABLED` |
+| 2a | Sale date: `today`, unless `outage` is present. Then the caller must be Owner; `today − 7 ≤ outage.soldOn ≤ today`; paper number and reason not blank. The sale date and payment date become `outage.soldOn` | `FORBIDDEN`, `DATE_INVALID`, `OUTAGE_DATE_TOO_OLD` |
 | 3 | If `exchangeReturnId`: needs `sales.refund`; load the return (with `FOR UPDATE` when `lock` is true); it must exist and have no replacement sale; today ≥ `returned_on` | `FORBIDDEN`, `EXCHANGE_UNAVAILABLE` |
 | 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code and audited | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
-| 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; `today ≥ device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
+| 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; sale date ≥ `device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
 | 6 | `priceSale(lines, discountMinor)` | `DISCOUNT_TOO_LARGE` |
 | 7 | Build line snapshots: cost, target price, `variantDescription`, IMEI 1, warranty text from settings | |
 | 8 | Build header snapshots: customer; business name, address, phone, warranty, terms; logo file ID | |
@@ -200,7 +201,7 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 | 0 | Guard: `sales.create`. `Idempotency.run` reserves the key and opens the transaction | `FORBIDDEN` |
 | 1 | `prepare(lock = true)` (lock order: return row if any, then devices by ID) | as §3.1 |
 | 2 | `invoiceNo = Numbering.next('invoice')`; `Numbering.next('payment')` happens inside step 5 | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
-| 3 | Insert `sales` (`sold_on = today`, `sold_by = user`, status `completed`, `exchange_of_return_id`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop) |
+| 3 | Insert `sales` (`sold_on` = the sale date from step 2a of `prepare`, `sold_by = user`, status `completed`, `exchange_of_return_id`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
 | 4 | For each device: `Inventory.transition(device, 'sale', today, ref)` | |
 | 5 | `Payments.record({kind: 'sale_receipt', party: customer, method, amount: total, paidOn: today, reference, details, target: sale})` | |
 | 6 | Audit `sale.confirm` with `after: {invoiceNo, customer, total, deviceCount, method}` | |

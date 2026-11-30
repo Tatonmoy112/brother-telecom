@@ -221,7 +221,7 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | BR-SAL-03 | The selling price of each phone is typed by the seller. It is not limited by cost or target price `[ASSUMED Q-06]` |
 | BR-SAL-04 | A sale may have one discount amount for the whole invoice. It must be less than the subtotal and is shared across the phones in proportion to price |
 | BR-SAL-05 | A sale is paid in full at confirmation by one enabled method: Cash, Bank transfer or Mobile wallet |
-| BR-SAL-06 | A sale is always dated today |
+| BR-SAL-06 | A sale is always dated today. One exception: after an outage the Owner may enter the sales that were written on paper, with the date they happened, up to 7 days back `[ASSUMED Q-29]` |
 | BR-SAL-07 | Each sale receives the next invoice number: the configured prefix and a five-digit running number. Numbers are never reused |
 | BR-SAL-08 | The invoice is previewed before saving. Previewing does not use up an invoice number |
 | BR-SAL-09 | An invoice keeps the customer, shop, warranty and terms details as they were at the time of sale |
@@ -285,7 +285,8 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | Open policy questions (tax, return window, loss reporting) are answered late | Rework of invoice and reports | Defaults recorded in document 14; reserved fields in the database |
 | Existing stock data is incomplete (missing IMEI or cost) | Wrong opening stock value | Import with validation and a dry-run error report; client corrects before cutover |
 | Client asks for credit features again after go-live | Schedule pressure | Payment design already supports part payment; estimated separately as a post-v1 item |
-| Internet outage at the shop | Cannot sell through the system | Paper fallback procedure; sales entered afterwards by the Owner is **not** possible because sales are always dated today, so this needs a client decision `[ASSUMED Q-19]` |
+| Internet outage at the shop | Cannot sell through the system | A second connection (mobile hotspot); a written paper procedure with a pre-numbered outage book; the Owner enters the paper sales afterwards with their real dates (document 11 §11) `[ASSUMED Q-19]` `[ASSUMED Q-29]` |
+| The single application server fails | No sales through the system until it is rebuilt, up to 4 hours | Same paper procedure; data is safe in the managed database; the client accepts this risk in writing or pays for a second server `[ASSUMED Q-20]` |
 | Staff share one login | Audit trail loses meaning | Individual accounts, session timeout, Owner training |
 
 ## 12. Acceptance

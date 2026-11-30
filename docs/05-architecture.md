@@ -58,9 +58,9 @@ flowchart LR
 |---|---|---|
 | Browser app | React 19, TanStack Query, jsPDF | Screens, forms, client-side validation for fast feedback, invoice PDF rendering, print |
 | `web` | Next.js (App Router) | Serves the application shell and static assets. Holds no business logic and no database access |
-| `api` | NestJS on Node.js 22 | Authentication, authorisation, all business rules, transactions, reports, exports |
+| `api` | NestJS on Node.js 24 | Authentication, authorisation, all business rules, transactions, reports, exports |
 | `worker` | Same image as `api`, started in worker mode | Nightly reconciliation, purge of expired sessions and idempotency keys, off-site backup dump |
-| PostgreSQL | PostgreSQL 16+ (managed) | System of record |
+| PostgreSQL | PostgreSQL 17 (managed) | System of record |
 | Object storage | S3-compatible | Logo, product images, import files, backup dumps (separate bucket and account) |
 | Reverse proxy | Caddy | TLS, routing `/api` to `api` and everything else to `web`, security headers |
 
@@ -70,7 +70,7 @@ Serving web and API under one origin means cookies are first-party and no cross-
 
 | Environment | Purpose | Data |
 |---|---|---|
-| Local | Development | Docker Compose: PostgreSQL, MinIO; demo fixtures |
+| Local | Development | Docker Compose: PostgreSQL and a local S3-compatible store; demo fixtures |
 | Staging | Client review and UAT | Demo fixtures, then a copy of the client's import files |
 | Production | The shop | Real data |
 
@@ -89,7 +89,7 @@ Details are in [11-deployment-operations.md](11-deployment-operations.md).
 | NFR-OPS | Structured logs with request IDs, health endpoints, error tracking, nightly reconciliation |
 | NFR-MNT | Monorepo with shared contracts; dependency rules checked in CI; strict TypeScript |
 
-Limit to state plainly: one application server has no automatic failover. If it fails, service is restored by rebuilding it from the image and configuration; data is safe in the managed database. This is the basis of the restore-time target in document 04.
+Limit to state plainly: one application server has no automatic failover. If it fails, service is restored by rebuilding it from the image and configuration; data is safe in the managed database. This is the basis of the availability and restore-time targets in document 04 (99.0% of shop hours, restore within 4 hours), and it is a risk the client accepts in writing.
 
 ## Part B. Application architecture
 

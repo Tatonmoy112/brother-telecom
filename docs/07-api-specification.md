@@ -214,7 +214,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 |---|---|---|---|---|---|
 | API-SAL-01 | `GET /sales` | History; filters `status`, `method`, `from`, `to`. Staff: own sales | `sales.create` | | FR-SAL-024 |
 | API-SAL-02 | `POST /sales/preview` | Validate and return the invoice document; saves nothing | `sales.create` | | FR-SAL-011 |
-| API-SAL-03 | `POST /sales` | Confirm a sale (also used for a replacement sale with `exchangeReturnId`, which needs `sales.refund`) | `sales.create` | ✔ | FR-SAL-001 to 018, FR-RET-006 to 008 |
+| API-SAL-03 | `POST /sales` | Confirm a sale (also used for a replacement sale with `exchangeReturnId`, which needs `sales.refund`, and for an outage sale with `outage`, which needs role Owner) | `sales.create` | ✔ | FR-SAL-001 to 018, FR-SAL-027 to 031, FR-RET-006 to 008 |
 | API-SAL-04 | `GET /sales/{id}` | Detail: cards, lines, returns (profit ◆) | `sales.create` | | FR-SAL-026 |
 | API-SAL-05 | `GET /sales/{id}/invoice` | Invoice document JSON | `sales.create` | | FR-SAL-020 to 023 |
 | API-SAL-06 | `GET /sales/export` | CSV | `cost.view` | | FR-SAL-025 |
@@ -304,6 +304,12 @@ Response `201`: the purchase as returned by `GET /purchases/{id}`.
 ```
 
 `customer` is either `{ "id" }` or `{ "new": { "name", "phone", "address" } }`. There is no date field: the API uses today's business date.
+
+An outage sale (Owner only, FR-SAL-027) adds one object; this is the only way a sale gets another date:
+
+```json
+"outage": { "soldOn": "2026-11-28", "paperInvoiceNo": "P-0042", "reason": "Internet down 14:00 to 19:30" }
+```
 
 Preview response `200`:
 

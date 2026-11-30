@@ -17,7 +17,7 @@ This document lists every technology the system uses, what it is for, and the ve
 
 | Technology | Version | Purpose |
 |---|---|---|
-| Node.js | 24 (minimum 22.12) | Runtime for API, web and tooling. `.node-version` pins the major used in development and CI |
+| Node.js | 24 | Runtime for API, web and tooling. The same major in development, CI, staging and production; `.node-version` and `engines` enforce it |
 | pnpm | 12.23 | Package manager and workspace runner, used through Corepack (`packageManager` in `package.json`) |
 | TypeScript | 6.0 | Language for all code |
 
@@ -72,8 +72,8 @@ TypeScript 7.0 is available but is not used yet: the type-aware lint rules (`typ
 
 | Technology | Version | Purpose |
 |---|---|---|
-| PostgreSQL | 17 locally (minimum 16) | System of record. Extensions `citext`, `pg_trgm` |
-| S3-compatible object storage | — | Logo, product images, import files, backups. MinIO locally |
+| PostgreSQL | 17 | System of record. Extensions `citext`, `pg_trgm`. The same major in development, CI, staging and production, so migrations are always tested on the version they will run on |
+| S3-compatible object storage | — | Logo, product images, import files, backups. Locally: Adobe S3Mock 5.2 (a test double; no credentials, not for production) |
 
 ## 7. Testing
 
@@ -124,7 +124,7 @@ Known peer warning: `eslint-plugin-jsx-a11y` 6.10 declares support up to ESLint 
 | Technology | Purpose | Decision |
 |---|---|---|
 | Docker | Application images | ADR-0015 |
-| Docker Compose | Local PostgreSQL and MinIO (`infra/compose`) | |
+| Docker Compose | Local PostgreSQL and S3 mock (`infra/compose`), images pinned by tag and digest | |
 | Caddy | TLS, routing, security headers | ADR-0015 |
 | Managed PostgreSQL with point-in-time recovery | Production database | ADR-0015 |
 | Error tracking service (Sentry-compatible, set by `ERROR_TRACKING_DSN`) | Unhandled errors with request and release | Document 11 |
