@@ -71,6 +71,8 @@ Differences are allowed only for the entries in the allow-list, one per delibera
 | C-06 | Device display codes start with `DEV-` |
 | C-07 | Audit rows carry timestamps and before/after values; no reset command |
 | C-09 | Cancel on an exchange sale is rejected by both; message differs |
+| C-24 | The demo records an exchange as a full refund plus a fully paid sale; the API records one exchange with Cash only for the difference. The script compares stock, sale status and net revenue, not payments, for exchanges |
+| C-25 | The demo always quarantines a returned phone; the script uses "hold for inspection" so the states match |
 | C-10 | API reports stock losses for write-offs and below-cost supplier refunds |
 | C-11 | API rejects a repeated bill number for the same supplier |
 | C-12 | No custom attribute lists |
@@ -222,6 +224,10 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-PUR-11 | Staff with purchase permission must use existing supplier and variant; inline creation is refused | I | FR-PUR, FR-AUTH |
 | TC-PUR-12 | A payment-method field, discount, extra cost or partial payment is refused (deferred features) | I | FR-PUR |
 | TC-PUR-13 | Supplier return: device In Stock or Quarantined, amount above zero and not above cost, reason required; device becomes Returned to Supplier; refund payment recorded | I | FR-PUR, FR-PAY |
+| TC-PUR-18 | New purchase by scanner: 20 codes typed at scanner speed, each ending in Enter, open 20 phone boxes each holding its IMEI; the form is never submitted by a scan; focus returns to the scan field each time | E | FR-PUR, NFR-USE |
+| TC-PUR-19 | A scanned IMEI that is malformed, already in a box, or already recorded opens no box and shows the reason; the same purchase still saves the valid boxes | E, I | FR-PUR |
+| TC-PUR-20 | "Same as phone above" copies the seven values and nothing else; a scan into a box's own IMEI field fills it and opens no box | E | FR-PUR |
+| TC-PUR-21 | The IMEI-check endpoint returns only valid and available, is refused without purchase permission, and is rate limited | I | FR-PUR, NFR-SEC |
 | TC-PUR-14 | A device Returned to Supplier accepts no further action | I | FR-PUR, FR-INV |
 | TC-PUR-15 | A supplier refund below cost is reported as a stock loss (C-10) | I | FR-PUR, FR-RPT |
 | TC-PUR-16 | Two parallel purchases containing the same IMEI: exactly one succeeds | C | FR-PUR |
@@ -238,6 +244,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-INV-05 | Device page shows the full timeline in order with source documents | I, E | FR-INV |
 | TC-INV-06 | Inventory filters (status, supplier, brand, region, ROM, colour, received dates) and search return the right devices; paging is stable | I | FR-INV |
 | TC-INV-12 | On 100,000 devices: `EXPLAIN ANALYZE` shows the trigram index for 3-digit and 8-digit searches and the unique index for a 15-digit search, for IMEIs in slot 1 and slot 2; each completes within the search target | I | FR-INV, NFR-PERF |
+| TC-INV-13 | Scanning a full IMEI in the top-bar search opens that phone; staff scanning a phone in a hidden status get "not found" | E | FR-INV |
 | TC-INV-07 | Global IMEI search matches three or more digits in either slot, any status, at most seven results | I, E | FR-INV |
 | TC-INV-08 | Stock verification reports matched, missing and unexpected IMEIs and never changes stock; the session is saved | I, E | FR-INV |
 | TC-INV-09 | Low-stock list uses the threshold and omits inactive models (C-13); aging uses the configured boundaries | I | FR-INV, FR-DSH |
@@ -251,6 +258,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-SAL-01 | Confirming a sale marks devices Sold, records the receipt for the full total, takes the next invoice number, stores snapshots and writes events and audit, in one transaction | I | FR-SAL, FR-PAY |
 | TC-SAL-23 | `parseMoney`: `0.01`, `0.10`, `1.05`, `1.99`, `100000.50` convert exactly; `1.005`, `1,000`, `-5`, `1e3` and empty input are rejected; no intermediate value is a floating-point number | U | FR-GEN |
 | TC-SAL-24 | Outage sale: Owner only; date within 7 days and not before the device's latest event; paper number unique; sale and payment carry the paper date while the invoice number follows entry order; marked in history, report and audit | I | FR-SAL |
+| TC-SAL-25 | New sale by scanner: scanning an In Stock phone (IMEI 1 or IMEI 2) adds its row with details filled; scanning a sold, unknown or already-added phone adds nothing and says why | E, I | FR-SAL |
 | TC-SAL-02 | Discount split is exact: 101 poisha over two equal lines gives 51 and 50; line discounts sum to the invoice discount; device costs are unchanged | U, I | FR-SAL |
 | TC-SAL-03 | Discount must be a whole amount, zero or more and less than the subtotal (20001 on 20000, −1 and 0.1 rejected) | U, I | FR-SAL |
 | TC-SAL-04 | Sale needs an active customer with name, mobile and address; a new customer is created with the sale | I, E | FR-SAL, FR-CUS |
@@ -287,7 +295,12 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-RET-13 | A return is accepted when the device's IMEI 2 is entered, refused for any other IMEI, and records which slot was used | I | FR-RET |
 | TC-RET-06 | A partial refund reverses the line's revenue and cost in full and reports the kept amount separately | I | FR-RET, FR-RPT |
 | TC-RET-07 | A returned device can be released after inspection and sold again; both sales appear in its history | I | FR-RET, FR-INV |
-| TC-RET-08 | Exchange: a replacement sale links to one return, is paid in full, and a return can be used for only one exchange | I, E | FR-RET |
+| TC-RET-08 | Exchange, replacement dearer: one transaction; credit = return value; one Cash receipt for the difference; no refund payment; both invariants of R-11 hold | I, E | FR-RET |
+| TC-RET-14 | Exchange, replacement cheaper: credit = replacement total; one Cash refund for the difference; no receipt. Equal price: no payment at all | I | FR-RET |
+| TC-RET-15 | Exchange is atomic: a replacement phone sold by someone else in the meantime fails the whole exchange; the original sale, its line and the returned phone are unchanged | C | FR-RET |
+| TC-RET-16 | After an exchange the Daily Payment Summary shows only the difference; the Sales Report shows the return and the replacement sale; the replacement invoice shows exchange credit and Cash paid separately | I | FR-RET, FR-RPT |
+| TC-RET-17 | Return destination: a Good phone may go back to In Stock and can be sold at once; Faulty or Damaged with "back to stock" is refused; the default holds the phone for inspection | I | FR-RET, FR-INV |
+| TC-RET-18 | A device bought in an exchange can be returned for Cash up to the amount collected on the replacement sale, counting the exchange credit | I | FR-RET |
 | TC-RET-09 | Two parallel returns of the same line: one succeeds | C | FR-RET |
 | TC-RET-10 | Staff cannot return, exchange or cancel | I, E | FR-RET, FR-AUTH |
 
@@ -348,6 +361,7 @@ Each concurrency case runs the two operations at the same moment, 50 times, agai
 | TC-X-21 | First attempt fails a business rule: no record and no key are stored; a corrected request with the same key succeeds | I | NFR-AVL |
 | TC-X-22 | Response lost after commit (connection cut): the retry returns the original response | I | NFR-AVL |
 | TC-X-23 | The same key value sent by two different users creates two independent records; neither sees the other's response | I | NFR-SEC |
+| TC-X-24 | Database switch-over drill on staging: the primary is failed while sales are being confirmed; service resumes within 2 minutes; no sale is lost or duplicated; invoice numbers stay gapless; reconciliation passes | M | NFR-AVL |
 
 ### MIG: data import and opening stock
 
@@ -392,7 +406,7 @@ Run by the client on staging with their own stock file. Each scenario passes whe
 | U-05 | Print and PDF | Open the invoice, download the PDF and print on A4 | The PDF and the print match the screen and show the shop logo, customer details, IMEIs and warranty text. No cost or supplier appears |
 | U-06 | Customer return | Return one phone from a two-phone invoice with a full refund | The phone shows Quarantined, the invoice shows Partially Returned, and the refund appears in the Payment Summary on the return date |
 | U-07 | Release and resell | Release the returned phone after inspection and sell it again | The phone's history shows both sales and the return |
-| U-08 | Exchange | Return a phone and continue to a replacement sale | The refund and the new sale are both recorded and linked to each other |
+| U-08 | Exchange | A customer returns a phone bought for 10,000; the Owner agrees a return value of 9,000 and the customer takes a phone priced 12,000 | One confirmation saves both. The screen says the customer pays 3,000. The Payment Summary shows 3,000 received, not 9,000 out and 12,000 in. The old phone is back in stock or held for inspection, as chosen |
 | U-09 | Cancel a sale | Cancel a sale made by mistake, giving a reason | The phones are back In Stock, the payment is refunded, and the invoice remains visible marked Cancelled |
 | U-10 | Return to supplier | Return a faulty phone to its supplier with a refund | The phone shows Returned to Supplier and can no longer be sold or changed. The refund appears in the Payment Summary |
 | U-11 | Write-off | Write off a damaged phone, giving a reason | The phone leaves sellable stock and its cost appears as a stock loss in the Gross Profit report |

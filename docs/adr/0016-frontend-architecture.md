@@ -26,7 +26,7 @@ Production keeps the look and the flows but replaces where data comes from: an a
 - **Session and permissions.** A `GET /auth/me` query provides the user and permission list. The sidebar, route guards and hidden columns use it for presentation only; the API is the authority (ADR-0011). A 401 anywhere redirects to the login page.
 - **Preview-then-confirm sale.** The preview calls `POST /sales/preview`; confirm calls `POST /sales` with the key generated at preview time.
 - **Client-only preferences** (hidden tabs, collapsed sidebar) stay in `localStorage`, as in the demo.
-- **Connection loss.** Mutations are not auto-retried silently; the user sees a "connection lost" state and retries with the same idempotency key `[ASSUMED Q-19]`.
+- **Connection loss.** Mutations are not auto-retried silently; the user sees a "connection lost" state and retries with the same idempotency key.
 
 ## Consequences
 

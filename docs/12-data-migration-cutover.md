@@ -13,9 +13,9 @@ This document describes how the shop's real data gets into the production system
 | Invoice prefix and next number | Yes | Client | Set in Settings | Q-15 |
 | Suppliers | Yes | Client list | CSV import | — |
 | Catalog (brands, models, variants) | Yes | Client list, or derived from the stock sheet | CSV import | — |
-| Stock on hand | Yes `[ASSUMED Q-13]` | Physical count with purchase records | Excel opening-stock import | Q-13 |
-| Customers | Optional `[ASSUMED Q-14]` | Client list if one exists | CSV import | Q-14 |
-| Past sales, invoices and returns | No `[ASSUMED Q-14]` | — | Paper or old records stay as they are | Q-14 |
+| Stock on hand | Yes | Physical count with purchase records | Excel opening-stock import | Q-13 |
+| Customers | Optional | Client list if one exists | CSV import | Q-14 |
+| Past sales, invoices and returns | No | — | Paper or old records stay as they are | Q-14 |
 | Supplier or customer balances | No | — | Not part of v1: every transaction is paid in full | — |
 
 Imports are run by the developer with the Owner, from an Owner-only import screen. Every import is recorded in the audit history.
@@ -95,8 +95,8 @@ Consequences the client should know:
 - The Daily Payment Summary and the Purchase Report show only real purchases and real money. Opening stock appears in neither.
 - Stock value, Stock Summary and Stock Aging include opening stock from the first day, marked with its batch number.
 - Stock age is counted from the acquisition date in the file. Enter the real date a phone was bought so the Stock Aging report is meaningful; if it is left empty the stock-count date is used.
-- A phone loaded without a supplier cannot later be returned to a supplier through the system `[ASSUMED Q-25]`.
-- The cost of every phone must be given. The system does not estimate or invent a cost; a row without one is rejected `[ASSUMED Q-25]`.
+- A phone loaded without a supplier cannot later be returned to a supplier through the system.
+- The cost of every phone must be given. The system does not estimate or invent a cost; a row without one is rejected.
 
 ### 4.2 Excel template
 
@@ -104,7 +104,7 @@ One sheet, `Stock`, one row per physical phone.
 
 | Column | Required | Rule |
 |---|---|---|
-| `supplier_name` | No `[ASSUMED Q-25]` | When given, must match a loaded supplier, ignoring case, or be accompanied by mobile and address. Leave empty only when the supplier is truly unknown |
+| `supplier_name` | No | When given, must match a loaded supplier, ignoring case, or be accompanied by mobile and address. Leave empty only when the supplier is truly unknown |
 | `supplier_mobile` | Only for a new supplier | If the supplier is not yet loaded, mobile and address must be given and the supplier is created |
 | `supplier_address` | Only for a new supplier | |
 | `brand` | Yes | Created if new |
@@ -114,7 +114,7 @@ One sheet, `Stock`, one row per physical phone.
 | `color` | Yes | |
 | `region` | No | Needed only to tell apart variants that differ by region |
 | `imei_1` | Yes | Exactly 15 digits, valid Luhn check digit, entered as text |
-| `imei_2` | No `[ASSUMED Q-09]` | Same rule; must differ from `imei_1` |
+| `imei_2` | No | Same rule; must differ from `imei_1` |
 | `cost` | Yes | What the shop paid for this phone. Greater than 0, at most 2 decimals |
 | `target_price` | Yes | Greater than 0 |
 | `acquired_on` | No | The date the shop obtained this phone. May be any date up to the stock-count date. Defaults to the stock-count date |
@@ -170,8 +170,8 @@ Done by the Owner on the production system, with the developer present.
 | Business details | Name, contact number, shop address, logo (PNG, JPEG or WebP up to 2 MB) |
 | Invoice text | Warranty text, invoice and return terms |
 | Inventory settings | Low-stock threshold (default 3); aging bands (default 30, 60, 90 days) |
-| Staff accounts | One per person `[ASSUMED Q-16]`; "Allow purchase entry" where needed; each user sets their own password at first login |
-| Invoice prefix and next number | Client's choice `[ASSUMED Q-15]`; default prefix `BT` and next number `01001`. Must be higher than any number already used on paper with the same prefix. Print one test invoice in staging to confirm the format |
+| Staff accounts | One per person; "Allow purchase entry" where needed; each user sets their own password at first login |
+| Invoice prefix and next number | Client's choice; default prefix `BT` and next number `01001`. Must be higher than any number already used on paper with the same prefix. Print one test invoice in staging to confirm the format |
 
 ## 6. Cutover
 
@@ -259,7 +259,7 @@ The signed record lists each figure, who checked it and when. It is kept with th
 | Day 0, system unusable | Fault that cannot be fixed within 1 hour | Follow the outage procedure in document 11 §11: trade from the paper outage book, then the Owner enters each paper sale as an outage sale with its real date |
 | Days 1–14, serious fault | Wrong totals, lost data, or repeated outages | Decide with the client: fix forward, or stop using the system. If stopped, export the Sales, Purchase and Stock Summary reports to Excel so no trading record is lost, and trade on paper until a new date is set |
 
-A phone imported by mistake, or with a wrong cost, is corrected after go-live by a stock adjustment (write-off), or by a supplier return when it has a supplier `[ASSUMED Q-24]`. Before the first sale it is simpler to restore the snapshot and import a corrected file.
+A phone imported by mistake, or with a wrong cost, is corrected after go-live by a stock adjustment (write-off), or by a supplier return when it has a supplier. Before the first sale it is simpler to restore the snapshot and import a corrected file.
 
 ## 9. Responsibilities
 

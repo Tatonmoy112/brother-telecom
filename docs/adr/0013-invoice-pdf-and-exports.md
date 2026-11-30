@@ -20,7 +20,7 @@ The client confirmed the invoice layout as rendered by this code. In production 
 - The browser renders that JSON three ways with ported demo code: on screen, for print (print CSS), and as a PDF with jsPDF.
 - `POST /sales/preview` returns the same document shape, marked "not yet saved", so the preview and the final invoice share one renderer.
 - The logo is referenced by file ID and fetched from file storage (ADR-0014), not embedded in the sale row as the demo does.
-- Layout is A4 only `[ASSUMED Q-18]`.
+- Layout is A4 only.
 
 **CSV and Excel**
 

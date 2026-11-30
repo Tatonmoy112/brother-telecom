@@ -92,13 +92,13 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 | UC-09 | As the Owner, I see a model's stock position | Model detail shows available units, available stock value, units sold and its variants |
 | UC-10 | As staff with purchase entry, I look up the catalog | Read-only; no cost or stock value |
 
-*Change from demo:* the model image is uploaded instead of typed as a URL. The free-text "Additional attributes" field and custom attribute names are removed `[ASSUMED Q-12]`.
+*Change from demo:* the model image is uploaded instead of typed as a URL. The free-text "Additional attributes" field and custom attribute names are removed.
 
 ### E4. Purchases (`PUR`)
 
 | ID | Story | Acceptance criteria |
 |---|---|---|
-| UC-11 | As the Owner, I record a delivery from a supplier | I enter supplier details, date and bill number, then one row per phone; I can type a new supplier, brand, model or variant and it is created with the purchase; saving posts the purchase as paid in Cash and opens its detail page |
+| UC-11 | As the Owner, I record a delivery from a supplier | I enter supplier details, date and bill number, then one box per phone: each scan of an IMEI opens a new "Phone N" box with that IMEI already in it, or I press "Add phone" and type it; "Same as phone above" copies the other details; I can type a new supplier, brand, model or variant and it is created with the purchase; saving posts the purchase as paid in Cash and opens its detail page |
 | UC-12 | As staff with purchase entry, I record a delivery | Same form, but only existing suppliers and existing variants are accepted |
 | UC-13 | As the Owner, I review past purchases | Searchable, filterable list with CSV export; detail page lists received devices and payments and can be printed |
 | UC-14 | As the Owner, I return a phone to its supplier | From the device page; I enter refund amount (up to cost), date and reason; the refund is Cash; the phone leaves stock permanently |
@@ -107,11 +107,11 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 
 | ID | Story | Acceptance criteria |
 |---|---|---|
-| UC-15 | As any user, I find a phone by IMEI from anywhere | Typing 3 or more digits in the top-bar search lists up to 7 matches from any status; selecting one opens the device |
+| UC-15 | As any user, I find a phone by IMEI from anywhere | Typing 3 or more digits in the top-bar search lists up to 7 matches from any status; selecting one opens the device; scanning a full IMEI opens that phone directly |
 | UC-16 | As any user, I browse stock | "All devices" and "Stock overview" tabs with search and filters for status, brand, region, ROM, colour and received date; staff do not see supplier, cost or the statuses Written Off and Returned to Supplier |
 | UC-17 | As any user, I view a device | Details, timeline of events and linked sales; "Sell this device" when In Stock |
 | UC-18 | As the Owner, I take a stock action on a device | Quarantine, Release after inspection, Write off or Recover, with date and reason |
-| UC-19 | As the Owner, I verify physical stock | I scan or paste IMEIs; the screen shows matched, missing and unexpected; I can save the session and print the discrepancy list `[ASSUMED Q-17]`; stock is not changed |
+| UC-19 | As the Owner, I verify physical stock | I scan or paste IMEIs; the screen shows matched, missing and unexpected; I can save the session and print the discrepancy list; stock is not changed |
 | UC-20 | As the Owner, I review adjustment history | List of all stock actions with reference, device, action, date, reason and status change |
 
 ### E6. Customers (`CUS`)
@@ -127,7 +127,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 
 | ID | Story | Acceptance criteria |
 |---|---|---|
-| UC-23 | As a seller, I sell one or more phones | Three boxes as in the demo: Customer details, Mobile details (Brand → Model → ROM → RAM → Colour → IMEI from stock, then price), Payment with subtotal, discount and total. Payment is always Cash and is shown as fixed text, not a choice |
+| UC-23 | As a seller, I sell one or more phones | Three boxes as in the demo: Customer details, Mobile details (Brand → Model → ROM → RAM → Colour → IMEI from stock, then price), Payment with subtotal, discount and total. Payment is always Cash and is shown as fixed text, not a choice. A "Scan IMEI" field adds a phone to the sale by scanning it; choosing it from the lists still works |
 | UC-24 | As a seller, I start a sale from a device | "Sell" on a stock row opens the sale form with that phone filled in |
 | UC-25 | As a seller, I check the invoice before saving | "Preview invoice" shows the exact invoice marked "not yet saved"; "Back to edit" keeps my entries; "Confirm sale" saves once even if I double-click or the connection retries |
 | UC-26 | As a seller, I am told if a phone was sold meanwhile | Confirmation is refused with a clear message and I return to the form |
@@ -141,11 +141,11 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 
 | ID | Story | Acceptance criteria |
 |---|---|---|
-| UC-30 | As the Owner, I take back a sold phone | From the sale: choose the phone, re-enter its IMEI, enter return value, date and reason (the refund is Cash); the phone becomes Quarantined and the sale status updates |
-| UC-31 | As the Owner, I exchange a phone | Tick "Continue to a linked replacement sale" on the return, or use "Create linked sale" later; the replacement is a normal sale linked to the return |
+| UC-30 | As the Owner, I take back a sold phone | From the sale: choose the phone, scan or enter its IMEI, enter the agreed return value, the condition (good, faulty, damaged), date and reason; choose "Hold for inspection" or, for a phone in good condition, "Back to stock now"; the refund is Cash; the sale status updates |
+| UC-31 | As the Owner, I exchange a phone | In the same dialog I choose "Exchange" instead of "Refund", pick the replacement phone or phones and their prices, and see: return value, new total, and **the difference the customer pays (or receives)**. I preview the replacement invoice and confirm once; the return and the new sale are saved together |
 | UC-32 | As the Owner, I cancel a mistaken sale | Only for a Completed sale with no returns that is not a replacement sale; I enter a reason (the refund is Cash); phones return to In Stock |
 
-*Change from demo:* on a replacement sale, the "Cancel sale" button is replaced by a note explaining that it is reversed by returning its device.
+*Change from demo:* an exchange is one step that settles only the difference (C-24); the demo refunded the return in full and then took full payment for a separate sale. The return dialog records the phone's condition and where it goes (C-25); the demo always quarantined. On a replacement sale, the "Cancel sale" button is replaced by a note explaining that it is reversed by returning its device.
 
 ### E9. Reports (`RPT`)
 
@@ -155,7 +155,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 | UC-34 | As the Owner, I take a report out | Print, Excel and CSV; the export contains all matching rows, not just the visible page |
 | UC-35 | As the Owner, I drill into a row | Each row links to its purchase, sale or device |
 
-*Change from demo:* Gross Profit shows a "Stock losses" figure `[ASSUMED Q-04]`; Daily Payment Summary shows totals per day above the list; the Sales report flags sales below target price `[ASSUMED Q-06]`.
+*Change from demo:* Gross Profit shows a "Stock losses" figure; Daily Payment Summary shows totals per day above the list; the Sales report flags sales below target price.
 
 ### E10. Dashboard (`DSH`)
 
@@ -205,19 +205,19 @@ Each production screen maps to a demo route and component. "Change" refers to th
 | SCR-INV-05 | Device details | `/inventory/devices/:deviceId` | same (DeviceDetails) | All (restricted fields) | None |
 | SCR-INV-06 | Stock action (dialog) | — | same (DeviceActions) | Owner | None |
 | SCR-PUR-01 | Purchase history | `/inventory/purchases` | `features/purchases.tsx` | Owner; staff with purchase entry | Status column removed |
-| SCR-PUR-02 | New purchase | `/inventory/purchases/new` | `features/new-purchase.tsx` | same | Region shown when ambiguous |
+| SCR-PUR-02 | New purchase | `/inventory/purchases/new` | `features/new-purchase.tsx` | same | "Scan IMEI" field: each scan opens a phone box (C-27); "Same as phone above"; region shown when ambiguous |
 | SCR-PUR-03 | Purchase detail | `/inventory/purchases/:id` | `features/purchases.tsx` | same | None |
 | SCR-PUR-04 | Return device to supplier (dialog) | — | `features/inventory.tsx` | Owner | Refund method and payment details removed |
 | SCR-CUS-01 | Customer list | `/customers` | `features/contact-directory.tsx` | All | None |
 | SCR-CUS-02 | Customer profile | `/customers/:id` | same | All | Ledger tab removed |
 | SCR-CUS-03 | New / edit customer (dialog) | — | `features/customers.tsx` | All | Required fields |
 | SCR-SAL-01 | Sales history | `/sales` | `features/sales.tsx` | All (staff: own) | Minor |
-| SCR-SAL-02 | New sale | `/sales/new`, `/sales/new/:deviceId` | `features/new-sale.tsx` | All | Payment-method choice removed |
+| SCR-SAL-02 | New sale | `/sales/new`, `/sales/new/:deviceId` | `features/new-sale.tsx` | All | Payment-method choice removed; "Scan IMEI" field adds a phone (C-26) |
 | SCR-SAL-03 | Invoice preview (dialog) | — | same | All | None |
 | SCR-SAL-04 | Sale detail | `/sales/:id` | `features/sales.tsx` | All (staff: own) | None |
 | SCR-SAL-05 | Customer invoice | `/sales/:id/invoice` | same, `components/invoice.tsx` | All (staff: own) | None |
-| SCR-RET-01 | Return a sold device (dialog) | — | `features/sales.tsx` (CustomerReturn) | Owner | Refund method and payment details removed |
-| SCR-RET-02 | Replacement sale | `/sales/new/exchange/:returnId` | `features/new-sale.tsx` | Owner | None |
+| SCR-RET-01 | Return a sold device (dialog) | — | `features/sales.tsx` (CustomerReturn) | Owner | Refund method removed; condition and destination added (C-25) |
+| SCR-RET-02 | Exchange (second step of the return dialog, with invoice preview) | — | `features/sales.tsx`, `features/new-sale.tsx` | Owner | One step; pays the difference (C-24). The separate route `/sales/new/exchange/:returnId` is removed |
 | SCR-RET-03 | Cancel sale (dialog) | — | `features/sales.tsx` | Owner | Refund method and payment details removed |
 | SCR-RPT-01 | Reports | `/reports/:reportId` | `features/reports.tsx` | Owner | See E9 |
 | SCR-SET-01 | Settings: business details | `/settings` | `features/settings.tsx` | Owner | None |
@@ -243,7 +243,9 @@ Removed demo screens: customer payment receipt (`/customers/payments/:id`), Work
 | Stale data | If a record changed since it was opened, the save is refused with a message and the latest data is shown |
 | Empty states | Each list explains what it is for and offers the next action, as in the demo |
 | Exports | CSV everywhere the demo has it; Excel on reports |
-| Language | English `[ASSUMED Q-22]` |
+| Language | English |
+| Scanner | A barcode scanner in keyboard mode (USB or Bluetooth) works wherever an IMEI is entered: New purchase, New sale, top-bar search, return and exchange, stock verification. It needs no setup inside the system |
+| Printer | Invoices and reports print on A4 through the browser's print dialog, on any printer the computer has installed, by cable or Bluetooth |
 
 ## 8. Roadmap after version 1
 

@@ -20,7 +20,7 @@ Hiding cost, supplier and profit from staff is a confirmed business requirement,
 - Passwords are hashed with **argon2id** (per-password salt, parameters set in configuration). Minimum length 10; checked against a list of common passwords.
 - Login is rate-limited per account and per IP, with a temporary lockout after repeated failures. Failures and successes are audited (ADR-0010).
 - **Server-side sessions.** On login the API creates a `sessions` row and returns an opaque random token in a cookie that is `HttpOnly`, `Secure`, `SameSite=Lax`. Only a hash of the token is stored.
-- Sessions expire after 12 hours idle and 7 days absolute `[ASSUMED Q-16]`.
+- Sessions expire after 12 hours idle and 7 days absolute.
 - Deactivating a user, changing a password or changing permissions deletes that user's sessions, so the change takes effect on the next request.
 - Web and API are served from one origin (the reverse proxy routes `/api`), so there is no CORS. Mutating requests are also checked for a matching `Origin` header as CSRF defence.
 
@@ -57,7 +57,7 @@ Hiding cost, supplier and profit from staff is a confirmed business requirement,
 - **Third-party identity provider (Auth0, Clerk, Keycloak).** Rejected: cost and an external dependency for at most ten accounts.
 - **Role checks only (owner or staff).** Rejected: the demo already has a per-user optional permission, and delegation needs are likely.
 - **bcrypt.** Acceptable, but argon2id is the current recommendation.
-- **PIN login on a shared till.** Not requested. `[ASSUMED Q-16]`
+- **PIN login on a shared till.** Not requested.
 
 ## Related
 

@@ -191,7 +191,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 | API-INV-05 | `GET /inventory/summary` | Header cards | `sales.create` | | FR-INV-005 |
 | API-INV-06 | `GET /inventory/models` | Stock overview rows | `sales.create` | | FR-INV-007, 012 |
 | API-INV-07 | `GET /inventory/models/{modelId}` | Supplier ◆ and variant breakdowns | `sales.create` | | FR-INV-009 |
-| API-INV-08 | `GET /inventory/sellable` | Options for the sale cascade. Parameters: `brandId`, `modelId`, `storage`, `ram`, `color`, `exclude` (device IDs). Returns the next level's options, or matching devices at the last level | `sales.create` | | FR-SAL-002 |
+| API-INV-08 | `GET /inventory/sellable` | Options for the sale cascade. Parameters: `brandId`, `modelId`, `storage`, `ram`, `color`, `exclude` (device IDs), or `imei` alone for a scan (returns the one In Stock device with that IMEI in either slot, or `SCAN_NOT_IN_STOCK`). Returns the next level's options, or matching devices at the last level | `sales.create` | | FR-SAL-002, FR-SAL-032 |
 | API-INV-09 | `POST /devices/{id}/adjustments` | Stock action | `inventory.adjust` | ✔ | FR-INV-014 to 016 |
 | API-INV-10 | `GET /adjustments` | Adjustment history | `inventory.adjust` | | FR-INV-017 |
 | API-INV-11 | `POST /stock-verifications` | Start a session | `inventory.adjust` | ✔ | FR-INV-019 |
@@ -199,6 +199,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 | API-INV-13 | `GET /stock-verifications/{id}` | Session with counts, missing and unexpected | `inventory.adjust` | | FR-INV-020 |
 | API-INV-14 | `PUT /stock-verifications/{id}/scans` | Replace the scanned IMEI list; returns the comparison | `inventory.adjust` | | FR-INV-019, 020 |
 | API-INV-15 | `POST /stock-verifications/{id}/close` | Close and store the result | `inventory.adjust` | | FR-INV-021 |
+| API-INV-16 | `GET /devices/imei-check?imei=` | For the purchase scan field: is this IMEI well-formed and not yet recorded? Returns `{ "valid", "available" }` and nothing else | `purchase.create` | | FR-PUR-017 |
 
 ### 2.7 Purchases (`PUR`)
 
@@ -216,7 +217,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 |---|---|---|---|---|---|
 | API-SAL-01 | `GET /sales` | History; filters `status`, `from`, `to`. Staff: own sales | `sales.create` | | FR-SAL-024 |
 | API-SAL-02 | `POST /sales/preview` | Validate and return the invoice document; saves nothing | `sales.create` | | FR-SAL-011 |
-| API-SAL-03 | `POST /sales` | Confirm a sale (also used for a replacement sale with `exchangeReturnId`, which needs `sales.refund`, and for an outage sale with `outage`, which needs role Owner) | `sales.create` | ✔ | FR-SAL-001 to 018, FR-SAL-027 to 031, FR-RET-006 to 008 |
+| API-SAL-03 | `POST /sales` | Confirm a sale (also used for an outage sale with `outage`, which needs role Owner) | `sales.create` | ✔ | FR-SAL-001 to 018, FR-SAL-027 to 031 |
 | API-SAL-04 | `GET /sales/{id}` | Detail: cards, lines, returns (profit ◆) | `sales.create` | | FR-SAL-026 |
 | API-SAL-05 | `GET /sales/{id}/invoice` | Invoice document JSON | `sales.create` | | FR-SAL-020 to 023 |
 | API-SAL-06 | `GET /sales/export` | CSV | `cost.view` | | FR-SAL-025 |
@@ -227,7 +228,8 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 |---|---|---|---|---|---|
 | API-RET-01 | `POST /sales/{id}/returns` | Customer return of one line | `sales.refund` | ✔ | FR-RET-001 to 005 |
 | API-RET-02 | `POST /sales/{id}/cancel` | Cancel the sale | `sales.refund` | ✔ | FR-RET-009 to 012 |
-| API-RET-03 | `GET /returns/{id}` | A customer return, with whether a replacement sale exists | `sales.refund` | | FR-RET-006 |
+| API-RET-03 | `POST /sales/{id}/exchange` | Return one line and sell replacement phones in one transaction; only the difference is paid | `sales.refund` | ✔ | FR-RET-006 to 009, FR-RET-013 |
+| API-RET-04 | `POST /sales/{id}/exchange/preview` | Validate an exchange and return the settlement and the replacement invoice; saves nothing | `sales.refund` | | FR-RET-008 |
 
 ### 2.10 Payments, reports, dashboard, audit, import
 
@@ -295,8 +297,7 @@ Response `201`: the purchase as returned by `GET /purchases/{id}`.
     { "deviceId": "…", "priceMinor": 11000000 },
     { "deviceId": "…", "priceMinor": 4500000 }
   ],
-  "discountMinor": 50000,
-  "exchangeReturnId": null
+  "discountMinor": 50000
 }
 ```
 
@@ -353,11 +354,51 @@ Returned by preview, confirm and `GET /sales/{id}/invoice`. Built only from the 
   "verifyImei": "356938035643809",
   "valueMinor": 10964516,
   "returnedOn": "2026-11-29",
+  "condition": "faulty",
+  "restock": false,
   "reason": "Display fault"
 }
 ```
 
-Response `201`: `{ "id", "returnNo", "sale": { "id", "status" }, "refundPaymentNo" }`. To continue an exchange, the web application opens the sale form with `exchangeReturnId` set to `id`.
+Response `201`: `{ "id", "returnNo", "sale": { "id", "status" }, "refundPaymentNo" }`.
+
+### 3.4a `POST /sales/{id}/exchange` and `/exchange/preview`
+
+```json
+{
+  "return": {
+    "saleLineId": "…",
+    "verifyImei": "356938035643809",
+    "valueMinor": 900000,
+    "condition": "good",
+    "restock": true,
+    "reason": "Customer wants a larger model"
+  },
+  "replacement": {
+    "lines": [{ "deviceId": "…", "priceMinor": 1200000 }],
+    "discountMinor": 0
+  }
+}
+```
+
+There is no date (an exchange is always today) and no customer (it is the customer of the original sale).
+
+Preview response `200`, and the `settlement` part of the confirm response `201`:
+
+```json
+{
+  "settlement": {
+    "returnValueMinor": 900000,
+    "replacementTotalMinor": 1200000,
+    "exchangeCreditMinor": 900000,
+    "customerPaysMinor": 300000,
+    "shopPaysMinor": 0
+  },
+  "invoice": { "…": "replacement invoice document" }
+}
+```
+
+Confirm adds `return: { id, returnNo }` and `sale: { id, invoiceNo }`. Exactly one of `customerPaysMinor` and `shopPaysMinor` is above zero, or both are zero.
 
 ### 3.5 `POST /sales/{id}/cancel`
 

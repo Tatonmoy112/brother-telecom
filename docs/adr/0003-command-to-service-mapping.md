@@ -16,7 +16,7 @@ Each demo command becomes one application-service method that runs in exactly on
 |---|---|---|
 | `purchaseEntry`, `purchase` | `POST /purchases` (body may embed a new supplier and new brand, model or variant) | `PurchasingService.create` |
 | `saleEntry`, `sale` (dry run) | `POST /sales/preview` (no writes, no number consumed) | `SalesService.preview` |
-| `saleEntry`, `sale` | `POST /sales` (body may embed a new customer; `exchangeReturnId` makes it an exchange) | `SalesService.confirm` |
+| `saleEntry`, `sale` | `POST /sales` (body may embed a new customer) | `SalesService.confirm` |
 | `customerReturn` | `POST /sales/:id/returns` | `SalesService.returnLine` |
 | `cancelSale` | `POST /sales/:id/cancel` | `SalesService.cancel` |
 | `supplierReturn` | `POST /devices/:id/supplier-return` | `PurchasingService.returnDevice` |

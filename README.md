@@ -71,8 +71,8 @@ Run `pnpm check` before pushing.
 
 ## Status
 
-| Item                           | State                                                                                                                         |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Specification and architecture | Written; 30 of 31 client questions open, sign-off sheet ready to send ([docs/14](docs/14-decisions-and-open-questions.md))    |
-| Folder structure and rules     | Done                                                                                                                          |
-| Application code               | Milestone M0 (foundation) may start now; business modules wait for the client's answers ([docs/13](docs/13-delivery-plan.md)) |
+| Item                           | State                                                                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specification and architecture | Written; client questions answered by the project owner, awaiting the client's signature on the sign-off sheet ([docs/14](docs/14-decisions-and-open-questions.md)) |
+| Folder structure and rules     | Done                                                                                                                                                                |
+| Application code               | Milestone M0 (foundation) may start now; business modules wait for the client's answers ([docs/13](docs/13-delivery-plan.md))                                       |

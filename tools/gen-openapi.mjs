@@ -51,11 +51,15 @@ const bodies = {
   "API-SAL-03": "SaleRequest",
   "API-RET-01": "CustomerReturnRequest",
   "API-RET-02": "CancelSaleRequest",
+  "API-RET-03": "ExchangeRequest",
+  "API-RET-04": "ExchangeRequest",
 };
 const responses = {
   "API-AUTH-01": "CurrentUser",
   "API-AUTH-03": "CurrentUser",
   "API-SAL-02": "SalePreview",
+  "API-RET-03": "ExchangeSettlement",
+  "API-RET-04": "ExchangeSettlement",
   "API-SAL-03": "SaleConfirmed",
   "API-SAL-05": "InvoiceDocument",
 };

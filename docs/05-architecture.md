@@ -43,7 +43,7 @@ flowchart LR
         ApiC["api<br/>NestJS"]
         Worker["worker<br/>same image as api,<br/>scheduled jobs"]
     end
-    PG[("Managed PostgreSQL<br/>point-in-time recovery")]
+    PG[("Managed PostgreSQL cluster<br/>primary + 2 standbys<br/>automatic switch-over<br/>point-in-time recovery")]
     S3[("S3-compatible storage")]
     Browser -- HTTPS --> Proxy
     Proxy -- "/" --> WebC
@@ -60,7 +60,7 @@ flowchart LR
 | `web` | Next.js (App Router) | Serves the application shell and static assets. Holds no business logic and no database access |
 | `api` | NestJS on Node.js 24 | Authentication, authorisation, all business rules, transactions, reports, exports |
 | `worker` | Same image as `api`, started in worker mode | Nightly reconciliation, purge of expired sessions and idempotency keys, off-site backup dump |
-| PostgreSQL | PostgreSQL 17 (managed) | System of record |
+| PostgreSQL | PostgreSQL 17, managed high-availability cluster: one primary and two standbys in separate zones, one synchronous | System of record. The API uses the cluster's single read-write address, so a switch-over needs no configuration change |
 | Object storage | S3-compatible | Logo, product images, import files, backup dumps (separate bucket and account) |
 | Reverse proxy | Caddy | TLS, routing `/api` to `api` and everything else to `web`, security headers |
 
@@ -88,6 +88,8 @@ Details are in [11-deployment-operations.md](11-deployment-operations.md).
 | NFR-CAP | Single server sized for 10 users; database and API can be scaled up independently if needed |
 | NFR-OPS | Structured logs with request IDs, health endpoints, error tracking, nightly reconciliation |
 | NFR-MNT | Monorepo with shared contracts; dependency rules checked in CI; strict TypeScript |
+
+The database is a three-node cluster and survives one node failing without losing committed data (NFR-AVL-09). The transaction helper retries once when a connection drops or the database reports read-only during a switch-over; this is safe because every write command carries an idempotency key.
 
 Limit to state plainly: one application server has no automatic failover. If it fails, service is restored by rebuilding it from the image and configuration; data is safe in the managed database. This is the basis of the availability and restore-time targets in document 04 (99.0% of shop hours, restore within 4 hours), and it is a risk the client accepts in writing.
 
@@ -345,7 +347,7 @@ sequenceDiagram
     A->>Pay: record customer refund + allocation (if value > 0)
     A->>D: audit, idempotency row
     A->>D: COMMIT
-    A-->>W: 201 return (+ link to start replacement sale)
+    A-->>W: 201 return
 ```
 
 ### C.4 Reading with restricted fields

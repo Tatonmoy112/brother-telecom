@@ -38,7 +38,7 @@ Customers expect invoice numbers to run in order with no gaps, and two simultane
 - `POST /sales/preview` shows the number that would be used but never increments the counter; the confirmed invoice may carry a different number if another sale lands first, and the response says so.
 - `sales.invoice_no` is `UNIQUE`; so is every other code column.
 - Only the `invoice` counter is editable, by a user with `settings.manage`. The prefix must match `^[A-Z0-9-]+$`. Setting `next_value` is rejected if the resulting number already exists on a sale. The change is audited (ADR-0010).
-- The starting invoice number is set at cutover `[ASSUMED Q-15]`.
+- The starting invoice number is set at cutover.
 
 ## Consequences
 

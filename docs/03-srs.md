@@ -29,6 +29,7 @@ This document specifies exactly what the system must do. It is the home of every
 | FR-GEN-014 | Every record stores who created it and the exact time |
 | FR-GEN-015 | Lists are paged and sortable on the server. Default page size 25 |
 | FR-GEN-016 | **Δ C-06** Every document and master record has a human-readable code with its own prefix: `SUP-`, `CUS-`, `DEV-`, `PUR-`, `PAY-`, `RET-`, `SR-`, `ADJ-`, `VER-`, `OPN-`. Invoices use the configured prefix. A device code can never be mistaken for an invoice number |
+| FR-GEN-017 | Every field that takes an IMEI accepts input from a barcode scanner working as a keyboard: the digits arrive as fast keystrokes followed by Enter. Enter in such a field means "accept this IMEI" and never submits the whole form |
 
 ## 3. Access (`AUTH`)
 
@@ -66,7 +67,8 @@ stateDiagram-v2
     [*] --> InStock: Purchase or opening-stock import
     InStock --> Sold: Sale
     Sold --> InStock: Sale cancelled
-    Sold --> Quarantined: Customer return
+    Sold --> Quarantined: Customer return, held for inspection
+    Sold --> InStock: Customer return, good condition, back to stock
     InStock --> Quarantined: Quarantine
     Quarantined --> InStock: Release after inspection
     InStock --> WrittenOff: Write off
@@ -145,7 +147,7 @@ Header fields:
 | Mobile number | text | Yes | FR-GEN-007 |
 | Address | text | Yes | |
 | Purchase date | date | Yes | FR-GEN-004, FR-GEN-005 |
-| Bill number | text 1–60 | Yes | Unique for the supplier **Δ C-11** `[ASSUMED Q-11]` |
+| Bill number | text 1–60 | Yes | Unique for the supplier **Δ C-11** |
 
 Phone rows (one per physical device, at least one):
 
@@ -157,8 +159,8 @@ Phone rows (one per physical device, at least one):
 | RAM | pick or type | Yes | |
 | Colour | pick or type | Yes | |
 | Region | pick | Conditional **Δ C-17** | Shown and required only when more than one active variant matches the row's model, ROM, RAM and colour |
-| IMEI | 15 digits | Yes | FR-PUR-004 |
-| IMEI 2 | 15 digits | No `[ASSUMED Q-09]` | Same rules as IMEI |
+| IMEI | 15 digits, typed or scanned | Yes | FR-PUR-004 |
+| IMEI 2 | 15 digits | No | Same rules as IMEI |
 | Purchase rate | money | Yes | ≥ ৳0.01 |
 | Target price | money | Yes | > 0 |
 
@@ -173,7 +175,11 @@ Phone rows (one per physical device, at least one):
 | FR-PUR-007 | The purchase is paid in full in Cash at entry: one supplier payment equal to the total, dated the purchase date, allocated to this purchase |
 | FR-PUR-008 | On save, in one transaction: any new supplier and catalog items; the purchase with a `PUR-` number; one purchase line and one device per row (status In Stock, condition New, acquired = purchase date); a "Purchased / Received" device event per device; the supplier payment; audit entries |
 | FR-PUR-009 | The form shows a running summary: phone count, "Paid in Cash", purchase total. After saving, the user is taken to the purchase detail |
-| FR-PUR-010 | A posted purchase cannot be edited or deleted `[ASSUMED Q-24]` |
+| FR-PUR-010 | A posted purchase cannot be edited or deleted |
+| FR-PUR-016 | **Δ C-27** The New purchase page has a "Scan IMEI" field above the phone boxes, focused when the page opens. Each IMEI scanned (or typed and confirmed with Enter) opens a new "Phone N" box, as "Add phone" does, with that IMEI stored in the box's IMEI field. Focus then returns to the scan field |
+| FR-PUR-017 | At the moment of scanning the IMEI is checked: 15 digits and a valid check digit (`IMEI_INVALID`); not already in another box of this purchase; not already recorded in the system (`IMEI_EXISTS`, checked on the server at once). A failed scan opens no box and shows the reason beside the scan field. All checks run again when the purchase is saved |
+| FR-PUR-018 | A box opened by a scan has Brand, Model, ROM, RAM, Colour, Purchase rate and Target price empty. Each box after the first has a "Same as phone above" button that copies those seven values from the previous box. Nothing is copied unless the button is pressed |
+| FR-PUR-019 | Scanning while the cursor is in a box's own IMEI or IMEI 2 field fills that field and opens no new box. The page shows a running count of phones. "Add phone", manual typing and "Remove" work as before |
 
 ### 7.2 Purchase history and detail
 
@@ -194,7 +200,7 @@ Phone rows (one per physical device, at least one):
 |---|---|
 | FR-PUR-013 | A user with `inventory.adjust` can return a device that is In Stock or Quarantined to its original supplier. A device loaded as opening stock without a supplier cannot be returned to a supplier (`SUPPLIER_UNKNOWN`) |
 | FR-PUR-014 | On save: a supplier return with an `SR-` number (settlement Refund); a supplier refund payment allocated to it; device status Returned to Supplier; a "Returned to supplier" event |
-| FR-PUR-015 | **Δ C-10** If the refund is less than the device cost, the difference is recorded as a stock loss on the return date `[ASSUMED Q-04]` |
+| FR-PUR-015 | **Δ C-10** If the refund is less than the device cost, the difference is recorded as a stock loss on the return date |
 
 ## 8. Inventory (`INV`)
 
@@ -208,7 +214,7 @@ Phone rows (one per physical device, at least one):
 | FR-INV-010 | Device details: device code, IMEI 1, IMEI 2, brand, model, ROM / RAM, colour / region, model code, condition, warranty, target price, received date and age; with `cost.view` also supplier, the purchase or opening-stock batch it came from, acquisition cost and internal notes; timeline of events; linked sales (selling price; gross profit with `cost.view`) |
 | FR-INV-011 | Age in days = today − acquired date |
 | FR-INV-012 | A model is low stock when its count of In Stock devices ≤ the low-stock threshold |
-| FR-INV-013 | Global IMEI search: from 3 typed digits, match any part of IMEI 1 or IMEI 2 across all statuses the user may see; up to 7 results; selecting one opens device details |
+| FR-INV-013 | Global IMEI search: from 3 typed digits, match any part of IMEI 1 or IMEI 2 across all statuses the user may see; up to 7 results; selecting one opens device details. A full 15-digit entry followed by Enter, as a scanner sends it, opens that device directly when it exists and the user may see it |
 
 ### 8.1 Stock actions
 
@@ -223,7 +229,7 @@ Phone rows (one per physical device, at least one):
 |---|---|
 | FR-INV-014 | A user with `inventory.adjust` can apply a stock action with an adjustment date (FR-GEN-004 to 006) and a required reason (1–300 characters) |
 | FR-INV-015 | On save: an adjustment with an `ADJ-` number recording action, from, to, reason, user; device status change; device event |
-| FR-INV-016 | **Δ C-10** A write-off records a stock loss equal to the device cost. A recover records the reversal of that loss `[ASSUMED Q-04]` |
+| FR-INV-016 | **Δ C-10** A write-off records a stock loss equal to the device cost. A recover records the reversal of that loss |
 | FR-INV-017 | Adjustment history: Reference, Device, Action, Date, Reason, From → To |
 | FR-INV-018 | The stock action button is not offered for Sold or Returned to Supplier devices |
 
@@ -233,7 +239,7 @@ Phone rows (one per physical device, at least one):
 |---|---|
 | FR-INV-019 | A user with `inventory.adjust` can start a verification and enter IMEIs by scanning or pasting (separated by spaces, new lines, commas or semicolons) |
 | FR-INV-020 | The screen shows: Expected (In Stock devices), Matched, Missing (expected but not scanned) and Unexpected (scanned but not In Stock, with their actual status or "Not registered") |
-| FR-INV-021 | **Δ C-22** The session can be saved with its scans and results, reopened and printed `[ASSUMED Q-17]` |
+| FR-INV-021 | **Δ C-22** The session can be saved with its scans and results, reopened and printed |
 | FR-INV-022 | Verification never changes device status |
 
 ## 9. Customers (`CUS`)
@@ -241,7 +247,7 @@ Phone rows (one per physical device, at least one):
 | Field | Type | Required | Rule |
 |---|---|---|---|
 | Customer name | text 1–120 | Yes | Names may repeat |
-| Mobile | text | Yes **Δ C-01** | FR-GEN-007; unique among customers (`CUSTOMER_MOBILE_EXISTS`) `[ASSUMED Q-28]` |
+| Mobile | text | Yes **Δ C-01** | FR-GEN-007; unique among customers (`CUSTOMER_MOBILE_EXISTS`) |
 | Address | text ≤ 250 | Yes **Δ C-01** | |
 | Email | text | No | Basic email format when given |
 | Notes | text ≤ 500 | No | |
@@ -253,7 +259,7 @@ Phone rows (one per physical device, at least one):
 | FR-CUS-002 | Customer list: search by name, mobile, address; status filter; CSV export |
 | FR-CUS-003 | Customer profile: cards Net sales (sum of the net revenue of the customer's sales, §13.2) and Transactions; tabs Overview, Sales, and Payments (Owner). Staff see only sales they created, and totals computed from those |
 | FR-CUS-004 | An inactive customer cannot be chosen for a new sale |
-| FR-CUS-005 | The Owner can **redact** a customer on that person's request, giving a reason. Redaction clears the address, email and notes on the customer record, marks the record redacted and inactive, and keeps the name and mobile so the customer's invoices can still be found `[ASSUMED Q-26]` |
+| FR-CUS-005 | The Owner can **redact** a customer on that person's request, giving a reason. Redaction clears the address, email and notes on the customer record, marks the record redacted and inactive, and keeps the name and mobile so the customer's invoices can still be found |
 | FR-CUS-006 | A redacted customer cannot be chosen for a sale. If the person buys again, the Owner restores the record by entering the address again, which clears the redaction |
 | FR-CUS-007 | Redaction does not change issued invoices, which keep the details printed on them, and does not remove earlier audit entries or existing backups. The confirmation dialog says so in plain words. The audit entry for a redaction records which fields were cleared, not their former values |
 
@@ -281,7 +287,7 @@ Payment box:
 |---|---|
 | FR-SAL-001 | A user with `sales.create` can create a sale |
 | FR-SAL-002 | Each cascade level offers only values that exist among In Stock devices matching the levels above. An IMEI chosen in another row is not offered. Changing a level clears the levels below it |
-| FR-SAL-003 | Price per phone is typed, required, ≥ ৳0.01. It is not limited by cost or target price `[ASSUMED Q-06]` |
+| FR-SAL-003 | Price per phone is typed, required, ≥ ৳0.01. It is not limited by cost or target price |
 | FR-SAL-004 | A typed customer that does not exist is created with the sale. A typed mobile that belongs to another customer is refused (`CUSTOMER_MOBILE_EXISTS`, "Select their profile instead") |
 | FR-SAL-005 | The customer must be active and have name, valid mobile and address (`CUSTOMER_INCOMPLETE`) |
 | FR-SAL-006 | Subtotal = sum of prices. Total = subtotal − discount. The discount must be less than the subtotal (`DISCOUNT_TOO_LARGE`) |
@@ -295,10 +301,11 @@ Payment box:
 | FR-SAL-014 | Each sale stores snapshots taken at confirmation: customer name, mobile, address, email; business name, address, phone, logo, warranty text, terms; per line the device cost, description (`Model · ROM / Colour / Region / RAM`), IMEI 1 and warranty text |
 | FR-SAL-015 | Starting a sale from a device opens the form with that device selected |
 | FR-SAL-016 | If no device is In Stock, the form says so and offers "Record a purchase" to users with `purchase.create` |
+| FR-SAL-032 | **Δ C-26** The New sale page has a "Scan IMEI" field above the phone rows. Scanning the IMEI (either slot) of an In Stock device adds a row for it with Brand, Model, ROM, RAM, Colour and IMEI filled and the cursor in Price. A scan of a device that is not In Stock, is unknown, or is already on the form adds nothing and says why (`SCAN_NOT_IN_STOCK`). Choosing a phone through the lists (FR-SAL-002) is unchanged |
 
 ### 10.1a Outage sales
 
-Used only to enter sales that were written on paper while the system was unavailable (document 11 §11) `[ASSUMED Q-29]`.
+Used only to enter sales that were written on paper while the system was unavailable (document 11 §11).
 
 | ID | Requirement |
 |---|---|
@@ -340,7 +347,7 @@ stateDiagram-v2
 
 | ID | Requirement |
 |---|---|
-| FR-SAL-020 | The invoice shows, from the sale's snapshots: business name, address, phone, logo; "INVOICE", number, date, status; Bill To (name, mobile, address, email); Payment ("Cash", device count); lines (description, IMEI, warranty, quantity 1, price, discount, amount); Subtotal, Discount, Grand total, Paid, Refunded (if any); a payment history table when there has been a return or cancellation; warranty and terms; closing thanks line |
+| FR-SAL-020 | The invoice shows, from the sale's snapshots: business name, address, phone, logo; "INVOICE", number, date, status; Bill To (name, mobile, address, email); Payment ("Cash", device count; on a replacement sale also "Exchange credit (return RET-…)" and the Cash actually paid); lines (description, IMEI, warranty, quantity 1, price, discount, amount); Subtotal, Discount, Grand total, Paid, Refunded (if any); a payment history table when there has been a return or cancellation; warranty and terms; closing thanks line |
 | FR-SAL-021 | The invoice never shows cost, supplier, profit or internal notes |
 | FR-SAL-022 | The invoice can be printed (A4) and downloaded as PDF. Both have the same content. PDF text is selectable |
 | FR-SAL-023 | A cancelled sale's invoice remains viewable and shows "Cancelled" with the date and reason |
@@ -351,37 +358,60 @@ stateDiagram-v2
 |---|---|
 | FR-SAL-024 | Sales history: search by invoice, customer, mobile, model, IMEI; filter by status, date range; columns Invoice / customer, Date, Product / IMEI, Amount, Status. Sales Staff see only sales they created (row rule in 09) |
 | FR-SAL-025 | Sales CSV export needs Owner role |
-| FR-SAL-026 | Sale detail: cards Invoice total and status; Refunded and net revenue; Adjusted gross profit (`cost.view`); the invoice; Linked returns and exchanges (return, date, value, refund, replacement sale link or "Create linked sale"); a notice when the sale is a replacement |
+| FR-SAL-026 | Sale detail: cards Invoice total and status; Refunded and net revenue; Adjusted gross profit (`cost.view`); the invoice; Linked returns and exchanges (return, date, value, Cash refunded, exchange credit, replacement sale link); a notice when the sale is a replacement |
 
 ## 11. Returns, exchange, cancellation (`RET`)
 
 ### 11.1 Customer return
 
+The Owner inspects the phone before anything is recorded and takes it back only if satisfied. The system enforces no time limit.
+
 | Field | Type | Required | Rule |
 |---|---|---|---|
 | Device | pick | Yes | Lines of this sale not yet returned |
-| Verify physical IMEI | 15 digits | Yes | Must equal either IMEI recorded for the device, IMEI 1 or IMEI 2 (`IMEI_MISMATCH`). The system records which one was entered `[ASSUMED Q-27]` |
-| Return value | money | Yes | 0 < value ≤ line amount; if the line amount is 0 the value is 0 |
-| Return date | date | Yes | FR-GEN-004 to 006; ≥ sale date; ≥ the latest payment or return on this sale |
+| Verify physical IMEI | 15 digits, typed or scanned | Yes | Must equal either IMEI recorded for the device, IMEI 1 or IMEI 2 (`IMEI_MISMATCH`). The system records which one was entered |
+| Return value | money | Yes | Decided by the Owner. 0 < value ≤ line amount; if the line amount is 0 the value is 0 |
+| Condition | Good / Faulty / Damaged | Yes **Δ C-25** | |
+| Destination | Hold for inspection / Back to stock now | Yes **Δ C-25** | Default "Hold for inspection". "Back to stock now" is allowed only when the condition is Good (`RESTOCK_NOT_ALLOWED`) |
+| Return date | date | Yes | FR-GEN-004 to 006; ≥ sale date; ≥ the latest payment or return on this sale. Always today for an exchange |
 | Return reason | text 1–300 | Yes | |
-| Continue to a linked replacement sale | checkbox | No | |
+| Settlement | Refund / Exchange | Yes | "Exchange" opens §11.2 |
 
 | ID | Requirement |
 |---|---|
 | FR-RET-001 | A user with `sales.refund` can return one device from a sale whose status is Completed or Partially Returned |
 | FR-RET-002 | The device must be Sold and on a line of this sale that is not already returned (`LINE_NOT_RETURNABLE`) |
-| FR-RET-003 | The refund equals the return value and may not exceed the amount collected on the sale minus refunds already paid (`REFUND_EXCEEDS_COLLECTED`) |
-| FR-RET-004 | On save: a customer return with a `RET-` number; the sale line closed as returned; device → Quarantined with a "Customer return · Quarantined" event; sale status → Returned if every line is now returned, otherwise Partially Returned; a customer refund payment when the refund > 0 |
-| FR-RET-005 | **Δ** If the return value is less than the line amount, the difference is recorded as "return fee retained" `[ASSUMED Q-05]` |
+| FR-RET-003 | The return value may not exceed the amount collected on the sale (`REFUND_EXCEEDS_COLLECTED`). With settlement Refund, the whole return value is paid to the customer in Cash |
+| FR-RET-004 | On save: a customer return with a `RET-` number, its settlement, condition and destination; the sale line closed as returned; device → Quarantined (event "Customer return · Held for inspection") or → In Stock (event "Customer return · Back to stock"); sale status → Returned if every line is now returned, otherwise Partially Returned; with settlement Refund, a customer refund payment when the value > 0 |
+| FR-RET-005 | If the return value is less than the line amount, the difference is recorded as "return fee retained" |
 
 ### 11.2 Exchange
 
+**Δ C-24.** An exchange is one command. The return of §11.1 and a replacement sale are saved together, and only the difference changes hands.
+
+Extra fields when the settlement is Exchange:
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| Replacement phones | one or more rows, as on a sale (§10.1), by selection or scan | Yes | In Stock; not the phone being returned |
+| Price per phone | money | Yes | ≥ ৳0.01 |
+| Discount on the replacement | money | No | ≥ 0 and < replacement subtotal |
+
 | ID | Requirement |
 |---|---|
-| FR-RET-006 | A replacement sale is a normal sale (§10) created from a customer return and linked to it. A return can have at most one replacement sale (`EXCHANGE_UNAVAILABLE`) |
-| FR-RET-007 | Creating a replacement sale needs `sales.refund`. Its date is today and may not be before the return date |
-| FR-RET-008 | The refund for the return and the payment for the replacement are separate payments. No netting `[ASSUMED Q-03]` |
-| FR-RET-009 | **Δ C-09** A replacement sale cannot be cancelled. The screen states that it is reversed by returning its device |
+| FR-RET-006 | A user with `sales.refund` can exchange: the return and the replacement sale are saved in one transaction, or neither is. The replacement sale is made to the customer of the original sale, is dated today, and follows every sale rule of §10 |
+| FR-RET-007 | Settlement, where V is the return value and T the replacement total: the **exchange credit** is `min(V, T)`. If T > V the customer pays `T − V` in Cash (one sale receipt). If T < V the shop pays `V − T` in Cash (one customer refund). If T = V no payment is recorded |
+| FR-RET-008 | The dialog shows V, T and the difference with its direction ("Customer pays" or "Shop pays") before confirmation, and offers a preview of the replacement invoice. Previewing saves nothing |
+| FR-RET-009 | **Δ C-09** A replacement sale cannot be cancelled (`EXCHANGE_NOT_CANCELLABLE`). The screen states that it is reversed by returning its device. When such a device is returned, its return value may be paid out in Cash up to the amount collected on the replacement sale, where collected includes the exchange credit |
+| FR-RET-013 | The Daily Payment Summary shows only the Cash that changed hands in an exchange. The Sales Report shows the return and the replacement sale as two events |
+
+Worked examples (the customer returns a phone and the Owner agrees a return value of ৳9,000):
+
+| Replacement total | Exchange credit | Cash received | Cash refunded | Check: value = credit + refunded | Check: total = credit + received |
+|---|---|---|---|---|---|
+| 12,000 | 9,000 | 3,000 | 0 | 9,000 = 9,000 + 0 | 12,000 = 9,000 + 3,000 |
+| 7,000 | 7,000 | 0 | 2,000 | 9,000 = 7,000 + 2,000 | 7,000 = 7,000 + 0 |
+| 9,000 | 9,000 | 0 | 0 | 9,000 = 9,000 + 0 | 9,000 = 9,000 + 0 |
 
 ### 11.3 Sale cancellation
 
@@ -432,7 +462,7 @@ Used at go-live and afterwards for bulk loading. The file formats and the cutove
 | FR-MIG-003 | A real import is all-or-nothing per file: if any row fails, nothing is saved (`IMPORT_INVALID`) |
 | FR-MIG-004 | Opening stock is recorded as an **opening-stock batch**, not as a purchase. It creates devices that are In Stock with their cost, target price and original acquisition date. It creates no purchase and **no payment**, so reports of money paid are unaffected |
 | FR-MIG-005 | Each import is audited with the file name, file fingerprint, row count and user |
-| FR-MIG-006 | Each opening-stock row carries: brand, model, ROM, RAM, colour, optional region, IMEI 1, optional IMEI 2, acquisition cost (required, > 0), target price (required, > 0), acquisition date (optional; defaults to the stock-count date; may be earlier than it; not in the future) and supplier (optional `[ASSUMED Q-25]`). Every IMEI rule of FR-PUR-004 applies |
+| FR-MIG-006 | Each opening-stock row carries: brand, model, ROM, RAM, colour, optional region, IMEI 1, optional IMEI 2, acquisition cost (required, > 0), target price (required, > 0), acquisition date (optional; defaults to the stock-count date; may be earlier than it; not in the future) and supplier (optional). Every IMEI rule of FR-PUR-004 applies |
 | FR-MIG-007 | The system never invents a cost. A row without a cost is an error |
 | FR-MIG-008 | A file is identified by the fingerprint (SHA-256) of its content. A file that was already imported successfully is refused (`IMPORT_DUPLICATE`), so repeating an import cannot create stock twice |
 | FR-MIG-009 | Limits: file size 5 MB; 5,000 data rows per file. A larger stock is loaded as several files. Each file is saved in one transaction |
@@ -456,9 +486,10 @@ Example: `T = 101`, weights equal → `[51, 50]`. The shares always sum to `T`.
 |---|---|
 | Line amount | price − line discount |
 | Sale total | Σ line amount |
-| Collected | Σ sale receipts − Σ customer refunds for the sale |
+| Collected | Σ Cash receipts for the sale + exchange credit applied to it − Σ Cash refunds paid on it |
+| Exchange credit | In an exchange, the part of the return value that is set against the replacement sale instead of being paid out in Cash |
 | Return fee retained | line amount − return value, per return |
-| **Net revenue of a sale** | 0 if cancelled; otherwise total − Σ line amount of returned lines + Σ return fees retained. This equals **total − Σ return values refunded**, and equals the sum of the sale's financial events in §13.3 |
+| **Net revenue of a sale** | 0 if cancelled; otherwise total − Σ line amount of returned lines + Σ return fees retained. This equals **total − Σ return values** (a return value counts whether it was paid out in Cash or used as exchange credit), and equals the sum of the sale's financial events in §13.3 |
 | Cost of a sale | 0 if cancelled; otherwise Σ cost snapshot of lines not returned |
 | Gross profit of a sale | net revenue − cost |
 
@@ -475,7 +506,7 @@ Reports are built from dated events, so a return next month reduces next month's
 | Return fee retained | Return date | + (line amount − return value) | 0 | 0 |
 | Cancellation, per line | Cancellation date | − line amount | − cost snapshot | −1 |
 
-Return fees retained are part of net revenue and gross profit, and are also shown as their own line ("Return fees retained") in the Sales Report and Gross Profit report so the Owner can see them separately `[ASSUMED Q-05]`.
+Return fees retained are part of net revenue and gross profit, and are also shown as their own line ("Return fees retained") in the Sales Report and Gross Profit report so the Owner can see them separately.
 
 A cancellation reverses each sale line exactly once: a sale can have only one cancellation, and a cancelled sale cannot be returned or cancelled again.
 
@@ -490,7 +521,7 @@ A cancellation reverses each sale line exactly once: a sale can have only one ca
 
 Net revenue 10,000 = total 100,000 − refund 90,000. Gross profit 10,000. The phone is back in the shop (Quarantined) at its cost of 80,000.
 
-Stock loss events (reported separately from gross profit `[ASSUMED Q-04]`):
+Stock loss events (reported separately from gross profit):
 
 | Event | Date | Loss |
 |---|---|---|
@@ -525,7 +556,7 @@ All reports need `reports.view`. Common features:
 | FR-RPT-005 | Stock Summary | In Stock and Quarantined devices | Model / variant, Supplier, Source (purchase or opening-stock batch number), IMEI, Acquired, Age (days), Status, Acquisition cost, Target price | Acquired date, product, supplier, status | Three figures for the filtered rows: Available stock value, Quarantined stock value, Total held inventory value |
 | FR-RPT-006 | Stock Aging | In Stock devices | As above with Age band in place of Status | Acquired date, product, supplier | Available stock value of the filtered rows |
 | FR-RPT-007 | Purchase Report | Purchases | Purchase, Date, Supplier, Units, Total, Paid, Refunds | Date, supplier, product | Σ Total |
-| FR-RPT-008 | Sales Report | Financial events (§13.3) | Event date, Invoice, Customer, Product, IMEI, Event, Net revenue, Below target flag `[ASSUMED Q-06]` | Date, product, supplier | Σ net revenue |
+| FR-RPT-008 | Sales Report | Financial events (§13.3) | Event date, Invoice, Customer, Product, IMEI, Event, Net revenue, Below target flag | Date, product, supplier | Σ net revenue |
 | FR-RPT-009 | Gross Profit | Financial events | Event date, Invoice, Product, IMEI, Event, Net sales, Cost, Gross profit | Date, product, supplier | Σ gross profit; second card "Stock losses" for the period **Δ C-10** |
 | FR-RPT-010 | Daily Payment Summary | Payments | Date, Type, Reference, Received, Paid / refunded | Date, supplier | Payments received; payments made. **Δ C-15** Above the list: totals per day |
 
@@ -578,6 +609,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `IMEI_EXISTS` | 409 | This IMEI is already recorded. |
 | `IMEI_MISMATCH` | 422 | Verify the physical IMEI and return date. |
 | `DEVICE_NOT_AVAILABLE` | 409 | This device is no longer in stock. |
+| `SCAN_NOT_IN_STOCK` | 409 | This phone is not in stock, so it cannot be added. |
 | `DEVICE_DUPLICATED` | 422 | A device can appear only once per invoice. |
 | `INVALID_DEVICE_STATE` | 409 | This action is not available for the device's current status. |
 | `DISCOUNT_TOO_LARGE` | 422 | Discount must be less than the subtotal. |
@@ -585,7 +617,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `REFUND_EXCEEDS_LINE` | 422 | Refund exceeds the device's eligible net sale amount. |
 | `REFUND_EXCEEDS_COLLECTED` | 422 | Refund exceeds the invoice's remaining net collections. |
 | `REFUND_EXCEEDS_COST` | 422 | Return value cannot exceed acquisition cost. |
-| `EXCHANGE_UNAVAILABLE` | 409 | Exchange return is unavailable or already settled. |
+| `RESTOCK_NOT_ALLOWED` | 422 | Only a phone in good condition can go straight back to stock. |
 | `SALE_NOT_CANCELLABLE` | 409 | Only an unreturned completed sale can be cancelled. |
 | `EXCHANGE_NOT_CANCELLABLE` | 409 | A replacement sale is reversed by returning its device. |
 | `INVOICE_NUMBER_IN_USE` | 409 | Invoice number already exists. Choose a higher number. |
@@ -614,7 +646,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | Customer payment receipt page | Deferred with collections (**Δ C-08**) |
 | Paid / Partially Paid / Unpaid badges | Dropped until dues return (**Δ C-08**) |
 | "Walk-in customer" fallback | Dropped (**Δ C-08**) |
-| Custom attribute names; variant free-text attributes | Dropped `[ASSUMED Q-12]` |
+| Custom attribute names; variant free-text attributes | Dropped |
 | Bank transfer and Mobile wallet on a sale; payment details on refunds; the accepted-payment-methods setting; payment-method filters and columns (**Δ C-23**, which makes C-03, C-04 and C-16 no longer applicable) | Dropped from v1; listed as possible later in the BRD |
 | Account switching without password | Dropped |
 | Reset workspace | Dropped |

@@ -22,7 +22,7 @@ Related: [05-architecture.md](05-architecture.md), [06-database-design.md](06-da
 
 ### 2.1 Accounts
 
-- One account per person. No shared logins `[ASSUMED Q-16]`.
+- One account per person. No shared logins.
 - Each account has a unique login name (case-insensitive), a display name, a role (`owner` or `staff`), an active flag and a set of permissions (section 3).
 - There is no self-signup and no public registration page.
 - **Owner-managed accounts:** only a user with `users.manage` creates accounts, deactivates them and resets passwords.
@@ -51,7 +51,7 @@ Sessions are held on the server, not in a JWT, so deactivating a user or changin
 | Server storage | `sessions` row holding `HMAC-SHA-256(pepper, token)`, where the pepper is the secret `SESSION_TOKEN_PEPPER` held only in the API's environment, `user_id`, `created_at`, `last_seen_at`, `expires_at`, IP and user agent. The raw token is never stored |
 | Cookie | `__Host-bt_session`; `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain`. The name and attributes are constants in code. They cannot be changed by configuration, so a deployment mistake cannot drop the `__Host-` protections |
 | Pepper rotation | Replacing `SESSION_TOKEN_PEPPER` makes every stored session unreadable, which signs every user out. Done yearly, when a team member with access leaves, and after any suspected leak of the environment |
-| Idle timeout | 12 hours without a request `[ASSUMED Q-16]` |
+| Idle timeout | 12 hours without a request |
 | Absolute lifetime | 7 days, then login is required again |
 | Rotation | A new token is issued at login and after a password change |
 | Logout | Deletes the session row and clears the cookie |
@@ -183,7 +183,7 @@ Fields marked "hidden" are **absent from the API response**, not merely unrender
 | Device acquisition cost | Shown | Hidden | Hidden on device and inventory views (see note 1) |
 | Device supplier, purchase link | Shown | Hidden | Hidden on device and inventory views |
 | Device internal notes | Shown | Hidden | Hidden |
-| Device target price | Shown | Shown `[ASSUMED Q-23]` | Shown |
+| Device target price | Shown | Shown | Shown |
 | Device timeline events | All | Events without supplier or purchase references | Same as staff |
 | Device linked sales | All, with gross profit | Own sales only, no profit | Same as staff |
 | Device statuses In Stock, Sold, Quarantined | Shown | Shown | Shown |
@@ -194,7 +194,7 @@ Fields marked "hidden" are **absent from the API response**, not merely unrender
 | Sale line cost snapshot, adjusted gross profit | Shown | Hidden | Hidden |
 | Sale refunds and return records on own sales | Shown | Shown (amount and date) | Same |
 | Other staff's sales | Shown | Hidden | Hidden |
-| Customer name, mobile, address, email, notes | Shown | Shown, all customers `[ASSUMED Q-23]` | Shown |
+| Customer name, mobile, address, email, notes | Shown | Shown, all customers | Shown |
 | Customer ledger, payments, net sales across all staff | Shown | Hidden | Hidden |
 | Reports, dashboard figures | Shown | No access | No access |
 | Exports | All | Inventory (reduced columns), customer list | Same plus purchases (no cost) |
@@ -338,7 +338,7 @@ Rules:
 
 - **Minimisation:** only the fields in the confirmed forms are collected. No national ID, date of birth or card numbers. Every payment is recorded as Cash (C-23): the system stores no bank account, wallet or card details and no transaction references, and never talks to a payment provider.
 - **Retention:** financial documents and their customer snapshots are kept permanently, because invoices must stay reprintable. Customers are deactivated, never deleted.
-- **Redaction on request `[ASSUMED Q-26]`:** the Owner can redact a customer (SRS FR-CUS-005 to 007). What it does and does not do must be stated honestly to the client and to the person asking:
+- **Redaction on request:** the Owner can redact a customer (SRS FR-CUS-005 to 007). What it does and does not do must be stated honestly to the client and to the person asking:
 
   | Place | After redaction |
   |---|---|
@@ -346,7 +346,7 @@ Rules:
   | Issued invoices | Unchanged. The name, mobile, address and email printed on each invoice stay, because an invoice is a financial record that must remain reprintable |
   | Audit history | Earlier entries that show the old values stay; audit cannot be edited. The redaction entry itself holds no personal values |
   | CSV and Excel files exported earlier | Outside the system; the shop must delete its own copies |
-  | Backups | Still contain the data until they age out (30 days `[ASSUMED Q-20]`). A restore after a redaction must repeat the redaction; the runbook in document 11 says so |
+  | Backups | Still contain the data until they age out (30 days). A restore after a redaction must repeat the redaction; the runbook in document 11 says so |
 
   The system therefore does not claim to erase a person's data. If the client needs true erasure, invoice retention and the audit design have to change, which is a client decision.
 - **Logs:** application logs record IDs and codes, not names, mobiles, addresses or request bodies.

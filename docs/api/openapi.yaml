@@ -1109,11 +1109,11 @@ paths:
   "/inventory/sellable":
     get:
       operationId: api_inv_08
-      summary: "Options for the sale cascade. Parameters: brandId, modelId, storage, ram, color, exclude (device IDs). Returns the next level's options, or matching devices at the last level"
+      summary: "Options for the sale cascade. Parameters: brandId, modelId, storage, ram, color, exclude (device IDs), or imei alone for a scan (returns the one In Stock device with that IMEI in either slot, or SCAN_NOT_IN_STOCK). Returns the next level's options, or matching devices at the last level"
       tags: ["Inventory"]
       x-api-id: API-INV-08
       x-permission: "sales.create"
-      x-requirements: "FR-SAL-002"
+      x-requirements: "FR-SAL-002, FR-SAL-032"
       responses:
         "200":
           description: Success
@@ -1277,6 +1277,30 @@ paths:
               schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
+  "/devices/imei-check":
+    get:
+      operationId: api_inv_16
+      summary: "For the purchase scan field: is this IMEI well-formed and not yet recorded? Returns { \"valid\", \"available\" } and nothing else"
+      tags: ["Inventory"]
+      x-api-id: API-INV-16
+      x-permission: "purchase.create"
+      x-requirements: "FR-PUR-017"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+        - name: imei
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
   "/purchases":
     get:
       operationId: api_pur_01
@@ -1408,11 +1432,11 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: api_sal_03
-      summary: "Confirm a sale (also used for a replacement sale with exchangeReturnId, which needs sales.refund, and for an outage sale with outage, which needs role Owner)"
+      summary: "Confirm a sale (also used for an outage sale with outage, which needs role Owner)"
       tags: ["Sales"]
       x-api-id: API-SAL-03
       x-permission: "sales.create"
-      x-requirements: "FR-SAL-001 to 018, FR-SAL-027 to 031, FR-RET-006 to 008"
+      x-requirements: "FR-SAL-001 to 018, FR-SAL-027 to 031"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1568,25 +1592,58 @@ paths:
               schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
-  "/returns/{id}":
+  "/sales/{id}/exchange":
     parameters:
       - name: id
         in: path
         required: true
         schema: { type: string, format: uuid }
-    get:
+    post:
       operationId: api_ret_03
-      summary: "A customer return, with whether a replacement sale exists"
+      summary: "Return one line and sell replacement phones in one transaction; only the difference is paid"
       tags: ["Returns and cancellation"]
       x-api-id: API-RET-03
       x-permission: "sales.refund"
-      x-requirements: "FR-RET-006"
+      x-requirements: "FR-RET-006 to 009, FR-RET-013"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExchangeRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExchangeSettlement" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/{id}/exchange/preview":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_ret_04
+      summary: "Validate an exchange and return the settlement and the replacement invoice; saves nothing"
+      tags: ["Returns and cancellation"]
+      x-api-id: API-RET-04
+      x-permission: "sales.refund"
+      x-requirements: "FR-RET-008"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ExchangeRequest" }
       responses:
         "200":
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/ExchangeSettlement" }
         default:
           $ref: "#/components/responses/Problem"
   "/payments":
@@ -2093,7 +2150,6 @@ components:
               deviceId: { type: string, format: uuid }
               priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
         discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
-        exchangeReturnId: { type: [string, "null"], format: uuid }
         outage:
           description: Owner only. Enters a sale written on paper during an outage, with its real date.
           type: object
@@ -2169,13 +2225,61 @@ components:
     CustomerReturnRequest:
       type: object
       additionalProperties: false
-      required: [saleLineId, verifyImei, valueMinor, returnedOn, reason]
+      required: [saleLineId, verifyImei, valueMinor, returnedOn, condition, restock, reason]
       properties:
         saleLineId: { type: string, format: uuid }
         verifyImei: { $ref: "#/components/schemas/Imei" }
         valueMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0 }
         returnedOn: { $ref: "#/components/schemas/BusinessDate" }
+        condition: { type: string, enum: [good, faulty, damaged] }
+        restock: { type: boolean, description: Back to stock now; allowed only when condition is good. }
         reason: { type: string, minLength: 1, maxLength: 300 }
+    ExchangeRequest:
+      type: object
+      additionalProperties: false
+      required: [return, replacement]
+      properties:
+        return:
+          type: object
+          additionalProperties: false
+          required: [saleLineId, verifyImei, valueMinor, condition, restock, reason]
+          properties:
+            saleLineId: { type: string, format: uuid }
+            verifyImei: { $ref: "#/components/schemas/Imei" }
+            valueMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0 }
+            condition: { type: string, enum: [good, faulty, damaged] }
+            restock: { type: boolean }
+            reason: { type: string, minLength: 1, maxLength: 300 }
+        replacement:
+          type: object
+          additionalProperties: false
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              minItems: 1
+              maxItems: 50
+              items:
+                type: object
+                required: [deviceId, priceMinor]
+                properties:
+                  deviceId: { type: string, format: uuid }
+                  priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
+            discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
+    ExchangeSettlement:
+      type: object
+      required: [settlement, invoice]
+      properties:
+        settlement:
+          type: object
+          required: [returnValueMinor, replacementTotalMinor, exchangeCreditMinor, customerPaysMinor, shopPaysMinor]
+          properties:
+            returnValueMinor: { $ref: "#/components/schemas/Money" }
+            replacementTotalMinor: { $ref: "#/components/schemas/Money" }
+            exchangeCreditMinor: { $ref: "#/components/schemas/Money" }
+            customerPaysMinor: { $ref: "#/components/schemas/Money" }
+            shopPaysMinor: { $ref: "#/components/schemas/Money" }
+        invoice: { $ref: "#/components/schemas/InvoiceDocument" }
     CancelSaleRequest:
       type: object
       additionalProperties: false

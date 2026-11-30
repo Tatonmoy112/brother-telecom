@@ -9,7 +9,7 @@ We have designed your system from the demo you approved. This sheet asks you to 
 1. The rules you have already told us.
 2. What the system will and will not do.
 3. What is different from the demo.
-4. 30 points where we had to assume what you want.
+4. 30 decisions made on your behalf, and 1 still open.
 
 Please tick, or write what you want instead, and sign the last page. You can also answer by message; we will record it.
 
@@ -91,6 +91,10 @@ While turning the demo into a real system we changed these things. Most make the
 | C-09 | A replacement sale made in an exchange cannot be cancelled. To undo it, return its phone. The screen now explains this |
 | C-17 | If two products differ only by region, the purchase form asks which region |
 | C-21 | If the next invoice number is set to one already used, Settings refuses it at once. In the demo the next sale failed instead |
+| C-24 | An exchange is done in one step and the customer pays only the difference. The demo refunded the old phone in full and then took full payment for the new one |
+| C-25 | When a phone comes back, the Owner records its condition. A phone in good condition can go straight back to stock; otherwise it is held for inspection. The demo always held it |
+| C-26 | On New sale you can scan a phone's IMEI to add it, as well as choosing it from the lists |
+| C-27 | On New purchase each scan of an IMEI opens a new phone box with the IMEI already in it. A "Same as phone above" button copies the other details |
 
 **New in reports**
 
@@ -115,31 +119,27 @@ While turning the demo into a real system we changed these things. Most make the
 |---|---|
 | I accept these changes | ☐ All ☐ All except numbers: ________________ |
 
-## 4. Points where we had to assume (30)
+## 4. Decisions made on your behalf: please confirm (30)
 
-For each one, the third column is what we will build if you do not tell us otherwise. The reason behind each question is in the project's decision log.
+These points came up while designing the system. The project owner answered them for you. The third column is what we will build. Tick Accept, or write what you want instead.
 
 ### Critical (9)
 
-Needed first. These change how your invoices, money reports and opening stock work. We cannot fix the database design until they are answered.
-
-| No. | Question | If you do not choose, we will build | Your decision |
+| No. | Question | What we will build | Your decision |
 |---|---|---|---|
-| Q-01 | Should invoices show VAT or any tax? Is a BIN or Mushak invoice format required? | No tax in v1. Invoice layout as the demo | ☐ Accept ☐ Instead: ________________ |
-| Q-02 | Is there a time limit for customer returns? May staff process returns, or only the Owner? | No enforced window; Owner only | ☐ Accept ☐ Instead: ________________ |
-| Q-03 | In an exchange, how is a price difference settled? Can a replacement sale be cancelled? | Same as the demo. A replacement sale is reversed only by returning its device | ☐ Accept ☐ Instead: ________________ |
+| Q-01 | Should invoices show VAT or any tax? Is a BIN or Mushak invoice format required? | No tax or VAT on invoices | ☐ Accept ☐ Instead: ________________ |
+| Q-02 | Is there a time limit for customer returns? May staff process returns, or only the Owner? | Owner only. The Owner checks the phone first and takes it back only if satisfied. No time limit is enforced. The Owner records the condition, and a phone in good condition may go straight back to stock (C-25) | ☐ Accept ☐ Instead: ________________ |
+| Q-03 | In an exchange, how is a price difference settled? Can a replacement sale be cancelled? | One step. The return value is taken off the replacement's price; the customer pays the difference in Cash, or receives it if the replacement costs less (C-24). A replacement sale still cannot be cancelled | ☐ Accept ☐ Instead: ________________ |
 | Q-04 | Should written-off phones and supplier refunds below cost appear as losses in profit reporting? | Yes: a separate "Stock losses" figure in the Gross Profit report. Gross profit on sales is unchanged | ☐ Accept ☐ Instead: ________________ |
-| Q-05 | When a returned phone is refunded for less than the customer paid, how is the kept amount reported? | The return reverses the line's revenue and cost in full; the kept amount is reported as "Return fees retained" | ☐ Accept ☐ Instead: ________________ |
+| Q-05 | When a returned phone is refunded for less than the customer paid, how is the kept amount reported? | The Owner decides the refund amount, up to what was paid for the phone. The amount the shop keeps is shown as "Return fees retained" | ☐ Accept ☐ Instead: ________________ |
 | Q-13 | Is existing stock loaded at go-live, and what data exists for it (IMEI, supplier, cost)? | Yes, by Excel template, recorded as one "opening stock" purchase per supplier | ☐ Accept ☐ Instead: ________________ |
 | Q-14 | Are past sales or the existing customer list imported? | No past sales. Customer list optional, by CSV | ☐ Accept ☐ Instead: ________________ |
-| Q-15 | What invoice prefix and starting number apply at go-live? | Client supplies; otherwise BT-01001 as the demo | ☐ Accept ☐ Instead: ________________ |
+| Q-15 | What invoice prefix and starting number apply at go-live? | Prefix BT, starting at 01001, unless the client supplies another before cutover | ☐ Accept ☐ Instead: ________________ |
 | Q-25 | For phones already in stock at go-live, what if the original supplier or the cost is not known? | Cost is required for every phone (the Owner's best documented figure). Supplier may be left empty; such a phone cannot be returned to a supplier through the system | ☐ Accept ☐ Instead: ________________ |
 
-### High (14)
+### High (13)
 
-Needed before we build the screen or rule concerned.
-
-| No. | Question | If you do not choose, we will build | Your decision |
+| No. | Question | What we will build | Your decision |
 |---|---|---|---|
 | Q-06 | What is the target price: a minimum the staff may not go below, or guidance? | Guidance only. Staff see it. The Sales report flags sales below target for the Owner | ☐ Accept ☐ Instead: ________________ |
 | Q-08 | Which fields are required for a customer, a supplier and a variant? | Customer and supplier: name, mobile, address always required. Variant: ROM, RAM, colour required; region optional | ☐ Accept ☐ Instead: ________________ |
@@ -147,21 +147,19 @@ Needed before we build the screen or rule concerned.
 | Q-10 | Is warranty a period per phone, or only the text printed on the invoice? | Shop-wide warranty text from settings, copied onto each sale | ☐ Accept ☐ Instead: ________________ |
 | Q-11 | Must a supplier's bill number be unique? | Unique per supplier | ☐ Accept ☐ Instead: ________________ |
 | Q-16 | How many people use the system, and do they share a computer? | Up to 10 named accounts, no shared logins, 12-hour idle timeout | ☐ Accept ☐ Instead: ________________ |
-| Q-18 | Which printers are used: A4 only, or thermal receipt printers too? | A4 and PDF only, as the demo | ☐ Accept ☐ Instead: ________________ |
-| Q-19 | Must the system work without internet? | No. Online only, with a clear "connection lost" state and safe retry | ☐ Accept ☐ Instead: ________________ |
-| Q-20 | How much data loss and downtime is acceptable, how long are backups kept, and who is alerted? | Lose at most 15 minutes of data; restore within 4 hours; 30-day backups; alerts to Owner and developer | ☐ Accept ☐ Instead: ________________ |
-| Q-21 | Who owns the hosting account and domain, and what is the monthly budget? | Client-owned accounts; one small server plus managed database | ☐ Accept ☐ Instead: ________________ |
+| Q-18 | Which printers are used: A4 only, or thermal receipt printers too? | A4 invoice and PDF only, through the browser's print dialog to any printer installed on the computer, by cable or Bluetooth. No thermal receipt layout | ☐ Accept ☐ Instead: ________________ |
+| Q-19 | Must the system work without internet? | Online only, with the paper outage procedure. A barcode scanner in keyboard mode is supported wherever an IMEI is entered; on New purchase each scan opens a phone box (C-27), on New sale each scan adds the phone (C-26) | ☐ Accept ☐ Instead: ________________ |
+| Q-20 | How much data loss and downtime is acceptable, how long are backups kept, and who is alerted? | Database: one primary and two synchronised standbys with automatic switch-over. Backups unchanged: at most 15 minutes of data lost, restore within 4 hours, 30 days kept, alerts to Owner and developer. One application server | ☐ Accept ☐ Instead: ________________ |
 | Q-26 | When a customer asks for their personal details to be removed, what must happen, and how long must invoices be kept? | The customer record is redacted (address, email and notes cleared, record made inactive). Issued invoices, audit history and existing backups keep their copies | ☐ Accept ☐ Instead: ________________ |
 | Q-28 | Can two customers share one mobile number (for example family members)? | No. One customer per mobile number | ☐ Accept ☐ Instead: ________________ |
 | Q-29 | After an internet or system outage, may the Owner enter the sales that were written on paper, with the date they really happened? | Yes. Owner only, up to 7 days back, with the paper invoice number and a reason, recorded in the audit history | ☐ Accept ☐ Instead: ________________ |
-| Q-30 | After go-live, who owns the hosting and domain accounts, who receives alerts, who checks backups, who handles incidents, and what are the warranty and support terms? | Client owns the accounts and pays hosting; the developer receives alerts and handles incidents during an agreed warranty period; terms are written into the contract | ☐ Accept ☐ Instead: ________________ |
+| Q-30 | After go-live, who owns the hosting and domain accounts, who receives alerts, who checks backups, who handles incidents, and what are the warranty and support terms? | Default accepted in principle. The warranty length, fees and named contacts are still to be written into the contract (Part D, O-06) | ☐ Accept ☐ Instead: ________________ |
 
-### Normal (7)
+### Normal (8)
 
-Small points. Needed before you test the system.
-
-| No. | Question | If you do not choose, we will build | Your decision |
+| No. | Question | What we will build | Your decision |
 |---|---|---|---|
+| Q-07 | For Bank transfer and Mobile wallet, should the provider and transaction ID be recorded? | Not needed. Every sale, purchase and refund is Cash (D-15, C-23) | ☐ Accept ☐ Instead: ________________ |
 | Q-24 | May the Owner edit or void a purchase entered by mistake? | No edit. Same as the demo | ☐ Accept ☐ Instead: ________________ |
 | Q-12 | Are attribute lists needed beyond ROM, RAM, colour and region? | No. The custom-attribute setting is dropped | ☐ Accept ☐ Instead: ________________ |
 | Q-17 | Should stock-verification results be saved with a discrepancy report? Does the shop buy used phones or accept trade-ins? | Verification sessions are saved. No used phones or trade-ins in v1 | ☐ Accept ☐ Instead: ________________ |
@@ -170,19 +168,27 @@ Small points. Needed before you test the system.
 | Q-27 | When a phone is returned, may either of its IMEIs be used to confirm it is the right phone? | Yes, either recorded IMEI is accepted, and the system records which one was used | ☐ Accept ☐ Instead: ________________ |
 | Q-31 | Are these limits acceptable: at most 200 phones on one purchase and 50 on one sale; at most 5,000 phones in one opening-stock file; passwords of at least 10 characters; an account locked for 15 minutes after 5 wrong passwords; automatic sign-out after 12 hours without use? | As listed | ☐ Accept ☐ Instead: ________________ |
 
+## 4a. Still open: we need your answer (1)
+
+We cannot decide these for you. The third column is what we will assume until you answer.
+
+| No. | Question | Until you answer, we assume | Your answer |
+|---|---|---|---|
+| Q-21 | Who owns the hosting account and domain, and what is the monthly budget? | Client-owned accounts; one small server plus managed database | ________________ |
+
 ## 5. Three things we ask you to acknowledge
 
 These are consequences of choices already made. We want you to know them.
 
 | | Statement | Initial |
 |---|---|---|
-| 1 | **One server.** The system runs on one server. If it fails, the shop cannot use the system until it is rebuilt, which can take up to 4 hours. Your data is not lost. During that time you trade from the paper book. A second server with automatic takeover is possible at a higher monthly cost | ______ |
+| 1 | **What is protected and what is not.** Your data is kept on three databases that copy each other, so if one fails the system carries on within about 2 minutes and nothing is lost. This costs about three times as much as one database. The program itself runs on one server: if that server fails, the shop cannot use the system until it is rebuilt, which can take up to 4 hours. During that time you trade from the paper book. A second server with automatic takeover is possible at a higher monthly cost | ______ |
 | 2 | **Staff who enter purchases** see the names, mobile numbers and addresses of your suppliers, and the prices of the purchases they enter. Staff who only sell see none of this | ______ |
 | 3 | **Removing a customer's details** clears them from the customer list, but invoices already issued keep the name, mobile and address printed on them, because an invoice is a financial record | ______ |
 
 ## Signature
 
-I have read this sheet. Where I ticked Accept or Yes, or left a row in section 4 empty, the team may build what is written.
+I have read this sheet. Where I ticked Accept or Yes, the team may build what is written. Where I wrote something else, the team will tell me the effect on cost and time before building it.
 
 | | |
 |---|---|

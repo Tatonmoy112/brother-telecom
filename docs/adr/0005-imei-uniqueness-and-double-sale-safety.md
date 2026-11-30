@@ -41,7 +41,7 @@ Isolation is READ COMMITTED. A lost race returns HTTP 409 "device is no longer i
 
 **Bad**
 - IMEIs are a join away from `devices`; list queries need the join or a view.
-- A mistyped IMEI cannot be fixed by editing the row, because rows are immutable. Correction goes through a supplier return or write-off of the wrong device and a new entry. `[ASSUMED Q-24]`
+- A mistyped IMEI cannot be fixed by editing the row, because rows are immutable. Correction goes through a supplier return or write-off of the wrong device and a new entry.
 - Sales of many phones hold several row locks for the length of the transaction; bounded by invoice size.
 
 ## Alternatives considered

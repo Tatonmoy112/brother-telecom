@@ -27,7 +27,7 @@ Development starts when these are passed.
 
 No gate has been signed yet. With one developer (decision D-13) the same person wrote the documents and would sign P2 to P4, which is a weak check. The compensating steps: the owner reads documents 04, 09, 10, 11, 12, 13 and the ADRs end to end before signing P3 and P4 (open item O-08 in document 14), and the external design review of 2026-11-30 stands as the independent review of P2 to P4. The client signs P1, P5 and P6 through the sign-off sheet.
 
-**M0 starts now (decision D-14).** It builds no business behaviour, so it does not wait for the client. Two things do wait: the database schema is not frozen, and no business module (M1 onward) starts, until the nine Critical questions in document 14 are answered and P4 is signed.
+**M0 starts now (decision D-14).** It builds no business behaviour, so it does not wait for the client. On 2026-11-30 the project owner closed every client question except Q-21 (hosting and budget) on the client's behalf (decision D-21), so the database schema can be frozen at the end of M0 and M1 can follow. The client's own signature on the sign-off sheet is still outstanding: anything the client changes after that point is rework, and is handled as a change request with its cost stated (RISK-17).
 
 ## 3. Milestones
 
@@ -141,8 +141,8 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `sales`: customer return with refund, exchange link, cancellation with refund and stock restore. `purchasing`: supplier return with refund. `inventory`: adjustments (quarantine, release, write off, recover), stock verification sessions. Tables `customer_returns`, `sale_cancellations`, `supplier_returns`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` |
-| Web | Return dialog with IMEI verification; exchange flow into a linked new sale; cancel-sale dialog; stock action and supplier-return dialogs; Adjustments tab; Stock verification tab; linked returns on the sale detail; optional payment detail fields on refunds |
+| API | `sales`: customer return with refund, condition and destination; one-step exchange settling the difference; cancellation with refund and stock restore. `purchasing`: supplier return with refund. `inventory`: adjustments (quarantine, release, write off, recover), stock verification sessions. Tables `customer_returns`, `sale_cancellations`, `supplier_returns`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` |
+| Web | Return dialog with IMEI verification; exchange step inside the return dialog with settlement summary and invoice preview; cancel-sale dialog; stock action and supplier-return dialogs; Adjustments tab; Stock verification tab; linked returns on the sale detail; optional payment detail fields on refunds |
 | Tests | FR-RET, FR-SAL (cancellation), FR-PUR (supplier return) and FR-INV (adjustments, verification) requirements; every allowed and every forbidden device and sale status transition; refund limits; date ordering rules; Owner-only enforcement |
 
 ### M6 Reports and dashboard
@@ -159,7 +159,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 |---|---|
 | Quality | Load test on production-sized data against the NFR-PERF and NFR-CAP targets; full concurrency suite; accessibility pass; cross-browser pass; security review against [09-security.md](09-security.md); dependency audit |
 | Migration | Import screens and templates for suppliers, catalog, customers and opening stock with dry run and error report ([12-data-migration-cutover.md](12-data-migration-cutover.md)); rehearsal with the client's real files |
-| Operations | Production environment; backups; alerts tested; restore drill; rollback rehearsal ([11-deployment-operations.md](11-deployment-operations.md)) |
+| Operations | Production environment; backups; alerts tested; restore drill; database switch-over drill; rollback rehearsal ([11-deployment-operations.md](11-deployment-operations.md)) |
 
 Exit: every NFR in document 04 has a measured result; the restore drill met the recovery time; the rollback was rehearsed; no open Critical or High defect.
 
@@ -239,11 +239,11 @@ Probability and impact: Low, Medium, High.
 | RISK-10 | Data loss or long outage after go-live | Low | High | Point-in-time recovery, nightly off-site dumps, tested restore, pre-release snapshots |
 | RISK-11 | Profit figures change compared with the demo because write-offs and retained refunds are now reported (Q-04, Q-05) | Medium | Low | Shown as separate lines so gross profit on sales stays comparable; explained at the M6 review |
 | RISK-12 | The one developer becomes unavailable (illness, other work) | Medium | Medium | Code review by a second person on everything; documents kept current; pipeline and runbooks written down |
-| RISK-13 | Estimates are too low for returns and exchange, the most intricate rules | Medium | Medium | M5 has three weeks; rules are already specified and tested in the demo; M7 holds contingency |
+| RISK-13 | Estimates are too low for returns and exchange, the most intricate rules | Medium | Medium | M5 has the longest range; the exchange settlement is new (not in the demo) and has worked examples and invariants to test against; contingency is separate |
 | RISK-14 | Staff resist the change or enter data inconsistently | Medium | Medium | Screens keep the demo's confirmed layout; training on staging; one-page guides; developer on site or on call on day 0 |
 | RISK-15 | Hosting account, domain or budget not arranged in time (Q-21) | Medium | Medium | Raised at P5; staging runs on the developer's account until the client's is ready |
 | RISK-16 | One person writes, tests and reviews everything, so errors of understanding are not caught | High | High | Controls in section 5.1: tests written first from the documents, automated review on every pull request, client review each milestone, a second external design review before M4 |
-| RISK-17 | The client signs the sign-off sheet late, so the schema cannot be frozen at the end of M0 | High | Medium | M0 does not depend on it. The sheet is sent before M0 starts. If the nine Critical answers are still missing when M0 ends, M1 (access and settings, which they do not affect) proceeds and M2 onward waits |
+| RISK-17 | The client, on reading the sign-off sheet, disagrees with an answer the owner gave on their behalf, after the schema is frozen or a module is built | Medium | High | Send the sheet before M0 ends; the three largest decisions (Cash only, one-step exchange, three-node database) are stated first and in plain words; a disagreement becomes a change request with its cost and delay stated before any rework |
 | RISK-18 | The planning range for one developer is wrong | High | Medium | Re-baseline at the end of M1 from measured pace; report the measured figure to the client; contingency is separate and visible |
 
 The risk list is reviewed at every milestone review.
@@ -256,7 +256,7 @@ The risk list is reviewed at every milestone review.
 - Defects against the signed requirements are fixed without charge for an agreed warranty period.
 - Change requests are estimated separately.
 
-The software is not finished when the deployment succeeds. These points are agreed in writing before the M8 go or no-go `[ASSUMED Q-30]`:
+The software is not finished when the deployment succeeds. These points are agreed in writing before the M8 go or no-go:
 
 | Point | To agree | Default until agreed |
 |---|---|---|

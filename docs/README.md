@@ -107,7 +107,9 @@ NFR categories (`<CAT>`): `PERF`, `AVL`, `SEC`, `USE`, `CAP`, `OPS`, `MNT`.
 | Invoice | The customer-facing document of a sale. One sale has one invoice number |
 | Snapshot | A copy of customer, business and cost details stored on the sale at confirmation, so later edits do not change old invoices |
 | Customer return | A sold device comes back and the customer is refunded |
-| Exchange | A customer return followed by a new, separately paid sale linked to it |
+| Exchange | A customer return and a replacement sale recorded together. The return value is taken off the replacement's price and only the difference is paid in Cash |
+| Exchange credit | The part of a return value set against the replacement sale in an exchange, instead of being paid out |
+| Standby database | A copy of the database kept in step with the main one, which takes over if the main one fails. It is not a backup |
 | Cancellation | Reversal of a whole sale that has had no returns; stock is restored and the payment refunded |
 | Poisha | 1/100 of a taka. All money is stored as whole poisha |
 | Owner | Full-access role |

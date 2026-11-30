@@ -280,7 +280,6 @@ components:
               deviceId: { type: string, format: uuid }
               priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
         discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
-        exchangeReturnId: { type: [string, "null"], format: uuid }
         outage:
           description: Owner only. Enters a sale written on paper during an outage, with its real date.
           type: object
@@ -356,13 +355,70 @@ components:
     CustomerReturnRequest:
       type: object
       additionalProperties: false
-      required: [saleLineId, verifyImei, valueMinor, returnedOn, reason]
+      required: [saleLineId, verifyImei, valueMinor, returnedOn, condition, restock, reason]
       properties:
         saleLineId: { type: string, format: uuid }
         verifyImei: { $ref: "#/components/schemas/Imei" }
         valueMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0 }
         returnedOn: { $ref: "#/components/schemas/BusinessDate" }
+        condition: { type: string, enum: [good, faulty, damaged] }
+        restock:
+          { type: boolean, description: Back to stock now; allowed only when condition is good. }
         reason: { type: string, minLength: 1, maxLength: 300 }
+    ExchangeRequest:
+      type: object
+      additionalProperties: false
+      required: [return, replacement]
+      properties:
+        return:
+          type: object
+          additionalProperties: false
+          required: [saleLineId, verifyImei, valueMinor, condition, restock, reason]
+          properties:
+            saleLineId: { type: string, format: uuid }
+            verifyImei: { $ref: "#/components/schemas/Imei" }
+            valueMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0 }
+            condition: { type: string, enum: [good, faulty, damaged] }
+            restock: { type: boolean }
+            reason: { type: string, minLength: 1, maxLength: 300 }
+        replacement:
+          type: object
+          additionalProperties: false
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              minItems: 1
+              maxItems: 50
+              items:
+                type: object
+                required: [deviceId, priceMinor]
+                properties:
+                  deviceId: { type: string, format: uuid }
+                  priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
+            discountMinor:
+              { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
+    ExchangeSettlement:
+      type: object
+      required: [settlement, invoice]
+      properties:
+        settlement:
+          type: object
+          required:
+            [
+              returnValueMinor,
+              replacementTotalMinor,
+              exchangeCreditMinor,
+              customerPaysMinor,
+              shopPaysMinor,
+            ]
+          properties:
+            returnValueMinor: { $ref: "#/components/schemas/Money" }
+            replacementTotalMinor: { $ref: "#/components/schemas/Money" }
+            exchangeCreditMinor: { $ref: "#/components/schemas/Money" }
+            customerPaysMinor: { $ref: "#/components/schemas/Money" }
+            shopPaysMinor: { $ref: "#/components/schemas/Money" }
+        invoice: { $ref: "#/components/schemas/InvoiceDocument" }
     CancelSaleRequest:
       type: object
       additionalProperties: false

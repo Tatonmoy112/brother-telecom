@@ -234,7 +234,7 @@ UQ `(model_id, lower(storage), lower(ram), lower(color), lower(region))`.
 | code | text | no | UQ, `DEV-…` |
 | variant_id | uuid | no | FK variants |
 | source | text | no | `purchase`, `opening_stock` |
-| supplier_id | uuid | yes | FK suppliers. Copied from the purchase for fast filtering; never changes. May be null only for opening stock whose supplier is unknown `[ASSUMED Q-25]` |
+| supplier_id | uuid | yes | FK suppliers. Copied from the purchase for fast filtering; never changes. May be null only for opening stock whose supplier is unknown |
 | purchase_id | uuid | yes | FK purchases; set when `source = 'purchase'` |
 | opening_batch_id | uuid | yes | FK import_batches; set when `source = 'opening_stock'` |
 | cost_minor | bigint | no | `CHECK (> 0)` |
@@ -267,7 +267,7 @@ PK `(device_id, slot)`. Partial search uses an explicit trigram index: `CREATE I
 |---|---|---|---|
 | device_id | uuid | no | FK devices |
 | event_on | date | no | business date |
-| type | text | no | `purchased`, `opening_stock`, `sold`, `sale_cancelled`, `customer_return`, `quarantined`, `released`, `written_off`, `recovered`, `returned_to_supplier` |
+| type | text | no | `purchased`, `opening_stock`, `sold`, `sale_cancelled`, `customer_return` (to `quarantined` or, when restocked, to `in_stock`), `quarantined`, `released`, `written_off`, `recovered`, `returned_to_supplier` |
 | from_status | text | yes | null for `purchased` and `opening_stock` |
 | to_status | text | no | |
 | ref_type | text | no | `purchase`, `import_batch`, `sale`, `customer_return`, `supplier_return`, `adjustment`, `sale_cancellation` |
@@ -375,11 +375,12 @@ Index `(purchased_on)`, `(supplier_id, purchased_on)`.
 | discount_minor | bigint | no | `CHECK (>= 0 and discount_minor < subtotal_minor)` |
 | total_minor | bigint | no | `CHECK (total_minor = subtotal_minor − discount_minor)` |
 | status | text | no | `completed`, `partially_returned`, `returned`, `cancelled` |
-| exchange_of_return_id | uuid | yes | FK customer_returns; **UQ** where not null |
+| exchange_of_return_id | uuid | yes | FK customer_returns; **UQ** where not null. Set on the replacement sale of an exchange |
+| exchange_credit_minor | bigint | no | default 0. The part of the return value set against this sale instead of paid in Cash. `CHECK (exchange_credit_minor >= 0 and exchange_credit_minor <= total_minor)`; `CHECK (exchange_credit_minor = 0 or exchange_of_return_id is not null)` |
 | paper_invoice_no | text | yes | Outage sales only. **UQ** where not null |
 | outage_reason | text | yes | Outage sales only; `CHECK ((paper_invoice_no is null) = (outage_reason is null))` |
 | due_date | date | yes | reserved; `CHECK (due_date is null)` in v1 |
-| tax_minor | bigint | no | default 0; reserved `[ASSUMED Q-01]` |
+| tax_minor | bigint | no | default 0; reserved |
 | version | int | no | incremented on status change |
 
 Indexes: `(sold_on)`; `(sold_by, sold_on)`; `(customer_id)`; `(status)`.
@@ -413,8 +414,11 @@ Indexes: `(sold_on)`; `(sold_by, sold_on)`; `(customer_id)`; `(status)`.
 | sale_line_id | uuid | no | FK sale_lines; **UQ** |
 | device_id | uuid | no | FK devices |
 | returned_on | date | no | |
-| verified_imei_slot | smallint | no | `CHECK (verified_imei_slot in (1, 2))`: which of the device's IMEIs was entered to confirm it `[ASSUMED Q-27]` |
-| value_minor | bigint | no | `CHECK (>= 0)`; the refund |
+| verified_imei_slot | smallint | no | `CHECK (verified_imei_slot in (1, 2))`: which of the device's IMEIs was entered to confirm it |
+| value_minor | bigint | no | `CHECK (>= 0)`; the agreed return value |
+| settlement | text | no | `refund` (value paid out in Cash) or `exchange` (value set against a replacement sale; any excess paid in Cash) |
+| condition | text | no | `good`, `faulty`, `damaged` |
+| restocked | boolean | no | true when the phone went straight back to In Stock; `CHECK (not restocked or condition = 'good')` |
 | line_amount_minor | bigint | no | copy of the line amount; `CHECK (value_minor <= line_amount_minor)` |
 | fee_retained_minor | bigint | no | generated: `line_amount_minor − value_minor` |
 | reason | text | no | not blank |
@@ -551,7 +555,7 @@ Dry runs and failed runs are kept for investigation and do not block a later cor
 |---|---|---|
 | `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
 | `v_stock_losses` | `event_on, kind, device_id, loss_minor` | `stock_adjustments where loss_minor <> 0`; `supplier_returns where loss_minor > 0` |
-| `v_sale_settlement` | Per sale: `total, collected, refunded, fees_retained, net_revenue, cost, gross_profit, due`. `net_revenue` is defined as the sum of the sale's rows in `v_financial_events` (SRS §13.2), never by a second formula | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
+| `v_sale_settlement` | Per sale: `total, cash_received, exchange_credit, cash_refunded, collected, fees_retained, net_revenue, cost, gross_profit, due`, where `collected = cash_received + exchange_credit − cash_refunded`. `net_revenue` is defined as the sum of the sale's rows in `v_financial_events` (SRS §13.2), never by a second formula | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
 | `v_purchase_settlement` | Per purchase: `total, paid, refunded, due` | `purchases`, `payment_allocations`, `supplier_returns` |
 | `v_supplier_ledger`, `v_customer_ledger` | Dated debit and credit rows per party with running balance | documents and `payments` |
 | `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase or opening-stock batch), IMEI 1, age, status, cost, target price. Status is always selected so that available and quarantined value are summed separately (SRS §13.4) | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
@@ -586,6 +590,7 @@ Reconciliation assertions (run nightly, alert on any failure):
 | R-06 | Sale status agrees with its lines and cancellation |
 | R-07 | `devices.status` equals the `to_status` of its latest event |
 | R-08 | No gap and no duplicate in invoice numbers for the current prefix |
+| R-11 | For every customer return: `value_minor` = exchange credit on its replacement sale (0 when there is none) + Cash refunded for it; with settlement `refund` there is no replacement sale. For every replacement sale: `total_minor` = `exchange_credit_minor` + Cash received |
 | R-10 | For every sale that is not cancelled, `net_revenue` = `total_minor` − Σ `customer_returns.value_minor`; for every cancelled sale, `net_revenue` = 0 |
 
 ## 7. Locking, isolation and concurrency
@@ -597,14 +602,14 @@ Isolation level: `READ COMMITTED` with explicit row locks. Every command runs in
 | Step | Lock | How |
 |---|---|---|
 | 0 | The request's idempotency key | Insert into `idempotency_keys` (§4.9). First statement of the transaction |
-| 1 | The existing document being changed, if any: the `sales` row for a return or cancellation; the `customer_returns` row for a replacement sale | `SELECT … FOR UPDATE` |
+| 1 | The existing document being changed, if any: the original `sales` row for a return, an exchange or a cancellation | `SELECT … FOR UPDATE` |
 | 2 | Every device involved | `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, in one statement |
 | 3 | Counter rows | `UPDATE document_counters … RETURNING`, in this fixed order: `opening_batch`, `purchase`, `device`, `supplier`, `customer`, `invoice`, `customer_return`, `supplier_return`, `adjustment`, `verification`, `payment`. `payment` is always last. Taken after all other locks so counters are held for the shortest time |
 
 Rules that follow from it:
 
 - A command that touches devices but no existing document (sale, stock adjustment, supplier return) starts at step 2.
-- A command never locks a second document after locking devices. A replacement sale locks its `customer_returns` row first, then devices.
+- A command never locks a second document after locking devices. An exchange locks the original `sales` row, then every device involved (the returned one and the replacements) in one statement; the replacement sale and the return are new rows.
 - New rows (a new sale, new devices) are not locks in this sense; they are inserted after step 2.
 - Master-data rows (customer, supplier, catalog) are read without locks and protected by `version` on update.
 - A deadlock or serialisation failure reported by PostgreSQL is retried up to 3 times by the transaction helper. With the order above it should never occur, and each occurrence is logged as a defect.
@@ -659,12 +664,14 @@ Part payments, collections and advances need two of the v1 payment constraints r
 | `received`, `tendered`, `method`, `paymentMode` on the sale | `payments` + `payment_allocations` | One model for all money; ready for part payment |
 | Purchase lines with quantity and device list | One line per device | Matches the confirmed form |
 | Cancellation embedded in the sale | `sale_cancellations` | Own date, reason and refund link |
+| Exchange = a full refund payment plus a separately paid sale | One command; `sales.exchange_credit_minor` and Cash only for the difference | The cash report must show the money that really moved (C-24) |
+| A returned phone is always Quarantined | `customer_returns.condition` and `restocked`; a phone in good condition may return to In Stock | The Owner inspects before accepting (C-25) |
 | Logo base64 copied into every sale | `logo_file_id` reference to an immutable file | Size |
 | Existing stock was never loaded (the demo started empty) | Opening-stock batch (`import_batches` + `devices.source`) with no purchase and no payment | Stock that the shop already owns is not a new purchase and was not paid for on go-live day |
 | `processed[]` grows forever | `idempotency_keys` with 30-day purge | Bounded |
 | Dates only | Business date plus timestamp | Ordering and audit |
 | Audit: action, reference, reason, actor | Adds entity, before/after, request, IP; immutable | Accountability |
 | Settings attribute map, including custom names | `attribute_values` for four fixed lists | Custom names were unused |
-| Variant free-text `attributes` | Removed | Unused `[ASSUMED Q-12]` |
+| Variant free-text `attributes` | Removed | Unused |
 | Three payment methods with optional bank and wallet details | `payments.method` fixed to `cash`; no `payment_methods` table, no reference or details columns | The shop takes and pays Cash only (C-23, D-15) |
 | Supplier `opening`, `openingDate` | Removed | Deferred feature; returns as a payment kind |

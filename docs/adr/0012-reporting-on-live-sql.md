@@ -24,7 +24,7 @@ Expected volume is small: one shop, perhaps tens of sales a day and a few thousa
 - The Purchase report reads `purchases` with payment and refund totals from `payment_allocations`.
 - The Daily Payment Summary reads `payments`, with per-day totals above the list (contradiction C-15).
 - `v_supplier_ledger` and `v_customer_ledger` serve the profile tabs (ADR-0009).
-- Stock losses (write-offs via `stock_adjustments.loss_minor`, supplier refunds below cost) are reported as a separate figure and do not alter gross profit on sales `[ASSUMED Q-04]`.
+- Stock losses (write-offs via `stock_adjustments.loss_minor`, supplier refunds below cost) are reported as a separate figure and do not alter gross profit on sales.
 
 **Rules**
 

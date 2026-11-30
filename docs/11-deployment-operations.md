@@ -28,7 +28,7 @@ flowchart TB
     proxy -->|/| web
     proxy -->|/api| api
   end
-  api --> db[(Managed PostgreSQL: point-in-time recovery)]
+  api --> db[(Managed PostgreSQL cluster: primary + 2 standbys, point-in-time recovery)]
   jobs --> db
   api --> s3[(S3-compatible storage: files bucket)]
   jobs -->|nightly dump| backup[(Backup bucket in a separate account)]
@@ -42,9 +42,9 @@ flowchart TB
 | Reverse proxy | Caddy | Automatic TLS certificates; serves web and API under one origin, so no cross-origin setup is needed |
 | `web` | Next.js image built from `apps/web` | Stateless |
 | `api` | NestJS image built from `apps/api` | Stateless; the same image runs as the worker with `APP_MODE=worker` |
-| Database | Managed PostgreSQL 17, 2 vCPU, 4 GB RAM, private network only | Point-in-time recovery, 7-day window at minimum |
+| Database | Managed PostgreSQL 17 high-availability cluster: one primary and two standbys, each 2 vCPU and 4 GB RAM, in separate zones, private network only. One standby is synchronous | Automatic switch-over by the provider. Point-in-time recovery, 7-day window at minimum. About three times the cost of a single database |
 | File storage | S3-compatible bucket, private | Shop logo and product images; served through the API |
-| Backup storage | Second bucket in a separate account. Production holds credentials that can add objects and nothing else: no read, no list, no delete | Nightly dumps. 30-day retention `[ASSUMED Q-20]` is enforced by a lifecycle rule configured in the backup account, with object versioning on, so neither the application nor an attacker who takes over production can remove or overwrite backups |
+| Backup storage | Second bucket in a separate account. Production holds credentials that can add objects and nothing else: no read, no list, no delete | Nightly dumps. 30-day retention is enforced by a lifecycle rule configured in the backup account, with object versioning on, so neither the application nor an attacker who takes over production can remove or overwrite backups |
 
 The VM holds no data that cannot be rebuilt: it can be replaced from images and configuration.
 
@@ -120,7 +120,7 @@ Migrations run as a separate release step with `DATABASE_MIGRATION_URL`, before 
 | Data | Method | Frequency | Kept |
 |---|---|---|---|
 | Database | Managed point-in-time recovery | Continuous | 7 days |
-| Database | Encrypted `pg_dump`, uploaded to the backup bucket | Nightly at 03:00 Asia/Dhaka | 30 days `[ASSUMED Q-20]` |
+| Database | Encrypted `pg_dump`, uploaded to the backup bucket | Nightly at 03:00 Asia/Dhaka | 30 days |
 | Database | Provider snapshot | Before every production release | 7 days |
 | Files bucket | Bucket versioning plus nightly sync to the backup bucket | Nightly | 30 days |
 | Configuration and secrets | Encrypted copy held by the client and the developer | On change | Current and previous |
@@ -141,6 +141,17 @@ Use point-in-time recovery when the fault time is known and within 7 days. Other
 8. List the transactions entered after the recovery point from the paper outage book (§11) and re-enter them: sales as outage sales, purchases and returns with their real dates. If a customer was redacted after the recovery point, redact them again. Check the next invoice number with the Owner before the first new sale.
 9. Keep the faulty instance for 14 days for investigation, then delete it.
 10. Write the incident record: cause, time lost, data re-entered, follow-up actions.
+
+### 5.2a Database switch-over (one database server fails)
+
+Nobody has to act. The provider promotes a standby, usually within 2 minutes, and the API reconnects to the same address.
+
+| What staff see | A save may show "connection lost, retrying" for up to 2 minutes, then succeeds. Nothing is entered twice, because retries are idempotent |
+|---|---|
+| What the developer does afterwards | Confirm the alert, confirm the cluster again has two healthy standbys (the provider rebuilds the failed one), run the reconciliation job by hand, and write a short incident note |
+| When this does **not** help | Wrong data (a mistaken import, a bug, a deliberate change) is copied to all three databases at once. That is a restore (§5.2), not a switch-over. Loss of the whole provider account is also a restore, from the off-site dump |
+
+Standby databases are not backups. Both exist, for different failures.
 
 ### 5.3 Restore drill
 
@@ -185,7 +196,7 @@ Mask customer names and mobiles in the staging copy after the drill, or drop the
 
 | Signal | Source | Alert when | Sent to |
 |---|---|---|---|
-| Site reachable | External uptime monitor on `/` and `/api/health/ready`, every minute | Two failed checks in a row | Owner and developer `[ASSUMED Q-20]` |
+| Site reachable | External uptime monitor on `/` and `/api/health/ready`, every minute | Two failed checks in a row | Owner and developer |
 | API errors | Error tracking and request logs | 5xx rate above 2% for 5 minutes | Developer |
 | Slow requests | Request logs | 95th percentile above 2 s for 10 minutes | Developer |
 | Database | Provider metrics | CPU, storage or connections above 80% | Developer |
@@ -248,11 +259,13 @@ No job ever deletes business records or `audit_log` rows.
 - [ ] Offline copy of `BACKUP_ENCRYPTION_KEY` held by the client, who can therefore restore a backup without the developer
 - [ ] Lifecycle rule and versioning verified on the backup bucket; production credentials verified unable to list or delete
 - [ ] Paper outage book printed and at the counter; Owner and staff walked through §11
+- [ ] Database cluster shows one primary and two healthy standbys; a switch-over has been forced once on staging while sales were being entered (TC-X-24)
+- [ ] The shop's own printer prints an A4 invoice from the system, and the shop's own scanner has been tried on New purchase, New sale, top-bar search and a return (§12)
 - [ ] Cutover steps in [12-data-migration-cutover.md](12-data-migration-cutover.md) scheduled
 
 ## 11. Trading during an outage
 
-The system needs an internet connection `[ASSUMED Q-19]`. This is the procedure when the system or the connection is down. It is written so staff can follow it without deciding anything on the spot.
+The system needs an internet connection. This is the procedure when the system or the connection is down. It is written so staff can follow it without deciding anything on the spot.
 
 ### 11.1 Before it happens
 
@@ -282,7 +295,20 @@ The system needs an internet connection `[ASSUMED Q-19]`. This is the procedure 
 
 | Rule | Reason |
 |---|---|
-| An outage sale can be dated at most 7 days back `[ASSUMED Q-29]` | Longer gaps need the developer and a written record |
+| An outage sale can be dated at most 7 days back | Longer gaps need the developer and a written record |
 | Only the Owner can enter outage sales | They are backdated financial records |
 | If the outage runs past midnight, each sale keeps the date it was written | That is why outage sales carry their own date instead of today's |
 | The system invoice number follows entry order, not sale date | Invoice numbers stay gapless; the paper number and real date are on the record |
+
+## 12. Shop hardware
+
+The system runs in a web browser and needs nothing installed on the shop's computers.
+
+| Device | Requirement | How it connects to the system |
+|---|---|---|
+| Computer | Current Chrome, Edge, Firefox or Safari; screen 1024 px wide or more for the counter | — |
+| Barcode scanner | Any model that can work as a keyboard (often called HID or keyboard-wedge mode), by USB cable or Bluetooth. Set it to add **Enter** after each code; this is a one-time setting done with the scanner's own configuration barcodes | It types the IMEI into whichever field has the cursor. The system has no scanner driver and no pairing screen; Bluetooth pairing is done in the computer's own settings |
+| Printer | Any A4 printer installed on the computer, by USB cable, network or Bluetooth | The browser's print dialog. The system does not talk to the printer directly and has no thermal receipt layout |
+| Internet | Main line plus a mobile hotspot as a second connection (§11.1) | — |
+
+Before go-live, with the shop's real devices: scan a phone's box on New purchase and see a phone box open with the IMEI; scan it on New sale and see it added; scan it in the top-bar search and see the phone open; print an invoice on A4 and compare it with the PDF. If the scanner types the code but nothing happens, it is not sending Enter.

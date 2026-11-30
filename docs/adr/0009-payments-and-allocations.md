@@ -79,3 +79,9 @@ A design review found that the statement "in v1 every payment has exactly one al
 The v1 schema now enforces it (document 06 §4.8): one allocation per payment, amount and kind tied to the payment by a composite foreign key, the target column tied to the kind by a CHECK, and the party checked by a deferred constraint trigger. Reconciliation assertion R-09 repeats the party and kind checks nightly.
 
 Consequence for the deferred features: introducing part payments needs a migration that relaxes two of these constraints (document 06 §9). That is intended. A constraint that is right for v1 is not left out because a later version will loosen it.
+
+## Amendment, 2026-11-30: exchange credit
+
+An exchange is now one command that settles only the difference (decision D-19, contradiction C-24). The agreed return value of the old phone is set against the replacement sale as **exchange credit**, stored in `sales.exchange_credit_minor`; it is not a payment, because no money moves for it. A `sale_receipt` or a `customer_refund` is recorded only for the difference.
+
+Consequences: "collected" on a sale is Cash received plus exchange credit minus Cash refunded; the Daily Payment Summary lists only real Cash; reconciliation assertion R-11 checks that every return value equals credit plus Cash refunded and every replacement total equals credit plus Cash received. The alternative of recording a full refund and a full receipt was rejected because it shows Cash movements that never happened.

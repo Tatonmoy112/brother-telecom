@@ -12,8 +12,8 @@ Source: the `Command` union in `src/domain/types.ts` and the cases of `transact(
 |---|---|---|---|---|---|---|---|
 | `purchaseEntry`, `purchase` | Kept; Changed: C-11, C-14, C-17 | BR-PUR-01 to 05, 07; BR-INV-01, 02 | FR-PUR-001 to 010 | API-PUR-02 | `purchases`, `purchase_lines`, `devices`, `device_imeis`, `device_events`, `payments`, `payment_allocations` | 08 §2.1 | TC-PUR-01 to 12, 16 |
 | `saleEntry`, `sale` | Kept; Changed: C-23 | BR-SAL-01 to 10 | FR-SAL-001 to 018, FR-SAL-027 to 031 | API-SAL-02, API-SAL-03 | `sales`, `sale_lines`, `devices`, `device_events`, `payments`, `payment_allocations`, `document_counters` | 08 §3.1 to 3.3 | TC-SAL-01 to 15 |
-| `customerReturn` | Kept; Changed: Q-05 | BR-RET-01 to 05, 08 | FR-RET-001 to 005 | API-RET-01 | `customer_returns`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.4 | TC-RET-01 to 07, 09 |
-| Exchange (`sale` with `exchangeReturnId`) | Kept; Changed: C-09 | BR-RET-06 | FR-RET-006 to 009 | API-SAL-03, API-RET-03 | `sales.exchange_of_return_id` | 08 §3.1, 3.3 | TC-RET-08, TC-SAL-19 |
+| `customerReturn` | Kept; Changed: C-25 | BR-RET-01 to 05, 08 | FR-RET-001 to 005 | API-RET-01 | `customer_returns`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.4 | TC-RET-01 to 07, 09 |
+| Exchange (demo: `customerReturn` then `sale` with `exchangeReturnId`) | Changed: C-24, C-09 | BR-RET-06 | FR-RET-006 to 009, FR-RET-013 | API-RET-03, API-RET-04 | `customer_returns.settlement`, `sales.exchange_of_return_id`, `sales.exchange_credit_minor` | 08 §3.6 | TC-RET-08, TC-RET-14 to 16, TC-RET-18, TC-SAL-19 |
 | `cancelSale` | Kept | BR-RET-07, 08 | FR-RET-010 to 012 | API-RET-02 | `sale_cancellations`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.5 | TC-SAL-18 to 20 |
 | `supplierReturn` (refund) | Kept; Changed: C-10 | BR-PUR-06 | FR-PUR-013 to 015 | API-PUR-05 | `supplier_returns`, `devices`, `device_events`, `payments` | 08 §2.2 | TC-PUR-13 to 15 |
 | `supplierReturn` (credit) | Deferred | — | SRS §16 | — | `supplier_returns.settlement` reserved | 06 §9 | TC-PAY-03 |
@@ -81,7 +81,7 @@ Source: `src/app/[...slug]/page.tsx` and `src/features/`. Screen IDs are defined
 | `/customers/payments/:id` | — | Dropped: C-08 | — | SRS §16 | — | TC-PAY-05 |
 | `/sales` | SCR-SAL-01 | Kept | UC-28 | FR-SAL-024, 025 | API-SAL-01, 06 | TC-AUTH-09 |
 | `/sales/new`, `/sales/new/:deviceId` | SCR-SAL-02, SCR-SAL-03 | Kept; Changed: C-03 | UC-23 to 26 | FR-SAL-001 to 016 | API-SAL-02, 03, API-INV-08, API-SET-05 | TC-SAL-01 to 15, 21 |
-| `/sales/new/exchange/:returnId` | SCR-RET-02 | Kept | UC-31 | FR-RET-006 to 009 | API-RET-03, API-SAL-03 | TC-RET-08 |
+| `/sales/new/exchange/:returnId` | SCR-RET-02 | Changed: C-24 (route removed; exchange is a step of the return dialog) | UC-31 | FR-RET-006 to 009 | API-RET-03, API-RET-04 | TC-RET-08, TC-RET-14 to 16 |
 | `/sales/:id` | SCR-SAL-04 | Kept | UC-29 | FR-SAL-026 | API-SAL-04 | TC-SAL-16 |
 | `/sales/:id/invoice` | SCR-SAL-05 | Kept | UC-27 | FR-SAL-020 to 023 | API-SAL-05 | TC-SAL-16, 17, 20 |
 | Return dialog | SCR-RET-01 | Kept; Changed: C-03 | UC-30 | FR-RET-001 to 005 | API-RET-01 | TC-RET-01 to 06 |
@@ -162,7 +162,7 @@ Detailed reuse is in [10-test-strategy.md](10-test-strategy.md).
 | Contradictions C-01 to C-17 referenced by a requirement | All; see SRS **Δ** markers |
 | Requirement groups with at least one endpoint | All except `FR-GEN` (cross-cutting, realised in 08 §1) |
 | Requirement groups with at least one test case | All |
-| Endpoints citing a requirement | 82 of 82 (document 07 §2) |
+| Endpoints citing a requirement | 84 of 84 (document 07 §2) |
 
 ## 8a. Design review of 2026-11-30
 
@@ -181,6 +181,10 @@ An external review raised 28 action items. Each is answered in [reviews/2026-11-
 | Exact money input | FR-GEN-001 | — | — | TC-SAL-23 |
 | IMEI index and return check on either IMEI | FR-RET (return fields) | API-INV-02, API-RET-01 | `device_imeis`, `customer_returns` | TC-INV-12, TC-RET-13 |
 | Outage sales | FR-SAL-027 to 031 | API-SAL-03 | `sales` | TC-SAL-24 |
+| One-step exchange paying the difference (C-24, D-19) | FR-RET-006 to 009, FR-RET-013 | API-RET-03, API-RET-04 | `customer_returns.settlement`, `sales.exchange_credit_minor`, R-11 | TC-RET-08, TC-RET-14 to 16, TC-RET-18 |
+| Return condition and destination (C-25) | FR-RET-004, §11.1 fields | API-RET-01 | `customer_returns.condition`, `restocked` | TC-RET-17 |
+| Scanner: scan opens a phone box on New purchase (C-27, D-22); scan adds a phone on New sale (C-26) | FR-GEN-017, FR-PUR-016 to 019, FR-SAL-032, FR-INV-013 | API-INV-16, API-INV-08, API-INV-02 | `device_imeis` | TC-PUR-18 to 21, TC-SAL-25, TC-INV-13 |
+| Database with two standbys (D-20) | NFR-AVL-09 | — | — | TC-X-24 |
 | Cash only: other payment methods removed (C-23, decided 2026-11-30 after the review) | FR-SAL-009, FR-PAY-001 | Payment and refund objects removed from API-SAL-03, API-RET-01, API-RET-02, API-PUR-05 | `payments.method` fixed to `cash`; `payment_methods` dropped | TC-PAY-02, TC-SET-03 |
 
 ## 9. Open items
@@ -190,6 +194,6 @@ Project-owner decisions that are still open (vendors, running cost, commercial t
 
 | Item | Blocks | Owner |
 |---|---|---|
-| 30 of 31 client questions still on defaults (document 14 Part A): 9 Critical, 14 High, 7 Normal. Q-07 is answered. The 20 changes from the demo (Part C) and the scope lists also await the client's signature | Critical ones block the schema freeze at the end of M0; all block final sign-off of 01, 03, 06, 12 | Client, through the sign-off sheet (14a) |
+| 30 of 31 client questions are closed by the project owner on the client's behalf (document 14); none is yet confirmed by the client in writing. Q-21 (hosting, domain, budget) is open. The 24 changes from the demo (Part C) and the scope lists also await the client's signature | Client signature: before the end of M0 if possible. Q-21: before staging is built | Client and project owner, through the sign-off sheet (14a) |
 | Requirement-level test mapping (each `FR-…-nnn` to specific `TC-` IDs) is at group level in document 10 | Completed during M0 when test files are created | QA |
 | Import screens have no PRD screen IDs yet | PRD update once the import file formats in 12 are agreed (Q-13, Q-14) | Project lead |

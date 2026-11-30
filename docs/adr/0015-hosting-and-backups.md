@@ -6,7 +6,7 @@
 
 The demo has no server: data lives in one browser's `localStorage`, and the README states there is no shared database and no backup. Clearing the browser loses the business.
 
-Production holds the shop's stock, sales and refund records. The old spec required daily encrypted backups and a tested restore, and listed "backup restore" as an acceptance scenario. The system is used by one shop in Dhaka with at most about ten users `[ASSUMED Q-16]`, online only `[ASSUMED Q-19]`. The budget and who owns the accounts are not yet known `[ASSUMED Q-21]`, so the baseline should be cheap, simple to operate by a small team, and easy to move.
+Production holds the shop's stock, sales and refund records. The old spec required daily encrypted backups and a tested restore, and listed "backup restore" as an acceptance scenario. The system is used by one shop in Dhaka with at most about ten users, online only. The budget and who owns the accounts are not yet known `[ASSUMED Q-21]`, so the baseline should be cheap, simple to operate by a small team, and easy to move.
 
 ## Decision
 
@@ -26,7 +26,7 @@ Production holds the shop's stock, sales and refund records. The old spec requir
 - Deploy: run migrations as a separate step with the migration role (ADR-0004), then replace containers. Migrations are backward compatible with the previous release so a failed deploy can roll back the containers alone.
 - Scheduled jobs (nightly reconciliation, idempotency-key purge, orphan-file clean-up) run from the API container's scheduler.
 
-**Backups** `[ASSUMED Q-20]`
+**Backups**
 
 | Item | Mechanism | Target |
 |---|---|---|
@@ -63,3 +63,15 @@ Production holds the shop's stock, sales and refund records. The old spec requir
 - ADR-0001, ADR-0004, ADR-0011, ADR-0012, ADR-0014
 - Documents 04 (availability, RPO, RTO), 11 (runbooks), 12 (cutover)
 - NFR-AVL, NFR-OPS and NFR-SEC categories; Q-19, Q-20, Q-21
+
+## Amendment, 2026-11-30: database with two standbys
+
+The owner requires the system to keep running if a database fails (decision D-20). The managed PostgreSQL service is therefore a high-availability cluster: one primary and two standbys in separate zones, one of them synchronous, with automatic switch-over by the provider. The API connects to the cluster's single read-write address and retries once across a switch-over.
+
+| | |
+|---|---|
+| Gains | A database server or zone can fail without losing committed data, and service returns in about 2 minutes without anyone acting (NFR-AVL-09) |
+| Costs | About three times the database cost. The provider must offer two standbys with a synchronous one, which narrows the choice (owner decisions O-02, O-05) |
+| Unchanged | Point-in-time recovery and the nightly encrypted off-site dump. Replication copies mistakes as faithfully as it copies good data, so it is not a backup |
+| Still a single point of failure | The one application server. NFR-AVL-01 stays at 99.0% of shop hours for that reason. A second application server was offered and not chosen |
+| Alternatives not chosen | One standby (cheaper, survives one failure, but no spare while the failed node is rebuilt); self-managed replication on virtual machines (more to operate than one developer should carry) |

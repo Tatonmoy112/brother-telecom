@@ -59,7 +59,7 @@ The workflow was agreed with the client using a browser-only demo. The demo prov
 | BG-03 | Know true gross profit | Profit per sale and per period is available to the Owner, net of returns and cancellations |
 | BG-04 | Keep sensitive figures private | Staff can never obtain cost, supplier or profit information |
 | BG-05 | Make every change accountable | Every transaction and change records who did it and when, permanently |
-| BG-06 | Protect the business data | Data survives hardware failure; at most 15 minutes of work is lost `[ASSUMED Q-20]` |
+| BG-06 | Protect the business data | Data survives hardware failure; at most 15 minutes of work is lost |
 | BG-07 | Run on the shop's existing computers | Works in a current browser on laptops from 1024 px wide, and remains usable on a phone |
 
 ## 6. Scope
@@ -76,7 +76,7 @@ The workflow was agreed with the client using a browser-only demo. The demo prov
 | Supplier returns | Return a device to its supplier for an immediate refund |
 | Customers | Customer directory and profile with sales history |
 | Sales | Multi-phone sale to a registered customer, one invoice discount, full payment in Cash; invoice preview before saving; A4 print and PDF |
-| Returns and exchange | Customer return with refund; exchange as a return plus a linked replacement sale; cancellation of a whole sale |
+| Returns and exchange | Customer return with a Cash refund; exchange for another phone in one step, paying only the difference; cancellation of a whole sale |
 | Reports | Stock Summary, Stock Aging, Purchase, Sales, Gross Profit, Daily Payment Summary; print, Excel and CSV |
 | Dashboard | Owner overview of sales, units, gross profit, stock and items needing attention |
 | Settings | Business details and logo, invoice numbering, warranty and terms text, stock thresholds, attribute lists, users |
@@ -100,7 +100,7 @@ The database and payment design keep these possible without restructuring (see [
 
 ### 6.3 Out of scope
 
-Full accounting and general ledger; expense register; tax and VAT `[ASSUMED Q-01]`; payroll and HR; multiple branches or warehouses; purchase orders; approval workflows; instalment plans; accessories or any stock not tracked by IMEI; used phones and trade-ins `[ASSUMED Q-17]`; repairs and service jobs; mobile recharge, MFS agent or banking services; e-commerce; loyalty programmes; SMS or email notifications; online payment gateways; offline operation `[ASSUMED Q-19]`; thermal receipt printing `[ASSUMED Q-18]`; Bangla interface `[ASSUMED Q-22]`.
+Full accounting and general ledger; expense register; tax and VAT; payroll and HR; multiple branches or warehouses; purchase orders; approval workflows; instalment plans; accessories or any stock not tracked by IMEI; used phones and trade-ins; repairs and service jobs; mobile recharge, MFS agent or banking services; e-commerce; loyalty programmes; SMS or email notifications; online payment gateways; offline operation; thermal receipt printing; Bangla interface.
 
 ## 7. Business processes
 
@@ -138,16 +138,20 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[Customer brings back a phone] --> B[Owner opens the sale]
-    B --> C[Choose the phone and re-enter its IMEI to verify]
-    C --> D[Enter return value and reason<br/>refund is Cash]
-    D --> E[Return saved]
-    E --> F[Phone becomes Quarantined]
-    E --> G[Refund recorded]
-    E --> H{Exchange?}
-    H -- Yes --> I[New, separately paid sale<br/>linked to the return]
-    H -- No --> J[Done]
-    F --> K[Owner inspects: release to stock,<br/>write off, or return to supplier]
+    A[Customer brings back a phone] --> B[Owner checks the phone]
+    B --> C{Owner accepts it?}
+    C -- No --> X[Nothing is recorded]
+    C -- Yes --> D[Owner opens the sale, chooses the phone<br/>and scans or enters its IMEI]
+    D --> E[Owner agrees the return value<br/>and records the condition and reason]
+    E --> F{Refund or exchange?}
+    F -- Refund --> G[Return saved<br/>Cash refund of the return value]
+    F -- Exchange --> H[Owner picks the replacement phone and price]
+    H --> I[Return and replacement sale saved together<br/>only the difference is paid in Cash]
+    G --> J{Where does the phone go?}
+    I --> J
+    J -- Good condition --> K[Back to stock]
+    J -- Needs checking --> L[Held for inspection]
+    L --> M[Later: release to stock, write off,<br/>or return to supplier]
 ```
 
 ### 7.4 Sale cancellation
@@ -211,7 +215,7 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | BR-PUR-04 | The cost of a phone is its purchase rate |
 | BR-PUR-05 | The Owner may add a new supplier, brand, model or variant while entering a purchase. Staff with purchase permission may only use existing ones |
 | BR-PUR-06 | A phone that is In Stock or Quarantined may be returned to its supplier for an immediate refund of up to its cost. The phone then leaves stock permanently |
-| BR-PUR-07 | A supplier's bill number may be used only once for that supplier `[ASSUMED Q-11]` |
+| BR-PUR-07 | A supplier's bill number may be used only once for that supplier |
 
 ### Selling
 
@@ -219,10 +223,10 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 |---|---|
 | BR-SAL-01 | A sale is made to one registered, active customer with a name, valid mobile and address |
 | BR-SAL-02 | Only In Stock phones can be sold, and a phone appears at most once on an invoice |
-| BR-SAL-03 | The selling price of each phone is typed by the seller. It is not limited by cost or target price `[ASSUMED Q-06]` |
+| BR-SAL-03 | The selling price of each phone is typed by the seller. It is not limited by cost or target price |
 | BR-SAL-04 | A sale may have one discount amount for the whole invoice. It must be less than the subtotal and is shared across the phones in proportion to price |
 | BR-SAL-05 | A sale is paid in full, in Cash, at confirmation. No other payment method is offered or recorded |
-| BR-SAL-06 | A sale is always dated today. One exception: after an outage the Owner may enter the sales that were written on paper, with the date they happened, up to 7 days back `[ASSUMED Q-29]` |
+| BR-SAL-06 | A sale is always dated today. One exception: after an outage the Owner may enter the sales that were written on paper, with the date they happened, up to 7 days back |
 | BR-SAL-07 | Each sale receives the next invoice number: the configured prefix and a five-digit running number. Numbers are never reused |
 | BR-SAL-08 | The invoice is previewed before saving. Previewing does not use up an invoice number |
 | BR-SAL-09 | An invoice keeps the customer, shop, warranty and terms details as they were at the time of sale |
@@ -232,12 +236,12 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 
 | ID | Rule |
 |---|---|
-| BR-RET-01 | Only the Owner may process a customer return, an exchange or a cancellation `[ASSUMED Q-02]` |
+| BR-RET-01 | Only the Owner may process a customer return, an exchange or a cancellation. The Owner checks the phone first and takes it back only if satisfied; the system enforces no time limit |
 | BR-RET-02 | A return is for one specific phone on a sale; the phone's IMEI must be re-entered to confirm it is physically present |
-| BR-RET-03 | The return value may not exceed what the customer paid for that phone, and the refund may not exceed what was collected on the invoice |
-| BR-RET-04 | A returned phone goes to Quarantined, not straight back to stock |
+| BR-RET-03 | The Owner decides the return value, up to what the customer paid for that phone (for example 10,000 or 9,000 on a 10,000 sale). What the shop keeps is recorded as a return fee. The value may not exceed what was collected on the invoice |
+| BR-RET-04 | The Owner records the phone's condition (good, faulty, damaged). A phone in good condition may go straight back to stock; otherwise it is held for inspection |
 | BR-RET-05 | A sale becomes Partially Returned or Returned according to how many of its phones have come back |
-| BR-RET-06 | An exchange is a return followed by a new sale linked to it. The replacement sale is paid in full on its own `[ASSUMED Q-03]` |
+| BR-RET-06 | In an exchange, the return and the replacement sale are recorded together. The return value is taken off the price of the replacement. The customer pays the difference in Cash; if the replacement costs less, the shop pays the customer the difference; if equal, no money moves |
 | BR-RET-07 | A sale can be cancelled only if it is Completed, has no returns and is not a replacement sale. Cancellation refunds everything collected and returns the phones to In Stock |
 | BR-RET-08 | Refunds are paid in Cash, with the reason recorded |
 
@@ -258,16 +262,16 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | BR-RPT-01 | Sales, units and gross profit are reported net of returns and cancellations, on the date each event happened |
 | BR-RPT-02 | Gross profit is selling value minus the cost of the phones sold, before any expenses |
 | BR-RPT-03 | Stock is valued at cost in three named figures: **available stock value** (In Stock phones, which can be sold), **quarantined stock value** (phones held for inspection, which cannot be sold yet) and **total held inventory value** (the two together). A figure is never labelled just "stock value" |
-| BR-RPT-04 | Written-off phones and supplier refunds below cost are reported as stock losses `[ASSUMED Q-04]` |
+| BR-RPT-04 | Written-off phones and supplier refunds below cost are reported as stock losses |
 | BR-RPT-05 | Every report can be filtered by date and printed or exported |
 
 ## 9. Assumptions
 
 1. One shop, one stock location, one currency.
-2. All phones bought are new `[ASSUMED Q-17]`.
-3. Counter computers have a reliable internet connection `[ASSUMED Q-19]`.
-4. Up to about 10 users `[ASSUMED Q-16]`, a few hundred transactions a day, tens of thousands of phones over the system's life.
-5. A4 printers are available for invoices `[ASSUMED Q-18]`.
+2. All phones bought are new.
+3. Counter computers have a reliable internet connection.
+4. Up to about 10 users, a few hundred transactions a day, tens of thousands of phones over the system's life.
+5. A4 printers are available for invoices.
 6. IMEI scanners behave as keyboards (they type the IMEI into the focused field).
 
 ## 10. Constraints
@@ -286,8 +290,8 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | Open policy questions (tax, return window, loss reporting) are answered late | Rework of invoice and reports | Defaults recorded in document 14; reserved fields in the database |
 | Existing stock data is incomplete (missing IMEI or cost) | Wrong opening stock value | Import with validation and a dry-run error report; client corrects before cutover |
 | Client asks for credit features again after go-live | Schedule pressure | Payment design already supports part payment; estimated separately as a post-v1 item |
-| Internet outage at the shop | Cannot sell through the system | A second connection (mobile hotspot); a written paper procedure with a pre-numbered outage book; the Owner enters the paper sales afterwards with their real dates (document 11 §11) `[ASSUMED Q-19]` `[ASSUMED Q-29]` |
-| The single application server fails | No sales through the system until it is rebuilt, up to 4 hours | Same paper procedure; data is safe in the managed database; the client accepts this risk in writing or pays for a second server `[ASSUMED Q-20]` |
+| Internet outage at the shop | Cannot sell through the system | A second connection (mobile hotspot); a written paper procedure with a pre-numbered outage book; the Owner enters the paper sales afterwards with their real dates (document 11 §11) |
+| The single application server fails | No sales through the system until it is rebuilt, up to 4 hours | Same paper procedure; data is safe in the managed database; the client accepts this risk in writing or pays for a second server |
 | Staff share one login | Audit trail loses meaning | Individual accounts, session timeout, Owner training |
 
 ## 12. Acceptance

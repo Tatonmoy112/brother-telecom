@@ -52,7 +52,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | Method | Steps |
 |---|---|
 | `record(tx, {kind, party, amountMinor, paidOn, target})` | Every payment is Cash (C-23), so there is no method argument and the `method` column takes its default; `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount, copying the payment's kind. Before inserting it checks that the kind is allowed for the target and that the party equals the target document's party; the database repeats both checks (document 06 §4.8) |
-| `collectedForSale(tx, saleId)` | Σ receipts allocated to the sale − Σ refunds allocated to its returns and cancellation |
+| `collectedForSale(tx, saleId)` | Σ Cash receipts allocated to the sale + `sales.exchange_credit_minor` − Σ Cash refunds allocated to its returns and cancellation |
 
 ### 1.5 Error mapping
 
@@ -179,7 +179,7 @@ Replaces demo cases `saleEntry` and `sale` up to the point of saving.
 |---|---|---|
 | 1 | 1–50 lines; no `deviceId` repeated | `DEVICE_DUPLICATED` |
 | 2 | Sale date: `today`, unless `outage` is present. Then the caller must be Owner; `today − 7 ≤ outage.soldOn ≤ today`; paper number and reason not blank. The sale date and payment date become `outage.soldOn` | `FORBIDDEN`, `DATE_INVALID`, `OUTAGE_DATE_TOO_OLD` |
-| 3 | If `exchangeReturnId`: needs `sales.refund`; load the return (with `FOR UPDATE` when `lock` is true); it must exist and have no replacement sale; today ≥ `returned_on` | `FORBIDDEN`, `EXCHANGE_UNAVAILABLE` |
+| 3 | (Reserved.) A normal sale has no link to a return. An exchange calls `prepare` from §3.6 with the original sale's customer and skips step 4 |  |
 | 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code and audited | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
 | 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; sale date ≥ `device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
 | 6 | `priceSale(lines, discountMinor)` | `DISCOUNT_TOO_LARGE` |
@@ -199,7 +199,7 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 | 0 | Guard: `sales.create`. `Idempotency.run` reserves the key and opens the transaction | `FORBIDDEN` |
 | 1 | `prepare(lock = true)` (lock order: return row if any, then devices by ID) | as §3.1 |
 | 2 | `invoiceNo = Numbering.next('invoice')`; `Numbering.next('payment')` happens inside step 5 | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
-| 3 | Insert `sales` (`sold_on` = the sale date from step 2 of `prepare`, `sold_by = user`, status `completed`, `exchange_of_return_id`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
+| 3 | Insert `sales` (`sold_on` = the sale date from step 2 of `prepare`, `sold_by = user`, status `completed`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
 | 4 | For each device: `Inventory.transition(device, 'sale', today, ref)` | |
 | 5 | `Payments.record({kind: 'sale_receipt', party: customer, amount: total, paidOn: the sale date, target: sale})` | |
 | 6 | Audit `sale.confirm` with `after: {invoiceNo, customer, total, deviceCount}` | |
@@ -221,9 +221,9 @@ Replaces demo case `customerReturn`.
 | 5 | `assertDateAllowed(returnedOn, …, device.last_event_on)`; `returnedOn ≥ sale.sold_on`; `returnedOn ≥` latest payment or return date on the sale | `DATE_*`, `DATE_BEFORE_SETTLEMENT` |
 | 6 | `0 ≤ value ≤ line.amount_minor`, and `value > 0` unless `line.amount_minor = 0` | `REFUND_EXCEEDS_LINE` |
 | 7 | `value ≤ Payments.collectedForSale(saleId)` | `REFUND_EXCEEDS_COLLECTED` |
-| 8 | `Numbering.next('customer_return')`; insert `customer_returns` (`line_amount_minor` copied) | |
+| 8 | `Numbering.next('customer_return')`; insert `customer_returns` (`line_amount_minor` copied; `settlement = 'refund'`, `condition`, `restocked`). `restock` with a condition other than good is refused → `RESTOCK_NOT_ALLOWED` | |
 | 9 | `closeLine(line, 'returned')`; `setStatus(sale, saleStatusAfter(lines))` | |
-| 10 | `Inventory.transition(device, 'customer_return', returnedOn, ref)` → `quarantined` | |
+| 10 | `Inventory.transition(device, restock ? 'customer_return_restock' : 'customer_return', returnedOn, ref)` → `in_stock` or `quarantined` | |
 | 11 | If `value > 0`: `Payments.record({kind: 'customer_refund', party: customer, amount: value, paidOn: returnedOn, target: customerReturn})` | |
 | 12 | Audit `customer_return.create` with reason | |
 
@@ -244,6 +244,29 @@ Replaces demo case `cancelSale`.
 | 8 | For each device: `Inventory.transition(device, 'sale_cancelled', today, ref)` → `in_stock` | |
 | 9 | If `refunded > 0`: `Payments.record({kind: 'customer_refund', …, amount: refunded, target: cancellation})` | |
 | 10 | Audit `sale.cancel` with reason | |
+
+### 3.6 `SalesService.exchange` and `exchangePreview` — API-RET-03, API-RET-04
+
+New in production (C-24). The demo did this as a `customerReturn` followed by a separate `sale`.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 0 | Guard: `sales.refund`. `Idempotency.run` (confirm only) | `FORBIDDEN` |
+| 1 | `lockSale(saleId)` (plain read in preview); status `completed` or `partially_returned` | `NOT_FOUND`, `LINE_NOT_RETURNABLE` |
+| 2 | Load the line to return; it must belong to the sale and be open | `LINE_NOT_RETURNABLE` |
+| 3 | `Inventory.lockDevices([returned device, …replacement devices])` in one statement (plain read in preview). Returned device must be `sold`; each replacement `in_stock`; the returned device may not be among the replacements | `INVALID_DEVICE_STATE`, `DEVICE_NOT_AVAILABLE`, `DEVICE_DUPLICATED` |
+| 4 | Return checks as §3.4 steps 4 to 7, with `returnedOn = today` | as §3.4 |
+| 5 | `prepare` for the replacement lines with the original sale's customer (must still be active and complete) → `T` | as §3.1 |
+| 6 | Domain `settleExchange(V, T)` → `{credit: min(V, T), customerPays: max(0, T − V), shopPays: max(0, V − T)}` | |
+| 7 | Preview ends here: return the settlement and `InvoicePresenter.fromPrepared` | |
+| 8 | Counters in fixed order: `invoice`, `customer_return`, then `payment` if any money moves | |
+| 9 | Insert `customer_returns` (`settlement = 'exchange'`, condition, restocked); close the original line; update the original sale's status | |
+| 10 | Insert the replacement `sales` row (`exchange_of_return_id`, `exchange_credit_minor = credit`) and its lines | `DEVICE_NOT_AVAILABLE` (index backstop) |
+| 11 | Device transitions: returned device → `quarantined` or `in_stock`; replacements → `sold` | |
+| 12 | Exactly one of: `Payments.record({kind: 'sale_receipt', amount: customerPays, target: replacement sale})` when `customerPays > 0`; `Payments.record({kind: 'customer_refund', amount: shopPays, target: customerReturn})` when `shopPays > 0`; nothing when both are 0 | |
+| 13 | Audit `sale.exchange` with reason and `after: {returnNo, invoiceNo, returnValue, replacementTotal, credit, customerPays, shopPays}` | |
+
+`settleExchange` is a pure function in `packages/domain` and carries the three worked examples of SRS §11.2 as unit tests. `Payments.collectedForSale` counts `exchange_credit_minor` as collected.
 
 ## 4. Inventory
 
@@ -276,6 +299,8 @@ No method touches `devices`.
 
 | Query | Design |
 |---|---|
+| IMEI check for the purchase scan (API-INV-16) | Domain `isValidImei` first; then `SELECT 1 FROM device_imeis WHERE imei = $1` (unique index). Returns only `valid` and `available`: no device, cost or supplier. Rate limited per user |
+| Scan on New sale (API-INV-08 with `imei`) | `SELECT … FROM device_imeis JOIN devices … WHERE imei = $1 AND status = 'in_stock'` (unique index), returning the same shape as the last level of the cascade |
 | Device list (API-INV-01) | One query joining `devices`, `device_imeis` (slot 1), `variants`, `models`, `brands` and, with `cost.view`, `suppliers`. Filters become indexed predicates. Search `q` matches model name, device code or IMEI (trigram) |
 | IMEI search (API-INV-02) | A full 15-digit input uses `WHERE imei = $1` (unique index). A shorter input uses `WHERE imei LIKE '%' \|\| $1 \|\| '%' LIMIT 7` (trigram GIN index). Both are joined to device and variant and match either slot. Input must be 3–15 digits. Hidden statuses excluded for users without `cost.view` |
 | Sellable options (API-INV-08) | `SELECT DISTINCT <next level>` over in-stock devices matching the chosen levels, excluding the IDs in `exclude`. At the last level returns `deviceId`, IMEI 1 and target price |
@@ -390,7 +415,7 @@ Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the 
 | `purchaseEntry`, `purchase` | §2.1 |
 | `supplierReturn` | §2.2 |
 | `saleEntry`, `sale` | §3.1 to 3.3 |
-| `customerReturn` | §3.4 |
+| `customerReturn` | §3.4; with an exchange, §3.6 |
 | `cancelSale` | §3.5 |
 | `adjust` | §4.1 |
 | `customer`, `supplier`, `brand`, `model`, `variant`, `settings`, `user` | §5 |

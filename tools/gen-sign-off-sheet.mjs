@@ -26,12 +26,15 @@ const lines = fs.readFileSync(SOURCE, "utf8").replaceAll("\r\n", "\n").split("\n
 const questions = lines
   .filter((line) => /^\| Q-\d{2} \|/.test(line))
   .map(cells)
-  .map(([id, priority, question, , fallback, , status]) => ({
+  .map(([id, priority, question, , fallback, , status, decision = ""]) => ({
     id,
     priority,
     question,
     fallback,
     status,
+    // What was decided, in words the client can tick: the recorded decision, or the default when it was accepted as written.
+    decided:
+      decision === "" || decision.startsWith("Default accepted as written") ? fallback : decision,
   }));
 const decisions = lines
   .filter((line) => /^\| D-\d{2} \|/.test(line))
@@ -43,6 +46,7 @@ const changes = lines
   .map(([id, , , , group, wording]) => ({ id, group, wording }));
 
 const open = questions.filter((q) => q.status === "Open");
+const closed = questions.filter((q) => q.status !== "Open");
 const shownChanges = changes.filter((c) => c.group !== "No longer applies");
 if (shownChanges.some((c) => c.wording === "")) {
   throw new Error("Every change shown to the client needs wording in the last column of Part C.");
@@ -81,7 +85,7 @@ const out = [
   "1. The rules you have already told us.",
   "2. What the system will and will not do.",
   "3. What is different from the demo.",
-  `4. ${open.length} points where we had to assume what you want.`,
+  `4. ${closed.length} decisions made on your behalf, and ${open.length} still open.`,
   "",
   "Please tick, or write what you want instead, and sign the last page. You can also answer by message; we will record it.",
   "",
@@ -168,25 +172,44 @@ out.push(
   "|---|---|",
   "| I accept these changes | ☐ All ☐ All except numbers: ________________ |",
   "",
-  `## 4. Points where we had to assume (${open.length})`,
+  `## 4. Decisions made on your behalf: please confirm (${closed.length})`,
   "",
-  "For each one, the third column is what we will build if you do not tell us otherwise. The reason behind each question is in the project's decision log.",
+  "These points came up while designing the system. The project owner answered them for you. The third column is what we will build. Tick Accept, or write what you want instead.",
   "",
 );
 for (const priority of Object.keys(GROUP_NOTES)) {
-  const rows = open.filter((q) => q.priority === priority);
+  const rows = closed.filter((q) => q.priority === priority);
+  if (rows.length === 0) {
+    continue;
+  }
   out.push(
     `### ${priority} (${rows.length})`,
     "",
-    GROUP_NOTES[priority],
-    "",
-    "| No. | Question | If you do not choose, we will build | Your decision |",
+    "| No. | Question | What we will build | Your decision |",
     "|---|---|---|---|",
-    ...rows.map((q) => `| ${q.id} | ${plain(q.question)} | ${plain(q.fallback)} | ${TICK} |`),
+    ...rows.map((q) => `| ${q.id} | ${plain(q.question)} | ${plain(q.decided)} | ${TICK} |`),
     "",
   );
 }
-const unknownPriority = open.filter((q) => !(q.priority in GROUP_NOTES));
+out.push(
+  `## 4a. Still open: we need your answer (${open.length})`,
+  "",
+  open.length === 0
+    ? "Nothing is open."
+    : "We cannot decide these for you. The third column is what we will assume until you answer.",
+  "",
+);
+if (open.length > 0) {
+  out.push(
+    "| No. | Question | Until you answer, we assume | Your answer |",
+    "|---|---|---|---|",
+    ...open.map(
+      (q) => `| ${q.id} | ${plain(q.question)} | ${plain(q.fallback)} | ________________ |`,
+    ),
+    "",
+  );
+}
+const unknownPriority = questions.filter((q) => !(q.priority in GROUP_NOTES));
 if (unknownPriority.length > 0) {
   throw new Error(
     `Questions with an unknown priority: ${unknownPriority.map((q) => q.id).join(", ")}`,
@@ -200,13 +223,13 @@ out.push(
   "",
   "| | Statement | Initial |",
   "|---|---|---|",
-  "| 1 | **One server.** The system runs on one server. If it fails, the shop cannot use the system until it is rebuilt, which can take up to 4 hours. Your data is not lost. During that time you trade from the paper book. A second server with automatic takeover is possible at a higher monthly cost | ______ |",
+  "| 1 | **What is protected and what is not.** Your data is kept on three databases that copy each other, so if one fails the system carries on within about 2 minutes and nothing is lost. This costs about three times as much as one database. The program itself runs on one server: if that server fails, the shop cannot use the system until it is rebuilt, which can take up to 4 hours. During that time you trade from the paper book. A second server with automatic takeover is possible at a higher monthly cost | ______ |",
   "| 2 | **Staff who enter purchases** see the names, mobile numbers and addresses of your suppliers, and the prices of the purchases they enter. Staff who only sell see none of this | ______ |",
   "| 3 | **Removing a customer's details** clears them from the customer list, but invoices already issued keep the name, mobile and address printed on them, because an invoice is a financial record | ______ |",
   "",
   "## Signature",
   "",
-  "I have read this sheet. Where I ticked Accept or Yes, or left a row in section 4 empty, the team may build what is written.",
+  "I have read this sheet. Where I ticked Accept or Yes, the team may build what is written. Where I wrote something else, the team will tell me the effect on cost and time before building it.",
   "",
   "| | |",
   "|---|---|",
