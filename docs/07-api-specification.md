@@ -13,7 +13,9 @@ Requirements come from [03-srs.md](03-srs.md); permissions from [09-security.md]
 | Base path | `/api/v1` on the same origin as the web application |
 | Format | JSON, UTF-8. Property names in `camelCase` |
 | Authentication | Session cookie set by `POST /auth/login`. No tokens in JavaScript |
-| Origin check | Mutating requests must carry an `Origin` header equal to the application's origin |
+| Origin check | Every non-GET request, including sign-in, must carry an `Origin` header equal to the application's origin |
+| Download check | Exports, files and invoice data must carry `Sec-Fetch-Site: same-origin`, so a link on another site cannot trigger a download |
+| Step-up | Endpoints marked ⚿ need the password to have been re-entered in the last 10 minutes (`POST /auth/step-up`); otherwise `403 STEP_UP_REQUIRED`. The client then asks for the password and repeats the request with the same idempotency key |
 | IDs | UUID strings. Display codes (`invoiceNo`, `purchaseNo`, `code`) are separate fields |
 | Money | Integer poisha in fields ending `Minor`, e.g. `totalMinor: 11000000` for ৳110,000.00 |
 | Dates | Business dates as `YYYY-MM-DD`. Timestamps as ISO 8601 UTC |
@@ -22,7 +24,9 @@ Requirements come from [03-srs.md](03-srs.md); permissions from [09-security.md]
 
 ### 1.1 Lists
 
-Query parameters: `page` (from 1), `pageSize` (default 25, maximum 100), `sort` (field, prefix `-` for descending), `q` (search text) and the filters listed per endpoint.
+Query parameters: `page` (1 to 1,000), `pageSize` (default 25, maximum 100), `sort` (field, prefix `-` for descending), `q` (search text, at most 100 characters) and the filters listed per endpoint.
+
+Each endpoint has one list of allowed `sort` and filter keys **per permission view**. A key that only a wider view has is answered with the same `422` as a key that does not exist. `summary` is computed from the caller's view.
 
 ```json
 {
@@ -93,7 +97,7 @@ Errors use `application/problem+json`:
 |---|---|
 | 400 | Malformed request |
 | 401 | Not signed in or session expired |
-| 403 | Signed in but not allowed |
+| 403 | Signed in but not allowed; or step-up, a second factor or a same-origin header is required |
 | 404 | Not found, or not visible to this user |
 | 409 | Conflicts with current data (duplicate, wrong status) |
 | 412 | Stale version on `PATCH` |
@@ -106,7 +110,7 @@ Responses contain only the fields the caller is permitted to see. Fields marked 
 
 ### 1.6 Limits
 
-Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image upload 2 MB. Import file 5 MB and 5,000 data rows.
+Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 crore). A purchase has at most 200 lines; a sale at most 50. Image upload 2 MB. Import file 5 MB and 5,000 data rows.
 
 ## 2. Endpoint catalogue
 
@@ -116,27 +120,38 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-AUTH-01 | `POST /auth/login` | Sign in; sets the session cookie; returns user and permissions | public | | FR-AUTH-001 to 003, 009, 012 |
+| API-AUTH-01 | `POST /auth/login` | Sign in with login and password. Staff: sets the session cookie. Owner: returns "code required" and a pending token valid 5 minutes | public | | FR-AUTH-001 to 003, 009, 012 |
 | API-AUTH-02 | `POST /auth/logout` | End the session | any | | FR-AUTH-004 |
 | API-AUTH-03 | `GET /auth/me` | Current user, role, permissions, `mustChangePassword` | any | | FR-AUTH-005, 011 |
 | API-AUTH-04 | `POST /auth/password` | Change own password | any | | FR-AUTH-008, 011 |
 | API-AUTH-05 | `GET /users` | List users | `users.manage` | | FR-AUTH-006 |
-| API-AUTH-06 | `POST /users` | Create a user | `users.manage` | ✔ | FR-AUTH-006 |
-| API-AUTH-07 | `PATCH /users/{id}` | Edit name, role, active, purchase entry | `users.manage` | | FR-AUTH-006, 007 |
-| API-AUTH-08 | `POST /users/{id}/reset-password` | Set a temporary password | `users.manage` | | FR-AUTH-012 |
-| API-AUTH-09 | `POST /users/{id}/unlock` | Clear a lockout | `users.manage` | | FR-AUTH-012 |
+| API-AUTH-06 | `POST /users` | Create a user ⚿ | `users.manage` | ✔ | FR-AUTH-006 |
+| API-AUTH-07 | `PATCH /users/{id}` | Edit name, role, active, purchase entry ⚿ | `users.manage` | | FR-AUTH-006, 007 |
+| API-AUTH-08 | `POST /users/{id}/reset-password` | Set a temporary password ⚿ (expires in 72 hours) | `users.manage` | | FR-AUTH-012 |
+| API-AUTH-09 | `POST /users/{id}/release` | Release a staff account paused by throttling ⚿ | `users.manage` | | FR-AUTH-012 |
+| API-AUTH-10 | `POST /auth/login/verify` | Owner second step: pending token plus an authenticator or backup code; sets the session cookie | public | | FR-AUTH-014 to 016 |
+| API-AUTH-11 | `POST /auth/step-up` | Re-enter the password; valid 10 minutes for this session | any | | FR-GEN-020 |
+| API-AUTH-12 | `GET /auth/sessions` | The caller's own sessions | any | | FR-AUTH-018 |
+| API-AUTH-13 | `DELETE /auth/sessions` | End all the caller's other sessions ⚿ | any | | FR-AUTH-018 |
+| API-AUTH-14 | `POST /auth/totp/enrol` | Start enrolment: returns the secret and QR data once | owner | | FR-AUTH-014 |
+| API-AUTH-15 | `POST /auth/totp/confirm` | Complete enrolment with a valid code; returns the 10 backup codes once | owner | | FR-AUTH-014, 015 |
+| API-AUTH-16 | `POST /auth/totp/backup-codes` | Regenerate backup codes ⚿ | owner | | FR-AUTH-015 |
+| API-AUTH-17 | `POST /users/{id}/reset-totp` | Clear another Owner's authenticator ⚿ | `users.manage` | | FR-AUTH-016 |
+| API-AUTH-18 | `GET /auth/notices` | Security notice for the signed-in Owner | owner | | FR-AUTH-019 |
+| API-AUTH-19 | `POST /auth/notices/acknowledge` | Mark the notice as read | owner | | FR-AUTH-019 |
 
 ### 2.2 Settings and files (`SET`)
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
 | API-SET-01 | `GET /settings` | All settings sections | `settings.manage` | | FR-SET-001 |
-| API-SET-02 | `PATCH /settings/business` | Name, phone, address, logo file | `settings.manage` | | FR-SET-001, 002 |
-| API-SET-03 | `PATCH /settings/invoicing` | Prefix, next number, warranty, terms | `settings.manage` | | FR-SET-001, FR-SAL-019 |
-| API-SET-04 | `PATCH /settings/inventory` | Threshold, aging boundaries, suggestion lists | `settings.manage` | | FR-SET-001 |
+| API-SET-02 | `PATCH /settings/business` | Name, phone, address, logo file ⚿ | `settings.manage` | | FR-SET-001, 002 |
+| API-SET-03 | `PATCH /settings/invoicing` | Prefix, next number, staff price limit, warranty, terms ⚿ | `settings.manage` | | FR-SET-001, FR-SAL-019 |
+| API-SET-04 | `PATCH /settings/inventory` | Threshold, aging boundaries, suggestion lists ⚿ | `settings.manage` | | FR-SET-001 |
 | API-SET-05 | `GET /lookups` | Suggestion lists, business name, today's business date | any | | FR-CAT-007, FR-SAL-009 |
 | API-SET-06 | `POST /files` | Upload an image (multipart); returns `fileId` | `settings.manage` or `catalog.manage` | | FR-CAT (model image), FR-SET (logo) |
-| API-SET-07 | `GET /files/{id}` | Serve an image | any | | |
+| API-SET-07 | `GET /files/{id}` | Serve a file. Logo and product images: any signed-in user. Import source files and error reports: Owner only ⚿, as an attachment with a generated name | any (images); owner (import files) | | FR-MIG-012 |
+| API-SET-08 | `POST /csp-reports` | Receives browser reports of content-security-policy violations; stored as security events; 8 KB limit, rate limited per address | public | | NFR-SEC |
 
 ### 2.3 Suppliers (`SUP`)
 
@@ -150,7 +165,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 | API-SUP-06 | `GET /suppliers/{id}/payments` | Payments tab | `cost.view` | | FR-SUP-003 |
 | API-SUP-07 | `GET /suppliers/{id}/devices` | Devices tab | `cost.view` | | FR-SUP-003 |
 | API-SUP-08 | `GET /suppliers/lookup` | Active suppliers for the purchase form: id, name, phone, address | `purchase.create` | | FR-PUR-001 |
-| API-SUP-09 | `GET /suppliers/export` | CSV of the filtered list | `cost.view` | | FR-SUP-002 |
+| API-SUP-09 | `GET /suppliers/export` | CSV of the filtered list ⚿ | `cost.view` | | FR-SUP-002 |
 
 ### 2.4 Customers (`CUS`)
 
@@ -159,17 +174,17 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 | API-CUS-01 | `GET /customers` | List; filters `status` | `sales.create` | | FR-CUS-002 |
 | API-CUS-02 | `POST /customers` | Create | `sales.create` | ✔ | FR-CUS-001 |
 | API-CUS-03 | `GET /customers/{id}` | Profile header and cards (scoped to own sales for staff) | `sales.create` | | FR-CUS-003 |
-| API-CUS-04 | `PATCH /customers/{id}` | Edit; `isActive` needs Owner | `sales.create` | | FR-CUS-001 |
+| API-CUS-04 | `PATCH /customers/{id}` | Edit; `isActive` needs role Owner (role-only action, 09 §3.1) | `sales.create` | | FR-CUS-001 |
 | API-CUS-05 | `GET /customers/{id}/sales` | Sales tab (own sales for staff) | `sales.create` | | FR-CUS-003 |
 | API-CUS-06 | `GET /customers/{id}/payments` | Payments tab | `cost.view` | | FR-CUS-003 |
-| API-CUS-07 | `GET /customers/export` | CSV | `sales.create` | | FR-CUS-002 |
-| API-CUS-08 | `POST /customers/{id}/redact` | Redact a customer; body `{ "reason" }` | owner | ✔ | FR-CUS-005 to 007 |
+| API-CUS-07 | `GET /customers/export` | CSV ⚿ | `cost.view` | | FR-CUS-002 |
+| API-CUS-08 | `POST /customers/{id}/redact` | Redact a customer ⚿; body `{ "reason" }` | owner | ✔ | FR-CUS-005 to 007 |
 
 ### 2.5 Catalog (`CAT`)
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-CAT-01 | `GET /brands` | List; `includeInactive` | `sales.create` | | FR-CAT-004 |
+| API-CAT-01 | `GET /brands` | List of brand names (the sale form needs them); `includeInactive` needs `purchase.create` | `sales.create` | | FR-CAT-004 |
 | API-CAT-02 | `POST /brands` | Create | `catalog.manage` | ✔ | FR-CAT-001 |
 | API-CAT-03 | `PATCH /brands/{id}` | Edit | `catalog.manage` | | FR-CAT-001 |
 | API-CAT-04 | `GET /models` | List with variant and available counts; filters `brandId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
@@ -187,12 +202,12 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 | API-INV-01 | `GET /devices` | Device list; filters `status`, `supplierId` ◆, `brandId`, `modelId`, `variantId`, `region`, `storage`, `color`, `receivedFrom`, `receivedTo` | `sales.create` | | FR-INV-006, 008, 009 |
 | API-INV-02 | `GET /devices/search?imei=` | Global IMEI search, up to 7 | `sales.create` | | FR-INV-013 |
 | API-INV-03 | `GET /devices/{id}` | Details, timeline, linked sales | `sales.create` | | FR-INV-010 |
-| API-INV-04 | `GET /devices/export` | CSV of the filtered list | `sales.create` | | FR-INV-008 |
+| API-INV-04 | `GET /devices/export` | CSV of the filtered list ⚿ | `cost.view` | | FR-INV-008 |
 | API-INV-05 | `GET /inventory/summary` | Header cards | `sales.create` | | FR-INV-005 |
 | API-INV-06 | `GET /inventory/models` | Stock overview rows | `sales.create` | | FR-INV-007, 012 |
 | API-INV-07 | `GET /inventory/models/{modelId}` | Supplier ◆ and variant breakdowns | `sales.create` | | FR-INV-009 |
 | API-INV-08 | `GET /inventory/sellable` | Options for the sale cascade. Parameters: `brandId`, `modelId`, `storage`, `ram`, `color`, `exclude` (device IDs), or `imei` alone for a scan (returns the one In Stock device with that IMEI in either slot, or `SCAN_NOT_IN_STOCK`). Returns the next level's options, or matching devices at the last level | `sales.create` | | FR-SAL-002, FR-SAL-032 |
-| API-INV-09 | `POST /devices/{id}/adjustments` | Stock action | `inventory.adjust` | ✔ | FR-INV-014 to 016 |
+| API-INV-09 | `POST /devices/{id}/adjustments` | Stock action ⚿ | `inventory.adjust` | ✔ | FR-INV-014 to 016 |
 | API-INV-10 | `GET /adjustments` | Adjustment history | `inventory.adjust` | | FR-INV-017 |
 | API-INV-11 | `POST /stock-verifications` | Start a session | `inventory.adjust` | ✔ | FR-INV-019 |
 | API-INV-12 | `GET /stock-verifications` | List sessions | `inventory.adjust` | | FR-INV-021 |
@@ -205,11 +220,11 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-PUR-01 | `GET /purchases` | History; filters `supplierId`, `from`, `to` | `purchase.create` | | FR-PUR-011 |
+| API-PUR-01 | `GET /purchases` | History; filters `supplierId`, `from`, `to`. Without `cost.view`: own purchases only | `purchase.create` | | FR-PUR-011 |
 | API-PUR-02 | `POST /purchases` | Record a purchase | `purchase.create` | ✔ | FR-PUR-001 to 009 |
-| API-PUR-03 | `GET /purchases/{id}` | Detail (device cost ◆, payments ◆) | `purchase.create` | | FR-PUR-012 |
-| API-PUR-04 | `GET /purchases/export` | CSV | `purchase.create` | | FR-PUR-011 |
-| API-PUR-05 | `POST /devices/{id}/supplier-return` | Return to supplier | `inventory.adjust` | ✔ | FR-PUR-013 to 015 |
+| API-PUR-03 | `GET /purchases/{id}` | Detail (payments ◆). Without `cost.view`: own purchases only, otherwise 404 | `purchase.create` | | FR-PUR-012 |
+| API-PUR-04 | `GET /purchases/export` | CSV ⚿ | `cost.view` | | FR-PUR-011 |
+| API-PUR-05 | `POST /devices/{id}/supplier-return` | Return to supplier ⚿ | `inventory.adjust` | ✔ | FR-PUR-013 to 015 |
 
 ### 2.8 Sales (`SAL`)
 
@@ -217,18 +232,19 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 |---|---|---|---|---|---|
 | API-SAL-01 | `GET /sales` | History; filters `status`, `from`, `to`. Staff: own sales | `sales.create` | | FR-SAL-024 |
 | API-SAL-02 | `POST /sales/preview` | Validate and return the invoice document; saves nothing | `sales.create` | | FR-SAL-011 |
-| API-SAL-03 | `POST /sales` | Confirm a sale (also used for an outage sale with `outage`, which needs role Owner) | `sales.create` | ✔ | FR-SAL-001 to 018, FR-SAL-027 to 031 |
+| API-SAL-03 | `POST /sales` | Confirm a sale. An outage sale (`outage`) needs role Owner ⚿. A staff sale below the price limit needs `approvalId` | `sales.create` | ✔ | FR-SAL-001 to 018, FR-SAL-027 to 031, FR-SAL-033 to 036 |
 | API-SAL-04 | `GET /sales/{id}` | Detail: cards, lines, returns (profit ◆) | `sales.create` | | FR-SAL-026 |
 | API-SAL-05 | `GET /sales/{id}/invoice` | Invoice document JSON | `sales.create` | | FR-SAL-020 to 023 |
-| API-SAL-06 | `GET /sales/export` | CSV | `cost.view` | | FR-SAL-025 |
+| API-SAL-06 | `GET /sales/export` | CSV ⚿ | `cost.view` | | FR-SAL-025 |
+| API-SAL-07 | `POST /sales/approvals` | An Owner approves one below-limit sale: body is the Owner's login, password and code, plus the sale request it applies to. Returns `approvalId`, valid 5 minutes, single use. Does not create a session | `sales.create` (caller); the named approver must hold `sales.refund` | | FR-SAL-035 |
 
 ### 2.9 Returns and cancellation (`RET`)
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-RET-01 | `POST /sales/{id}/returns` | Customer return of one line | `sales.refund` | ✔ | FR-RET-001 to 005 |
-| API-RET-02 | `POST /sales/{id}/cancel` | Cancel the sale | `sales.refund` | ✔ | FR-RET-009 to 012 |
-| API-RET-03 | `POST /sales/{id}/exchange` | Return one line and sell replacement phones in one transaction; only the difference is paid | `sales.refund` | ✔ | FR-RET-006 to 009, FR-RET-013 |
+| API-RET-01 | `POST /sales/{id}/returns` | Customer return of one line ⚿ | `sales.refund` | ✔ | FR-RET-001 to 005 |
+| API-RET-02 | `POST /sales/{id}/cancel` | Cancel the sale ⚿ | `sales.refund` | ✔ | FR-RET-009 to 012 |
+| API-RET-03 | `POST /sales/{id}/exchange` | Return one line and sell replacement phones in one transaction; only the difference is paid ⚿ | `sales.refund` | ✔ | FR-RET-006 to 009, FR-RET-013 |
 | API-RET-04 | `POST /sales/{id}/exchange/preview` | Validate an exchange and return the settlement and the replacement invoice; saves nothing | `sales.refund` | | FR-RET-008 |
 
 ### 2.10 Payments, reports, dashboard, audit, import
@@ -237,12 +253,12 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 |---|---|---|---|---|---|
 | API-PAY-01 | `GET /payments` | Payment history; filters `party` (`supplier`, `customer`), `kind`, `from`, `to` | `cost.view` | | FR-SUP-004, FR-PAY-002 |
 | API-RPT-01 | `GET /reports/{report}` | One report page with headline and totals. `report` is `stock-summary`, `stock-aging`, `purchases`, `sales`, `gross-profit`, `payments` | `reports.view` | | FR-RPT-001, 004 to 010 |
-| API-RPT-02 | `GET /reports/{report}/export?format=csv\|xlsx` | Full export | `reports.view` | | FR-RPT-002, 003 |
+| API-RPT-02 | `GET /reports/{report}/export?format=csv\|xlsx` | Full export ⚿; at most 100,000 rows | `reports.view` | | FR-RPT-002, 003 |
 | API-DSH-01 | `GET /dashboard?period=today\|7d\|30d` | All dashboard data | `reports.view` | | FR-DSH-001 to 007 |
 | API-AUD-01 | `GET /audit` | Audit history; filters `from`, `to`, `action`, `actorId` | `settings.manage` | | FR-AUD-004 |
 | API-AUD-02 | `GET /audit/{id}` | One entry with before and after | `settings.manage` | | FR-AUD-004 |
-| API-AUD-03 | `GET /audit/export` | CSV | `settings.manage` | | FR-AUD-004 |
-| API-MIG-01 | `POST /imports/{kind}?dryRun=true\|false` | Import a file (multipart). `kind` is `suppliers`, `catalog`, `customers`, `opening-stock`. Opening stock also takes the form field `countedOn` | owner | ✔ | FR-MIG-001 to 009 |
+| API-AUD-03 | `GET /audit/export` | CSV ⚿ | `settings.manage` | | FR-AUD-004 |
+| API-MIG-01 | `POST /imports/{kind}?dryRun=true\|false` | Import a file (multipart) ⚿. `kind` is `suppliers`, `catalog`, `customers`, `opening-stock`. Opening stock also takes the form field `countedOn` | owner | ✔ | FR-MIG-001 to 009 |
 | API-MIG-02 | `GET /imports` | Import history with status and counts | owner | | FR-MIG-010 |
 | API-MIG-03 | `GET /imports/{id}` | One batch: summary, counts, link to its error report | owner | | FR-MIG-010 |
 
@@ -250,8 +266,8 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 
 | Path | Purpose |
 |---|---|
-| `GET /api/health/live` | Process is running |
-| `GET /api/health/ready` | Database reachable and migrations current |
+| `GET /api/health/live` | Process is running. Returns only `ok`: no version, no commit |
+| `GET /api/health/ready` | Database reachable and migrations current. Reachable only from the private network and the uptime monitor's addresses; returns `ok` or `unavailable` and nothing else |
 
 ## 3. Key request and response bodies
 

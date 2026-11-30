@@ -34,7 +34,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | `Clock` | `now()`, `today()` | Instant, and business date in Asia/Dhaka |
 | `Numbering` | `next(tx, key)`, `reserve(tx, key, n)` | `UPDATE document_counters SET next_value = next_value + n WHERE key = $1 RETURNING prefix, next_value − n, pad_width`; returns the formatted code or codes. Always called after all document and device locks, and across keys in the fixed order of document 06 §7 (`payment` last). The service asserts the order and throws in development if a command asks for counters out of order |
 | `Audit` | `record(tx, {action, entityType, entityId, reference, reason?, before?, after?})` | Inserts into `audit_log` with actor, request ID and IP from the request context |
-| `Idempotency` | `run(key, route, requestHash, fn)` | Owns the transaction for every idempotent command. Steps: (1) `BEGIN`; (2) `INSERT INTO idempotency_keys … ON CONFLICT (user_id, key) DO NOTHING RETURNING key`, which waits if another transaction holds the same key; (3) if no row was returned, the key already exists and is committed: `SELECT` it, return the stored status and body when route and hash match, otherwise `IDEMPOTENCY_CONFLICT`, and end; (4) otherwise call `fn(tx)`; (5) `UPDATE` the key row with the status and response; (6) `COMMIT`. If `fn` throws, the transaction rolls back and the reservation disappears with it, so the user can correct the request and send the same key again. A missing header is `IDEMPOTENCY_KEY_REQUIRED` |
+| `Idempotency` | `run(key, route, requestHash, fn)` | Owns the transaction for every idempotent command. `requestHash` is SHA-256 over the method, the resolved path with its IDs, the query string and the body (for an upload, the file's own hash). Steps: (1) `BEGIN`; (2) `INSERT INTO idempotency_keys … ON CONFLICT (user_id, key) DO NOTHING RETURNING key`, which waits if another transaction holds the same key; (3) if no row was returned, the key already exists and is committed (at most 3 requests per user may wait on one key; more get `RATE_LIMITED`): `SELECT` it, return the stored status and body when route and hash match, otherwise `IDEMPOTENCY_CONFLICT`, and end; (4) otherwise call `fn(tx)`; (5) `UPDATE` the key row with the status and response; (6) `COMMIT`. If `fn` throws, the transaction rolls back and the reservation disappears with it, so the user can correct the request and send the same key again. A missing header is `IDEMPOTENCY_KEY_REQUIRED` |
 | `RequestContext` | `user`, `permissions`, `requestId`, `ip` | Set by the session guard |
 
 **Lock order.** Every command below takes locks in the order defined in [06-database-design.md](06-database-design.md) §7: idempotency key, existing document, devices by ID, counters. The step tables are written in that order. A change that would lock in another order is a design change and needs that section updated first.
@@ -69,7 +69,7 @@ One exception filter converts errors to the problem format.
 
 ### 1.6 Presenters and field visibility
 
-Each read endpoint has a presenter with two column sets: base and `cost.view`. The repository query is built from the chosen set, so restricted columns are not read from the database for a user who may not see them. Row rules (own sales only; hidden device statuses) are `WHERE` conditions added by the repository from the request context, never filters applied after the query.
+Each read endpoint has a presenter with two views: base and `cost.view`. A view defines the columns selected, the keys that may be used to sort and filter, and the figures in `summary`; a sort or filter key outside the caller's view is rejected by the request schema as unknown. Row rules: own sales (`sold_by`), own purchases (`created_by`) and hidden device statuses. The repository query is built from the chosen set, so restricted columns are not read from the database for a user who may not see them. Row rules (own sales only; hidden device statuses) are `WHERE` conditions added by the repository from the request context, never filters applied after the query.
 
 ## 2. Purchasing
 
@@ -183,6 +183,7 @@ Replaces demo cases `saleEntry` and `sale` up to the point of saving.
 | 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code and audited | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
 | 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; sale date ≥ `device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
 | 6 | `priceSale(lines, discountMinor)` | `DISCOUNT_TOO_LARGE` |
+| 6a | Staff price limit (seller is not an Owner): for each line, `amount ≥ target_price × (100 − staff_price_limit_percent) ÷ 100`, in integer arithmetic. If any line fails and no `approvalId` is given → `PRICE_BELOW_LIMIT` with the failing lines. If one is given: load `sale_approvals` (with `FOR UPDATE` when `lock` is true); it must be unused, unexpired, requested by this seller, and its `request_hash` must equal the hash of this request | `PRICE_BELOW_LIMIT`, `APPROVAL_INVALID` |
 | 7 | Build line snapshots: cost, target price, `variantDescription`, IMEI 1, warranty text from settings | |
 | 8 | Build header snapshots: customer; business name, address, phone, warranty, terms; logo file ID | |
 
@@ -206,6 +207,20 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 | 7 | Return `{id, invoiceNo, invoice}` | |
 
 Concurrency outcome: two confirmations containing the same device queue on that device's row lock in step 1. The second sees status `sold`, fails with `DEVICE_NOT_AVAILABLE`, and rolls back before taking an invoice number.
+
+### 3.3a `SalesService.approve` — API-SAL-07
+
+Called from the seller's session. The body names an Owner and carries that Owner's password and authenticator code, plus the sale request.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 1 | Rate limit: 10 approval requests per 10 minutes per seller | `RATE_LIMITED` |
+| 2 | Authenticate the named approver exactly as sign-in does (§6.1 steps 2 to 9, including throttling and failure accounting), without creating a session. The approver must hold `sales.refund` | `AUTH_INVALID` |
+| 3 | Run `prepare` for the sale without locks, to confirm it is otherwise valid | as §3.1 |
+| 4 | Insert `sale_approvals` with `request_hash` = SHA-256 over customer, device IDs, prices and discount in canonical order, `expires_at = now + 5 min` | |
+| 5 | Audit `sale.approve` with actor = the approver, and the seller, phones, prices and target prices in `after` | |
+
+`confirm` then sets `sales.approval_id` and `sale_approvals.used_at` in its own transaction. The approval row is locked in `prepare`, before devices, as an existing document under the lock order.
 
 ### 3.4 `SalesService.returnLine` — API-RET-01
 
@@ -332,21 +347,48 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 
 ## 6. Access
 
-### 6.1 Sign-in — API-AUTH-01
+### 6.1 Sign-in — API-AUTH-01, API-AUTH-10
 
 | Step | Detail |
 |---|---|
-| 1 | Rate limit: 20 attempts per 15 minutes per network address (`RATE_LIMITED`) |
-| 2 | Load user by login. If none: verify against a dummy hash (constant time), audit `auth.login_failed`, return `AUTH_INVALID` |
-| 3 | If `locked_until > now`: verify against a dummy hash (so timing matches), audit `auth.login_failed` with reason `locked`, return `AUTH_INVALID` |
-| 4 | Verify the argon2id hash. On failure: increment `failed_login_count` (counting failures in the last 15 minutes); at 5 set `locked_until = now + 15 min`; audit with reason `wrong_password`; `AUTH_INVALID` |
-| 5 | If not active: audit with reason `inactive`; `AUTH_INVALID` |
-| 6 | Reset the failure count; create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with absolute expiry; set the cookie `__Host-bt_session` (the name is a constant in code, not configuration); audit `auth.login` |
-| 7 | Return the user, permissions and `mustChangePassword` |
+| 1 | Origin check. Client address = the single value the proxy placed in `X-Forwarded-For` |
+| 2 | Throttling, from `login_attempts` (09 §2.5): this address has 20 attempts in 15 minutes → `429`. Password longer than 128 characters → `AUTH_INVALID` without hashing |
+| 3 | Load user by login. Count failures in the last 15 minutes for (user, address) and for the user across addresses |
+| 4 | Refuse without checking the password when: (user, address) has 5 failures; or the user is staff and `paused_until > now`. Verify against a dummy hash so timing matches. → `AUTH_INVALID` |
+| 5 | Take a slot in the hashing semaphore (4 running, 20 waiting, else `429`). For an Owner with 30 or more recent failures, wait 3 seconds first. Verify the argon2id hash, or a dummy hash when no user was found |
+| 6 | On failure: insert a `login_attempts` row; insert `security_events` (`login_failed`, with `user_id` only when the login matched a user; the typed login is never stored); if a staff account reaches 30 failures set `paused_until = now + 15 min` and raise `account_paused`. → `AUTH_INVALID` |
+| 7 | Not active, or the temporary password has expired → as step 6 |
+| 8 | **Staff:** create the session (step 10). **Owner without a confirmed authenticator:** create a session limited to enrolment (API-AUTH-14, 15) and password change. **Owner with one:** return `{ codeRequired: true, pendingToken }`; the pending token is random, stored hashed with a 5-minute expiry, and is not a session |
+| 9 | API-AUTH-10: load the pending token; check the code against the decrypted secret for the current step ± 1, rejecting a step ≤ `last_used_step`; or match a backup code hash and mark it used. Failure counts as step 6. Success stores `last_used_step` |
+| 10 | Create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with the role's absolute expiry; set the cookie `__Host-bt_session` (name and attributes are constants); insert a successful `login_attempts` row; audit `auth.login`. If the address is new for this Owner, raise `new_address` |
+| 11 | Return the user, permissions, `mustChangePassword`, and for an Owner the pending security notice |
 
 ### 6.2 Session guard (every request)
 
-Compute `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` of the cookie token; load the session and user by that value in one query; reject if missing, revoked, past absolute expiry, idle longer than the idle timeout, or the user is inactive. Update `last_seen_at` at most once a minute. If `must_change_password` is set, allow only API-AUTH-02, 03 and 04 (`PASSWORD_CHANGE_REQUIRED` otherwise).
+Compute `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` of the cookie token; load the session and user by that value in one query; reject if missing, past absolute expiry, idle longer than the role's idle timeout (Owner 30 minutes, staff 2 hours), or the user is inactive. Update `last_seen_at` at most once a minute. If `must_change_password` is set, allow only sign-out, `GET /auth/me` and the password change (`PASSWORD_CHANGE_REQUIRED` otherwise). An Owner without a confirmed authenticator is allowed only enrolment (`SECOND_FACTOR_REQUIRED` otherwise).
+
+Downloads (exports, files, invoice data) additionally require `Sec-Fetch-Site: same-origin`.
+
+### 6.2a Step-up guard — API-AUTH-11
+
+`POST /auth/step-up` verifies the password (same hashing semaphore and failure accounting as sign-in) and sets `sessions.stepped_up_at = now()`. A route marked ⚿ is refused with `STEP_UP_REQUIRED` unless `stepped_up_at` is within the last 10 minutes. The guard runs after the permission guard and before the idempotency reservation, so a refused request reserves no key and can be repeated with the same one.
+
+### 6.2b Second factor — API-AUTH-14 to 17
+
+| Method | Steps |
+|---|---|
+| `enrol` | Owner only. Generate a 160-bit secret; store it encrypted with `confirmed_at` null (replacing any unconfirmed one); return the secret and the `otpauth://` URI once |
+| `confirm` | Check a code against the stored secret; set `confirmed_at`; generate 10 backup codes (each 10 random characters), store their keyed hashes, return them once; audit `auth.totp_enrolled` |
+| `regenerateBackupCodes` | ⚿. Delete the old set, create a new one, audit |
+| `resetTotp(userId)` | ⚿, `users.manage`, not on oneself. Delete the target's `user_totp` and backup codes and all their sessions; audit `user.totp_reset`; the target must enrol again at next sign-in |
+
+### 6.2c Owner recovery tool
+
+A command in the API image, run on the server with the application database role: `owner:recover --login <name> --operator <name>`. It refuses unless the named account is an active Owner. In one transaction it sets a random temporary password (printed once to the operator's terminal), `must_change_password`, `temp_password_expires_at = now + 72 h`; deletes the account's `user_totp`, backup codes and sessions; and writes an audit entry `auth.owner_recovered` with the operator's name as the reason. The entry appears in every Owner's security notice. The identity check that precedes it is in document 09 §2.1 and is a human procedure, not something the tool can verify.
+
+### 6.2d Security notice — API-AUTH-18, 19
+
+One query over `audit_log` (actions `user.create` with role owner, `user.role_change`, `user.password_reset`, `user.totp_reset`, `auth.owner_recovered`) and `security_events` (`new_address`, `account_paused`, `owner_delayed`) plus failed reconciliation or digest runs, for rows newer than the Owner's `notices_acknowledged_at`. Acknowledging sets that column and is audited.
 
 ### 6.3 Permission guard
 
@@ -402,9 +444,12 @@ At 5,000 rows this is about 10,000 device and IMEI inserts in 20 chunked stateme
 | Job | Schedule | Action |
 |---|---|---|
 | Reconciliation | Nightly | Run assertions R-01 to R-08 (document 06 §6); alert on any failing row |
-| Session purge | Hourly | Delete expired and revoked sessions |
+| Session and attempt purge | Hourly | Delete expired sessions, `login_attempts` older than 24 hours, expired pending tokens and expired unused approvals |
+| Audit digest | Nightly | For the previous day: count, first and last ID, and SHA-256 over the `audit_log` rows in ID order; written to the add-only backup bucket. Then compare the last 30 stored digests with the database (R-12) and alert on any difference |
+| Security event purge | Nightly | Delete `security_events` older than 90 days |
+| Import file removal | Nightly | For import files older than 30 days: delete the stored object, set `files.deleted_at` |
 | Idempotency purge | Nightly | Delete keys older than 30 days |
-| Backup dump | Nightly | `pg_dump` to off-site storage; verify the object exists and its size is plausible |
+| Backup dump | Nightly | `pg_dump` streamed through encryption to `BACKUP_PUBLIC_KEY` and straight to off-site storage; no unencrypted copy touches the disk; the worker holds no key that can decrypt it. Confirm success from the upload response |
 
 Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the same job at once.
 

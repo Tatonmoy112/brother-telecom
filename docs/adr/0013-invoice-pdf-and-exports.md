@@ -58,3 +58,7 @@ The client confirmed the invoice layout as rendered by this code. In production 
 - ADR-0001, ADR-0011, ADR-0012, ADR-0014, ADR-0016
 - Documents 03 (invoice content, export columns), 07 (format negotiation), 10 (invoice PDF tests)
 - FR-SAL and FR-RPT requirements; Q-01 (tax on invoices), Q-18 (printers)
+
+## Amendment, 2026-11-30: who may export
+
+Every export requires `cost.view` (reports: `reports.view`) and a recent step-up. Staff have no exports (decision D-25). Exports are capped at 100,000 rows and 10 per 10 minutes per user, and must be requested from the application itself (`Sec-Fetch-Site: same-origin`). The invoice **preview** cannot be printed or saved as PDF and carries a watermark.

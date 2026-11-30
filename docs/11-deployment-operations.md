@@ -10,7 +10,8 @@ Hosting ownership and budget are open `[ASSUMED Q-21]`: the client owns the host
 |---|---|---|---|
 | Local | Development | Seed data from the test builders | Developer machine: Docker Compose with PostgreSQL and a local S3-compatible store; web and API run with hot reload |
 | CI | Automated checks | Created and destroyed per run | GitHub Actions with a PostgreSQL service container |
-| Staging | Client review, UAT, release rehearsal, restore drills | Generated dataset; never a copy of production customer data unless masked | Same shape as production, smaller server |
+| Staging | Client review, UAT, release rehearsal | Generated dataset only. Never real customer, supplier or cost data, and never production password hashes | Same shape as production, smaller server |
+| Rehearsal (temporary) | The import rehearsal with the client's real files, and restore drills | Real data, for the length of the exercise | A separate instance reachable only by the operator; created for the exercise and destroyed when it is signed off (document 09 §8) |
 | Production | The shop | Real | Section 2 |
 
 Staging and production use separate databases, storage buckets, secrets and domains (for example `staging.<domain>` and `app.<domain>`).
@@ -63,21 +64,18 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `DATABASE_URL` | api | Yes | Application database account (no rights to change or delete audit rows) |
 | `DATABASE_MIGRATION_URL` | release step | Yes | Schema-owner account, used only by migrations |
 | `DATABASE_POOL_MAX` | api | No | Connection pool size (default 10) |
-| `SESSION_IDLE_MINUTES` | api | No | Idle timeout (default 720) |
-| `SESSION_ABSOLUTE_DAYS` | api | No | Maximum session life (default 7) |
 | `SESSION_TOKEN_PEPPER` | api | Yes | Key for the stored session-token HMAC (at least 32 random bytes). Changing it signs every user out |
-| `LOGIN_MAX_FAILURES` | api | No | Failures before lockout (default 5) |
-| `LOGIN_LOCK_MINUTES` | api | No | Lockout length (default 15) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | api | No | File storage location |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api | Yes | File storage credentials |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET` | worker | No | Backup location |
 | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | worker | Yes | Backup credentials limited to adding objects (no read, list or delete) |
-| `BACKUP_ENCRYPTION_KEY` | worker | Yes | Encrypts dumps before upload. A copy is held offline by the client |
+| `BACKUP_PUBLIC_KEY` | worker | No | Public key the dumps are encrypted to. The private key is **never on the server**: the client and the developer each hold a copy offline |
+| `TOTP_ENCRYPTION_KEY` | api | Yes | Encrypts the Owners' authenticator secrets (32 random bytes) |
 | `IDEMPOTENCY_RETENTION_DAYS` | worker | No | Default 30 |
 | `LOG_LEVEL` | web, api | No | Default `info` |
 | `ERROR_TRACKING_DSN` | web, api | Yes | Error-tracking project address |
 | `ALERT_WEBHOOK_URL` | worker | Yes | Where job failures are posted |
-| `RELEASE_VERSION` | web, api | No | Git commit of the image, shown in logs and the health endpoint |
+| `RELEASE_VERSION` | web, api | No | Git commit of the image, shown in logs only. The health endpoints return no version |
 | `INITIAL_OWNER_LOGIN`, `INITIAL_OWNER_PASSWORD` | release step, first deploy only | Yes | Creates the first Owner account; removed afterwards |
 
 ## 4. CI/CD pipeline
@@ -112,6 +110,18 @@ flowchart LR
 | Deploy | Section 6 | Migration or smoke test fails |
 
 Migrations run as a separate release step with `DATABASE_MIGRATION_URL`, before the new containers start. The application never changes the schema at start-up.
+
+### 4.1 How a release reaches the server (SEC-19)
+
+| Rule | Detail |
+|---|---|
+| Pull, not push | The server fetches the signed-off image by its digest on the operator's command or a timer. GitHub holds no key that can sign in to the server |
+| GitHub environment | `production`, limited to branch `v2`, with its own secrets (registry write only). Pull-request jobs receive no secrets |
+| Migration credential | `DATABASE_MIGRATION_URL` is read from the secret store by the release step and exists only for that step. It is not in the environment of the running API or worker |
+| Who can release | The developer. A release is recorded with the image digest, the commit and who ran it |
+| The database is private | Migrations run from the server, never from CI |
+
+Timeouts, throttling thresholds and cookie attributes are constants in code (document 09 §2), not configuration, so a deployment cannot weaken them.
 
 ## 5. Backup and restore
 
@@ -159,13 +169,13 @@ Run before go-live and once every quarter (NFR-OPS-07), in staging.
 
 | Step | Pass condition |
 |---|---|
-| Restore last night's production dump into a fresh staging database | Restore completes without error |
+| Restore last night's production dump into a fresh database in the temporary rehearsal instance (never shared staging), decrypting with the offline private key | Restore completes without error |
 | Run the reconciliation job | Zero mismatches |
 | Compare row counts for `devices`, `sales`, `payments`, `audit_log` with production at dump time | Equal |
 | Log in and open the last invoice | Invoice renders with logo and correct totals |
 | Record elapsed time from start to usable system | ≤ 4 hours (NFR-AVL-03) |
 
-Mask customer names and mobiles in the staging copy after the drill, or drop the database.
+Destroy the rehearsal instance when the drill is signed off. Real data is never left in a non-production environment.
 
 ## 6. Release and rollback
 
@@ -204,14 +214,15 @@ Mask customer names and mobiles in the staging copy after the drill, or drop the
 | Nightly backup | Worker job result | Failure or no result by 04:00 | Owner and developer |
 | Nightly reconciliation | Worker job result | Any mismatch | Owner and developer |
 | TLS certificate | Uptime monitor | Under 14 days to expiry | Developer |
-| Repeated login failures | Audit entries | More than 20 lockouts in an hour | Developer |
+| Sign-in abuse | `security_events` | More than 200 failed sign-ins in an hour, or any Owner account delayed by throttling | Developer; shown to Owners in the security notice |
+| Audit digest or reconciliation mismatch | Nightly job | Any mismatch | Developer; shown to Owners in the security notice |
 
 Health endpoints:
 
 | Endpoint | Returns healthy when |
 |---|---|
 | `GET /api/health/live` | The process is running |
-| `GET /api/health/ready` | The database answers and migrations are at the expected version |
+| `GET /api/health/ready` | The database answers and migrations are at the expected version. Reachable only from the private network and the uptime monitor; returns no detail |
 
 Logs are JSON, one line per request, with request ID, user ID, route, status, duration and release version (NFR-OPS-01). They are kept 90 days.
 
@@ -233,14 +244,14 @@ No job ever deletes business records or `audit_log` rows.
 
 | Task | Who | How |
 |---|---|---|
-| Unlock a locked staff account | Owner | Settings → Users → Unlock, or wait 15 minutes. Recorded in the audit history |
+| Release a staff account paused by throttling | Owner | Settings → Users → Release, or wait 15 minutes. Recorded in the audit history |
 | Reset a staff password | Owner | Settings → Users → Reset password; the user must change it at next login |
-| Owner is locked out or forgot the password | Developer | Command-line tool on the server (`api` image, `owner:reset-password`), run after confirming identity with the client by phone. Recorded in the audit history |
+| No Owner can sign in (password or authenticator lost and no second Owner) | Developer | The recovery tool, `owner:recover`, on the server, **only after** calling back the Owner's number on file and hearing the recovery phrase (document 09 §2.1). It sets a 72-hour temporary password, clears the authenticator and is shown to every Owner at next sign-in |
 | Deactivate a leaver | Owner | Settings → Users → Active off. Takes effect on their next request |
 | Change the invoice prefix or next number | Owner | Settings → Invoice & payments. The system rejects a number that would collide with an existing invoice. Stored in `document_counters` |
 | Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_no`; the nightly reconciliation reports the same check. Correct only through the settings screen so the change is audited |
 | Check a nightly job | Developer | Job log in the worker container; last-run status on the health dashboard |
-| Rotate secrets | Developer | Database passwords, storage keys and `SESSION_TOKEN_PEPPER` once a year and when a team member leaves. Rotating the pepper signs every user out |
+| Rotate secrets | Developer | Everything in the table of document 09 §9, once a year, when anyone with access leaves, and after any suspected leak. Rotating the pepper signs every user out |
 | Operating system and image updates | Developer | Monthly, outside shop hours, staging first |
 | Storage and growth review | Developer | Monthly check against NFR-CAP-04 |
 | Restore drill | Developer | Quarterly (section 5.3) |
@@ -256,7 +267,12 @@ No job ever deletes business records or `audit_log` rows.
 - [ ] Uptime monitor and every alert in section 7 tested with a deliberate failure
 - [ ] Load test passed on production-sized data
 - [ ] Rollback rehearsed in staging
-- [ ] Offline copy of `BACKUP_ENCRYPTION_KEY` held by the client, who can therefore restore a backup without the developer
+- [ ] The backup private key is held offline by the client and by the developer, and is on no server; a restore has been done with the client's copy
+- [ ] Two Owner accounts exist, each with an authenticator enrolled and backup codes printed; the recovery phrase is on paper with the Owner
+- [ ] Every account in §13 has a named holder and multi-factor sign-in switched on
+- [ ] Database connections verify certificates; storage and backups are encrypted at rest; no database node has a public address
+- [ ] GitHub push protection and branch protection are on; the repository contains no real data, hostnames or account names
+- [ ] The external security test (TC-X-28) is done and its findings closed or accepted in writing
 - [ ] Lifecycle rule and versioning verified on the backup bucket; production credentials verified unable to list or delete
 - [ ] Paper outage book printed and at the counter; Owner and staff walked through §11
 - [ ] Database cluster shows one primary and two healthy standbys; a switch-over has been forced once on staging while sales were being entered (TC-X-24)
@@ -312,3 +328,40 @@ The system runs in a web browser and needs nothing installed on the shop's compu
 | Internet | Main line plus a mobile hotspot as a second connection (§11.1) | — |
 
 Before go-live, with the shop's real devices: scan a phone's box on New purchase and see a phone box open with the IMEI; scan it on New sale and see it added; scan it in the top-bar search and see the phone open; print an invoice on A4 and compare it with the PDF. If the scanner types the code but nothing happens, it is not sending Enter.
+
+## 13. Accounts and access (SEC-05)
+
+Whoever controls these accounts controls the system and its data, whatever the application enforces. The names are kept in the private operations notebook, not in this public repository.
+
+| Account | Can do | Holder | Second holder (break-glass) | Rules |
+|---|---|---|---|---|
+| Hosting provider console | Destroy or replace the server; read its secrets | Client (owner of the account), developer as a member | Client | Multi-factor sign-in on every login; provider audit log on |
+| Database provider console | Read and change all data; delete the cluster and its recovery window | Same | Client | Same. Deletion protection on |
+| Storage (files) | Read images and import files | Same | Client | Same |
+| Backup storage account | Holds every backup. Separate from all the above | Client | Developer | Different email and password from the hosting account; lifecycle rule and versioning set here |
+| Backup private key | Decrypt any backup | Client (offline copy) | Developer (offline copy) | Never on a server, in the repository, in email or in a chat |
+| Domain and DNS | Redirect the shop's traffic | Client | Developer | Multi-factor; registrar lock on |
+| GitHub repository | Change the code that runs | Developer | Client as an owner of the repository | Multi-factor; branch and push protection on |
+| Error tracking, uptime monitor | Read error details; change alerting | Developer | Client | Multi-factor |
+| Server shell | Everything on the server | Developer | — | Key-based only; no shared keys; no password sign-in |
+
+- Access is reviewed every quarter and whenever a person's involvement ends: remove them, then rotate the secrets of document 09 §9.
+- The client can reach every account without the developer. This is checked once before go-live.
+- **No production secret and no real client file is ever placed in the repository working tree or given to an AI assistant.** The developer uses AI tooling on code and documents only. Production data is looked at through the application or the provider console.
+- The developer can read and change production data directly. That is a property of being the operator, it is not logged by the application, and it is stated to the client. The nightly audit digest (document 09 §7) is what makes a change to history detectable.
+
+## 14. Security incident procedure
+
+For a suspected break-in, a leaked secret, a lost or stolen shop computer or phone, or an account behaving oddly. Availability incidents use §5.
+
+| Step | Action |
+|---|---|
+| 1. Contain | Deactivate the affected user (ends their sessions). If a secret may have leaked, replace `SESSION_TOKEN_PEPPER` at once: everyone is signed out |
+| 2. Preserve | Take a database snapshot and copy the logs and `security_events` before changing anything else. Do not restore over the evidence |
+| 3. Rotate | Every secret that the affected person or machine could reach (document 09 §9), then the passwords and authenticators of affected accounts |
+| 4. Assess | From the audit history, the audit digests and the provider's logs: what was read, what was changed, from when |
+| 5. Tell the client | The same day, in plain words: what happened, what is known and not known, what was done. If customer data may have been taken, the client decides whom else to inform |
+| 6. Recover | If data was changed: restore to a time before it (§5.2) into a new instance, compare, and re-enter what is legitimate |
+| 7. Record | Cause, timeline, data affected, fixes, and what changes so it cannot recur. Kept in the private operations notebook |
+
+A lost shop computer: end that user's sessions from another device ("sign out everywhere"), change their password, and check the audit history from the time it went missing. Business data is not stored on shop computers.

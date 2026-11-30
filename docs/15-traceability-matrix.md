@@ -162,7 +162,7 @@ Detailed reuse is in [10-test-strategy.md](10-test-strategy.md).
 | Contradictions C-01 to C-17 referenced by a requirement | All; see SRS **Δ** markers |
 | Requirement groups with at least one endpoint | All except `FR-GEN` (cross-cutting, realised in 08 §1) |
 | Requirement groups with at least one test case | All |
-| Endpoints citing a requirement | 84 of 84 (document 07 §2) |
+| Endpoints citing a requirement | 96 of 96 (document 07 §2) |
 
 ## 8a. Design review of 2026-11-30
 
@@ -186,6 +186,23 @@ An external review raised 28 action items. Each is answered in [reviews/2026-11-
 | Scanner: scan opens a phone box on New purchase (C-27, D-22); scan adds a phone on New sale (C-26) | FR-GEN-017, FR-PUR-016 to 019, FR-SAL-032, FR-INV-013 | API-INV-16, API-INV-08, API-INV-02 | `device_imeis` | TC-PUR-18 to 21, TC-SAL-25, TC-INV-13 |
 | Database with two standbys (D-20) | NFR-AVL-09 | — | — | TC-X-24 |
 | Cash only: other payment methods removed (C-23, decided 2026-11-30 after the review) | FR-SAL-009, FR-PAY-001 | Payment and refund objects removed from API-SAL-03, API-RET-01, API-RET-02, API-PUR-05 | `payments.method` fixed to `cash`; `payment_methods` dropped | TC-PAY-02, TC-SET-03 |
+
+## 8b. Security review of 2026-11-30
+
+Findings SEC-00 to SEC-30 and their dispositions are in [reviews/2026-11-30-security-review.md](reviews/2026-11-30-security-review.md). What they added:
+
+| Change | Requirements | Endpoints | Tables | Tests |
+|---|---|---|---|---|
+| Throttling instead of lockout (SEC-01, SEC-06) | FR-AUTH-002, 012 | API-AUTH-01, 09 | `login_attempts`, `security_events` | TC-AUTH-02, 15, 20 |
+| Second factor, step-up, role timeouts, own sessions (SEC-04) | FR-AUTH-014 to 018, FR-GEN-020 | API-AUTH-10 to 17 | `user_totp`, `user_backup_codes`, `sessions.stepped_up_at` | TC-AUTH-16, 17, 21 |
+| Recovery tool and security notices (SEC-11, SEC-22) | FR-AUTH-013, 019 | API-AUTH-18, 19 | `users.notices_acknowledged_at` | TC-AUTH-22, 23 |
+| Staff see own purchases only; no staff exports (SEC-02, SEC-15) | FR-PUR-020, FR-CUS-002, FR-INV-008 | API-PUR-01, 03, 04, API-CUS-07, API-INV-04 | — | TC-PUR-22, TC-CUS-08 |
+| File purposes and import-file access (SEC-03) | FR-MIG-012 | API-SET-07 | `files.purpose`, `files.deleted_at` | TC-MIG-09 |
+| Per-view sort, filter and totals (SEC-07) | FR-GEN-019 | every list endpoint | — | TC-AUTH-19 |
+| Staff price limit, approval, preview watermark, Owner review (SEC-14) | FR-SAL-033 to 036, FR-SAL-011, FR-DSH-008 | API-SAL-07, API-SAL-03, API-DSH-01 | `sale_approvals`, `sales.approval_id`, `business_settings.staff_price_limit_percent` | TC-SAL-26 to 28 |
+| Database grants, audit timestamp, audit digest (SEC-08, SEC-09) | FR-AUD-003 | — | document 06 §8.1, R-12 | TC-AUD-06, 07 |
+| Bounded security events (SEC-17) | FR-AUD-002 | API-SET-08 | `security_events` | TC-AUD-08 |
+| Bounds and parser limits (SEC-25, SEC-26) | FR-GEN-018 | — | — | TC-X-25, TC-SET-08, TC-MIG-08 |
 
 ## 9. Open items
 

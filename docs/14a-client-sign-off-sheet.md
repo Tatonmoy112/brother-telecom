@@ -81,6 +81,9 @@ While turning the demo into a real system we changed these things. Most make the
 | C-05 | Two suppliers cannot share one mobile number, and two customers cannot share one. The "allow similar supplier" tick-box is removed |
 | C-11 | The same bill number cannot be entered twice for one supplier |
 | C-14 | Only the Owner can enter a past date on a purchase, return or stock action. Staff always use today's date |
+| C-28 | Staff who enter purchases see only their own purchases, not those entered by others |
+| C-29 | Only the Owner can save lists to a file (customers, phones, purchases, sales, reports). Staff still see and search them on screen |
+| C-30 | The Owner sets a limit on how far below the target price staff may sell. To go lower, the Owner approves that sale on the spot |
 
 **Safer behaviour**
 
@@ -95,6 +98,8 @@ While turning the demo into a real system we changed these things. Most make the
 | C-25 | When a phone comes back, the Owner records its condition. A phone in good condition can go straight back to stock; otherwise it is held for inspection. The demo always held it |
 | C-26 | On New sale you can scan a phone's IMEI to add it, as well as choosing it from the lists |
 | C-27 | On New purchase each scan of an IMEI opens a new phone box with the IMEI already in it. A "Same as phone above" button copies the other details |
+| C-31 | The Owner signs in with a password and a 6-digit code from a phone app, is signed out after 30 minutes without use, and is asked for the password again before refunds, stock changes, exports and settings |
+| C-32 | The invoice preview is marked "not a receipt" and cannot be printed. Only a saved sale gives a printable invoice |
 
 **New in reports**
 
@@ -146,7 +151,7 @@ These points came up while designing the system. The project owner answered them
 | Q-09 | Should the purchase form capture IMEI 2, serial number, condition and warranty? | IMEI 2 optional on the form. Condition fixed to "New". Serial not captured | ☐ Accept ☐ Instead: ________________ |
 | Q-10 | Is warranty a period per phone, or only the text printed on the invoice? | Shop-wide warranty text from settings, copied onto each sale | ☐ Accept ☐ Instead: ________________ |
 | Q-11 | Must a supplier's bill number be unique? | Unique per supplier | ☐ Accept ☐ Instead: ________________ |
-| Q-16 | How many people use the system, and do they share a computer? | Up to 10 named accounts, no shared logins, 12-hour idle timeout | ☐ Accept ☐ Instead: ________________ |
+| Q-16 | How many people use the system, and do they share a computer? | Up to 10 named accounts, no shared logins. Sign-out after 30 idle minutes for the Owner and 2 hours for staff (changed by the security review, D-24) | ☐ Accept ☐ Instead: ________________ |
 | Q-18 | Which printers are used: A4 only, or thermal receipt printers too? | A4 invoice and PDF only, through the browser's print dialog to any printer installed on the computer, by cable or Bluetooth. No thermal receipt layout | ☐ Accept ☐ Instead: ________________ |
 | Q-19 | Must the system work without internet? | Online only, with the paper outage procedure. A barcode scanner in keyboard mode is supported wherever an IMEI is entered; on New purchase each scan opens a phone box (C-27), on New sale each scan adds the phone (C-26) | ☐ Accept ☐ Instead: ________________ |
 | Q-20 | How much data loss and downtime is acceptable, how long are backups kept, and who is alerted? | Database: one primary and two synchronised standbys with automatic switch-over. Backups unchanged: at most 15 minutes of data lost, restore within 4 hours, 30 days kept, alerts to Owner and developer. One application server | ☐ Accept ☐ Instead: ________________ |
@@ -166,7 +171,7 @@ These points came up while designing the system. The project owner answered them
 | Q-23 | May staff see target price, and all customers or only their own? | Same as the demo | ☐ Accept ☐ Instead: ________________ |
 | Q-22 | Is the interface English only? | English only, as the demo | ☐ Accept ☐ Instead: ________________ |
 | Q-27 | When a phone is returned, may either of its IMEIs be used to confirm it is the right phone? | Yes, either recorded IMEI is accepted, and the system records which one was used | ☐ Accept ☐ Instead: ________________ |
-| Q-31 | Are these limits acceptable: at most 200 phones on one purchase and 50 on one sale; at most 5,000 phones in one opening-stock file; passwords of at least 10 characters; an account locked for 15 minutes after 5 wrong passwords; automatic sign-out after 12 hours without use? | As listed | ☐ Accept ☐ Instead: ________________ |
+| Q-31 | Are these limits acceptable: at most 200 phones on one purchase and 50 on one sale; at most 5,000 phones in one opening-stock file; passwords of at least 10 characters; sign-in from one place refused for 15 minutes after 5 wrong passwords; automatic sign-out after 30 minutes without use for the Owner and 2 hours for staff? | As listed | ☐ Accept ☐ Instead: ________________ |
 
 ## 4a. Still open: we need your answer (1)
 

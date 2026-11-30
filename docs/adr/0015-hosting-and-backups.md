@@ -75,3 +75,10 @@ The owner requires the system to keep running if a database fails (decision D-20
 | Unchanged | Point-in-time recovery and the nightly encrypted off-site dump. Replication copies mistakes as faithfully as it copies good data, so it is not a backup |
 | Still a single point of failure | The one application server. NFR-AVL-01 stays at 99.0% of shop hours for that reason. A second application server was offered and not chosen |
 | Alternatives not chosen | One standby (cheaper, survives one failure, but no spare while the failed node is rebuilt); self-managed replication on virtual machines (more to operate than one developer should carry) |
+
+## Amendment, 2026-11-30: backup key, account holders, deploy path
+
+- Backups are encrypted to a public key. The private key is held offline by the client and the developer and is never on a server, so taking over the server does not expose past backups (SEC-21).
+- Every provider account has a named holder and a break-glass holder, with multi-factor sign-in (document 11 §13; SEC-05).
+- Releases are pulled by the server; GitHub holds no credential that can sign in to it (SEC-19).
+- Real data is never placed in shared staging; rehearsals and restore drills use a temporary instance that is destroyed afterwards (SEC-13).

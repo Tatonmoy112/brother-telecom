@@ -152,9 +152,19 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | ID | Objective | Level | Verifies |
 |---|---|---|---|
 | TC-AUTH-01 | Valid login creates a session cookie (HttpOnly, Secure, SameSite); wrong password is rejected with a generic message | I | FR-AUTH |
-| TC-AUTH-02 | Five failed logins lock the account; the 21st attempt in 15 minutes from one address gets 429 | I | FR-AUTH, NFR-SEC |
+| TC-AUTH-02 | Throttling: five failures from one address refuse that account from that address only; the 21st attempt in 15 minutes from one address gets 429; counters survive an API restart | I | FR-AUTH, NFR-SEC |
 | TC-AUTH-13 | Unknown login, wrong password, inactive account and locked account (with the right password) return byte-identical responses with timing inside the same band; the audit history records the four different reasons | I | FR-AUTH, NFR-SEC |
 | TC-AUTH-14 | Changing the session pepper invalidates every session; the cookie is always named `__Host-bt_session` with its attributes whatever the environment variables say | I | NFR-SEC |
+| TC-AUTH-15 | The Owner cannot be shut out: after 30 failures across addresses the Owner account is delayed, never refused, and the right password with a valid code signs in; a staff account is paused and an Owner can release it | I | FR-AUTH |
+| TC-AUTH-16 | Idle and absolute timeouts by role: Owner 30 minutes and 12 hours; staff 2 hours and 7 days (clock injected) | I | FR-AUTH |
+| TC-AUTH-17 | Step-up: every ⚿ route returns `STEP_UP_REQUIRED` without a recent password entry, succeeds within 10 minutes of one, and the retried request reuses its idempotency key | I | FR-GEN, FR-AUTH |
+| TC-AUTH-18 | A download without `Sec-Fetch-Site: same-origin` is refused; the session cookie is not sent on a cross-site navigation | I, E | NFR-SEC |
+| TC-AUTH-19 | For every list endpoint and every hidden field: a staff request to sort or filter by it gets the same error as an unknown field, and `summary` holds no hidden figure (generated from the view definitions) | I | FR-GEN, NFR-SEC |
+| TC-AUTH-20 | One hundred simultaneous sign-ins: at most 4 hash at once, memory stays bounded, the rest wait or get 429; a 10,000-character password is rejected without hashing | I | NFR-SEC |
+| TC-AUTH-21 | Second factor: an Owner cannot finish sign-in without a valid code; the same code twice fails; a backup code works once; enrolment is forced; reset by another Owner ends sessions; staff accounts are not asked | I, E | FR-AUTH |
+| TC-AUTH-22 | Security notice: creating an Owner, resetting a password or authenticator, the recovery tool and a new sign-in address each appear at the next Owner sign-in and stay until acknowledged | I | FR-AUTH |
+| TC-AUTH-23 | Recovery tool: refuses a non-Owner or inactive account; sets a 72-hour temporary password; clears the authenticator and sessions; audits the operator | I | FR-AUTH |
+| TC-AUTH-24 | Passwords: the login name, shop name and listed common passwords are rejected; a temporary password stops working after 72 hours | U, I | FR-AUTH |
 | TC-AUTH-03 | Deactivating a user ends their sessions at once; the next request returns 401 | I | FR-AUTH |
 | TC-AUTH-04 | Session expires after the idle timeout; sign-out invalidates it | I | FR-AUTH |
 | TC-AUTH-05 | The last active Owner cannot be deactivated or demoted | I | FR-AUTH |
@@ -177,6 +187,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-SET-05 | Changing warranty text, terms or logo does not alter existing invoices | I | FR-SET, FR-SAL |
 | TC-SET-06 | A stale If-Match on a settings update is rejected with 412 | C | FR-SET |
 | TC-SET-07 | Only the Owner can read or change settings | I | FR-SET, FR-AUTH |
+| TC-SET-08 | Image upload: a file over 2 MB, over 4,096 pixels on a side, animated, SVG or with a false type is rejected; an accepted image is re-encoded and served with its fixed type | I | FR-SET, NFR-SEC |
 
 ### SUP and CUS: contacts
 
@@ -193,6 +204,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-CUS-04 | Staff can create and edit customers but cannot change active status | I | FR-CUS, FR-AUTH |
 | TC-CUS-05 | Editing a customer leaves earlier invoices unchanged; new sales use the edited details | I, E | FR-CUS, FR-SAL |
 | TC-CUS-07 | Redaction clears address, email and notes, deactivates the customer and blocks sales; invoices are unchanged; the audit entry holds no personal values; restoring an address makes the customer usable again; staff cannot redact | I | FR-CUS, NFR-SEC |
+| TC-CUS-08 | Staff cannot export the customer list; the list is paged and rate limited, so it cannot be pulled in one request | I | FR-CUS, NFR-SEC |
 | TC-CUS-06 | Staff see only their own sales on a customer profile and no ledger or payments | I | FR-CUS, FR-AUTH |
 
 ### CAT: product catalog
@@ -228,6 +240,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-PUR-19 | A scanned IMEI that is malformed, already in a box, or already recorded opens no box and shows the reason; the same purchase still saves the valid boxes | E, I | FR-PUR |
 | TC-PUR-20 | "Same as phone above" copies the seven values and nothing else; a scan into a box's own IMEI field fills it and opens no box | E | FR-PUR |
 | TC-PUR-21 | The IMEI-check endpoint returns only valid and available, is refused without purchase permission, and is rate limited | I | FR-PUR, NFR-SEC |
+| TC-PUR-22 | Staff with purchase entry list and open only purchases they entered; another user's purchase is 404; they have no purchase export | I | FR-PUR, NFR-SEC |
 | TC-PUR-14 | A device Returned to Supplier accepts no further action | I | FR-PUR, FR-INV |
 | TC-PUR-15 | A supplier refund below cost is reported as a stock loss (C-10) | I | FR-PUR, FR-RPT |
 | TC-PUR-16 | Two parallel purchases containing the same IMEI: exactly one succeeds | C | FR-PUR |
@@ -259,6 +272,9 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-SAL-23 | `parseMoney`: `0.01`, `0.10`, `1.05`, `1.99`, `100000.50` convert exactly; `1.005`, `1,000`, `-5`, `1e3` and empty input are rejected; no intermediate value is a floating-point number | U | FR-GEN |
 | TC-SAL-24 | Outage sale: Owner only; date within 7 days and not before the device's latest event; paper number unique; sale and payment carry the paper date while the invoice number follows entry order; marked in history, report and audit | I | FR-SAL |
 | TC-SAL-25 | New sale by scanner: scanning an In Stock phone (IMEI 1 or IMEI 2) adds its row with details filled; scanning a sold, unknown or already-added phone adds nothing and says why | E, I | FR-SAL |
+| TC-SAL-26 | Staff price limit: a staff sale with any line below target × (1 − limit) is refused naming the lines; the same sale by an Owner succeeds; the discount share is included in the comparison | I | FR-SAL |
+| TC-SAL-27 | Approval: works once, only for the identical sale, only for 5 minutes, only from an Owner with password and code; a failed approval counts as a failed sign-in for that Owner and creates no session | I, E | FR-SAL, FR-AUTH |
+| TC-SAL-28 | The invoice preview shows the watermark and offers no print or PDF; the Owner review list contains below-target sales, discounts, approvals, staff purchases, outage sales, retained fees, restocked returns and write-offs | E, I | FR-SAL, FR-DSH |
 | TC-SAL-02 | Discount split is exact: 101 poisha over two equal lines gives 51 and 50; line discounts sum to the invoice discount; device costs are unchanged | U, I | FR-SAL |
 | TC-SAL-03 | Discount must be a whole amount, zero or more and less than the subtotal (20001 on 20000, −1 and 0.1 rejected) | U, I | FR-SAL |
 | TC-SAL-04 | Sale needs an active customer with name, mobile and address; a new customer is created with the sale | I, E | FR-SAL, FR-CUS |
@@ -343,6 +359,9 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-AUD-03 | Audit rows cannot be updated or deleted, by the application or its database role (C-07) | I | FR-AUD, NFR-SEC |
 | TC-AUD-04 | Audit history is searchable, exportable and Owner only | I, E | FR-AUD |
 | TC-AUD-05 | Login, failed login, sign-out and password reset are audited | I | FR-AUD, FR-AUTH |
+| TC-AUD-06 | Connected as `bt_app`: the grants equal the table in document 06 §8.1 exactly (`has_table_privilege`, `has_column_privilege`); `UPDATE` and `DELETE` on posted documents fail; the API refuses to start as a superuser or table owner | I | FR-AUD, NFR-SEC |
+| TC-AUD-07 | The nightly audit digest is written to the backup bucket; altering one audit row as the schema owner makes the comparison fail and raises a notice | I | FR-AUD |
+| TC-AUD-08 | A failed sign-in with an unknown login stores no login text anywhere; `security_events` older than 90 days are purged; nothing an unauthenticated caller does adds a row to `audit_log` | I | FR-AUD, NFR-SEC |
 
 ### Lock order and idempotency
 
@@ -362,6 +381,10 @@ Each concurrency case runs the two operations at the same moment, 50 times, agai
 | TC-X-22 | Response lost after commit (connection cut): the retry returns the original response | I | NFR-AVL |
 | TC-X-23 | The same key value sent by two different users creates two independent records; neither sees the other's response | I | NFR-SEC |
 | TC-X-24 | Database switch-over drill on staging: the primary is failed while sales are being confirmed; service resumes within 2 minutes; no sale is lost or duplicated; invoice numbers stay gapless; reconciliation passes | M | NFR-AVL |
+| TC-X-25 | Search and filter inputs: SQL metacharacters, `%`, `_`, very long text and unknown sort keys are handled as data or rejected; no query is built from request text | I | NFR-SEC |
+| TC-X-26 | Script and markup payloads in every free-text field render as text on screens, invoices and PDFs; the policy-violation endpoint receives nothing | E | NFR-SEC |
+| TC-X-27 | Supply chain: the lockfile is frozen in CI, every action is pinned by hash, no workflow exposes a secret to a pull request, and the deploy job holds no credential that can sign in to the server | M | NFR-SEC |
+| TC-X-28 | External security test before go-live, by someone other than the developer, against staging: authentication, authorization matrix, session handling, input handling, file handling. Findings are fixed or accepted in writing | M | NFR-SEC |
 
 ### MIG: data import and opening stock
 
@@ -375,6 +398,7 @@ Each concurrency case runs the two operations at the same moment, 50 times, agai
 | TC-MIG-06 | A file of 5,000 rows imports in one transaction within the time limit; 5,001 rows or more than 5 MB is refused | I | FR-MIG, NFR-CAP |
 | TC-MIG-07 | A failure on the last row leaves no device, IMEI or event behind and records the batch as failed | I | FR-MIG |
 | TC-MIG-08 | Malformed, oversized or compressed-bomb spreadsheets are refused without exhausting memory | I | FR-MIG, NFR-SEC |
+| TC-MIG-09 | Import files and error reports: staff get 404, an Owner needs step-up, the download is an attachment with a generated name, and the stored object is removed after 30 days while the batch record stays | I | FR-MIG, NFR-SEC |
 
 ### Cross-cutting
 

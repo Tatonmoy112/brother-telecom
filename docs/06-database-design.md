@@ -99,8 +99,9 @@ Standard columns (§2) are not repeated. `PK` = primary key, `FK` = foreign key,
 | role | text | no | `owner`, `staff` |
 | must_change_password | boolean | no | default true |
 | password_changed_at | timestamptz | yes | |
-| failed_login_count | int | no | default 0 |
-| locked_until | timestamptz | yes | |
+| temp_password_expires_at | timestamptz | yes | Set when an Owner or the recovery tool sets a temporary password; sign-in with it is refused after this time |
+| paused_until | timestamptz | yes | Staff accounts only; set by throttling (09 §2.5). `CHECK (paused_until is null or role = 'staff')` |
+| notices_acknowledged_at | timestamptz | yes | Owners: when the security notice was last acknowledged |
 | last_login_at | timestamptz | yes | |
 
 Master table (has `is_active`, `version`). Invariant "at least one active owner" is enforced in the service inside a transaction that locks all owner rows.
@@ -122,9 +123,49 @@ PK `(user_id, permission)`. Owners hold no rows; role `owner` implies every perm
 | user_id | uuid | no | FK users; index |
 | expires_at | timestamptz | no | absolute expiry |
 | last_seen_at | timestamptz | no | idle expiry is computed from this |
-| revoked_at | timestamptz | yes | |
+| stepped_up_at | timestamptz | yes | When the password was last re-entered in this session (09 §2.6) |
 | ip | inet | yes | |
 | user_agent | text | yes | |
+
+**TBL-login_attempts** (sign-in throttling, 09 §2.5)
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| user_id | uuid | yes | FK users; null when the login name matched nobody |
+| ip | inet | no | Client address as set by the proxy |
+| attempted_at | timestamptz | no | default now() |
+| succeeded | boolean | no | |
+
+Indexes: `(user_id, ip, attempted_at)`; `(ip, attempted_at)`; `(user_id, attempted_at)`. No login name is stored. Rows older than 24 hours are deleted hourly.
+
+**TBL-user_totp** (second factor for Owners, 09 §2.3)
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| user_id | uuid | no | PK, FK users |
+| secret_encrypted | bytea | no | AES-256-GCM under `TOTP_ENCRYPTION_KEY`; nonce and tag included |
+| confirmed_at | timestamptz | yes | Null until a valid code completes enrolment |
+| last_used_step | bigint | yes | The last accepted 30-second step, so a code cannot be reused |
+
+**TBL-user_backup_codes**
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| user_id | uuid | no | FK users |
+| code_hash | bytea | no | `HMAC-SHA-256(pepper, code)`; UQ `(user_id, code_hash)` |
+| used_at | timestamptz | yes | |
+
+**TBL-security_events** (kept 90 days, 09 §7)
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| occurred_at | timestamptz | no | default now() |
+| kind | text | no | `login_failed`, `login_refused`, `account_paused`, `owner_delayed`, `forbidden`, `csp_report`, `new_address` |
+| user_id | uuid | yes | Only when the event concerns a known account |
+| ip | inet | yes | |
+| detail | jsonb | yes | Route pattern or policy directive. Never a typed login name, password or request body |
+
+Index `(occurred_at)`; `(user_id, occurred_at)`. Purged after 90 days.
 
 ### 4.2 Settings
 
@@ -142,6 +183,7 @@ PK `(user_id, permission)`. Owners hold no rows; role `owner` implies every perm
 | warranty_text | text | no | |
 | terms_text | text | no | |
 | low_stock_threshold | int | no | `CHECK (>= 0)`, default 3 |
+| staff_price_limit_percent | int | no | `CHECK (between 0 and 100)`, default 0 |
 | aging_days | int[] | no | `CHECK (cardinality = 3 and strictly increasing)`, default `{30,60,90}` |
 | version | int | no | |
 
@@ -377,6 +419,7 @@ Index `(purchased_on)`, `(supplier_id, purchased_on)`.
 | status | text | no | `completed`, `partially_returned`, `returned`, `cancelled` |
 | exchange_of_return_id | uuid | yes | FK customer_returns; **UQ** where not null. Set on the replacement sale of an exchange |
 | exchange_credit_minor | bigint | no | default 0. The part of the return value set against this sale instead of paid in Cash. `CHECK (exchange_credit_minor >= 0 and exchange_credit_minor <= total_minor)`; `CHECK (exchange_credit_minor = 0 or exchange_of_return_id is not null)` |
+| approval_id | uuid | yes | FK sale_approvals; set when a staff sale below the price limit was approved by an Owner |
 | paper_invoice_no | text | yes | Outage sales only. **UQ** where not null |
 | outage_reason | text | yes | Outage sales only; `CHECK ((paper_invoice_no is null) = (outage_reason is null))` |
 | due_date | date | yes | reserved; `CHECK (due_date is null)` in v1 |
@@ -384,6 +427,16 @@ Index `(purchased_on)`, `(supplier_id, purchased_on)`.
 | version | int | no | incremented on status change |
 
 Indexes: `(sold_on)`; `(sold_by, sold_on)`; `(customer_id)`; `(status)`.
+
+**TBL-sale_approvals** (Owner approval of a below-limit staff sale, 09 §3.6)
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| approved_by | uuid | no | FK users; must be an Owner |
+| requested_by | uuid | no | FK users; the seller |
+| request_hash | bytea | no | SHA-256 of the sale it applies to: customer, devices, prices, discount |
+| expires_at | timestamptz | no | 5 minutes after creation |
+| used_at | timestamptz | yes | Set in the transaction that confirms the sale; an approval is used once |
 
 **TBL-sale_lines**
 
@@ -517,7 +570,9 @@ Indexes: `(occurred_at desc)`; `(entity_type, entity_id)`; `(actor_id, occurred_
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | sha256 | bytea | no | UQ |
-| mime | text | no | `image/png`, `image/jpeg`, `image/webp` |
+| purpose | text | no | `logo`, `product_image`, `import_source`, `import_error_report`. Decides who may read the file (09 §3.2) and how it is cached |
+| mime | text | no | Images: `image/png`, `image/jpeg`, `image/webp`. Import files: `text/csv`, the XLSX type. `CHECK` ties the allowed types to the purpose |
+| deleted_at | timestamptz | yes | Import files only: set when the stored object is removed after 30 days. The row stays so batch history keeps its link |
 | bytes | int | no | |
 | storage_key | text | no | object-storage key |
 
@@ -590,6 +645,8 @@ Reconciliation assertions (run nightly, alert on any failure):
 | R-06 | Sale status agrees with its lines and cancellation |
 | R-07 | `devices.status` equals the `to_status` of its latest event |
 | R-08 | No gap and no duplicate in invoice numbers for the current prefix |
+| R-12 | For each of the last 30 days, the count and SHA-256 of that day's `audit_log` rows equal the digest stored in the backup bucket for that day |
+| R-13 | Every staff sale whose line amount is below the price limit in force on its date has an `approval_id`, and every used approval belongs to exactly one sale |
 | R-11 | For every customer return: `value_minor` = exchange credit on its replacement sale (0 when there is none) + Cash refunded for it; with settlement `refund` there is no replacement sale. For every replacement sale: `total_minor` = `exchange_credit_minor` + Cash received |
 | R-10 | For every sale that is not cancelled, `net_revenue` = `total_minor` − Σ `customer_returns.value_minor`; for every cancelled sale, `net_revenue` = 0 |
 
@@ -633,7 +690,30 @@ Rules that follow from it:
 | Seed (all environments) | `business_settings` row; `document_counters` rows; default `attribute_values` (ROM 64 GB, 128 GB, 256 GB, 512 GB, 1 TB; Colour Silver, Black, Blue, White, Titanium; Region Global, Indian, USA, Japanese, Chinese; RAM 6 GB, 8 GB, 12 GB, 16 GB) |
 | Seed (non-production) | Demo fixtures ported from `tests/fixtures/` (12 suppliers, 18 models, 40 variants, 250 devices, 60 purchases, 100 sales) |
 | First Owner | Created by an operator command, not by a migration |
-| Database roles | `bt_migrator` (owns schema), `bt_app` (DML only; no UPDATE/DELETE on `audit_log`), `bt_readonly` (support) |
+| Database roles | `bt_migrator` (owns the schema; used only by the release step), `bt_app` (the API and worker; grants in §8.1), `bt_readonly` (support; issued to nobody in v1) |
+
+### 8.1 Grants for the application role
+
+`bt_migrator` owns every table. `bt_app` receives exactly the following; nothing is granted by default. The grants are part of the migrations, so they are reviewed like any schema change, and a test connected as `bt_app` asserts them with `has_table_privilege` and `has_column_privilege` (TC-AUD-06).
+
+| Tables | `bt_app` may |
+|---|---|
+| Every table and view | `SELECT` |
+| `audit_log` | `INSERT` only. A trigger sets `occurred_at` from the database clock and rejects `UPDATE`, `DELETE` and `TRUNCATE` |
+| `payments`, `payment_allocations`, `device_imeis`, `device_events`, `purchases`, `purchase_lines`, `customer_returns`, `supplier_returns`, `sale_cancellations`, `stock_adjustments`, `sale_approvals` (insert), `security_events` (insert) | `INSERT` only |
+| `sales` | `INSERT`; `UPDATE (status, version)` |
+| `sale_lines` | `INSERT`; `UPDATE (closed_at, closed_reason)` |
+| `devices` | `INSERT`; `UPDATE (status, last_event_on, version)` |
+| `sale_approvals` | `UPDATE (used_at)` |
+| `document_counters` | `UPDATE (prefix, next_value)` |
+| `import_batches` | `INSERT`; `UPDATE (status, completed_at, success_count, error_count, warning_count, total_cost_minor, error_report_file_id)` |
+| `files` | `INSERT`; `UPDATE (deleted_at)` |
+| Master data: `users`, `user_permissions`, `user_totp`, `user_backup_codes`, `business_settings`, `attribute_values`, `suppliers`, `customers`, `brands`, `models`, `variants`, `stock_verifications`, `stock_verification_scans` | `INSERT`, `UPDATE`; `DELETE` only on `user_permissions`, `user_backup_codes`, `user_totp` and `stock_verification_scans` |
+| Housekeeping: `sessions`, `idempotency_keys`, `login_attempts`, `security_events` | `INSERT`, `UPDATE`, `DELETE` |
+
+`bt_app` has no `CREATE`, `ALTER`, `DROP`, `TRUNCATE` or `TRIGGER` right anywhere and is not a member of `bt_migrator`. The API checks this at start-up and refuses to run if `current_user` is a superuser, owns any table, or has `UPDATE` on `audit_log`.
+
+What this does not stop: anyone holding the `bt_migrator` credential can change anything. That credential is present only during a release. The nightly audit digest (09 §7) makes a later change to audit history detectable.
 
 ## 9. How deferred features fit later
 

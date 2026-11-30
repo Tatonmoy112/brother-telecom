@@ -62,3 +62,12 @@ The system handles cash, refunds and stock write-offs performed by staff the Own
 - ADR-0003, ADR-0008, ADR-0011
 - Documents 06 (`audit_log`), 09 (audit policy), 11 (backups)
 - FR-AUD requirements; NFR-SEC category; contradiction C-07 in document 14
+
+## Amendment, 2026-11-30: what immutability means, and bounded security events
+
+The security review (SEC-09, SEC-17) found the original wording too strong.
+
+- The application role cannot change or remove audit entries, and a trigger now sets the timestamp, so the application cannot backdate one. That part holds, and is tested by connecting as that role.
+- Anyone holding the schema-owner credential **can** alter audit history. The original text admitted only "a superuser". The compensating control is a nightly digest of each day's entries written to the add-only backup bucket, which makes a later change detectable (document 09 §7, reconciliation R-12).
+- Events that anyone can cause without signing in (failed sign-ins, refusals, policy reports) no longer go to the permanent audit log. They go to `security_events`, kept 90 days. A failed sign-in with an unknown login stores no login text.
+- Posted documents are immutable at the database: the application role has insert-only grants on them (document 06 §8.1).

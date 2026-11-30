@@ -28,7 +28,7 @@ paths:
   "/auth/login":
     post:
       operationId: api_auth_01
-      summary: "Sign in; sets the session cookie; returns user and permissions"
+      summary: "Sign in with login and password. Staff: sets the session cookie. Owner: returns \"code required\" and a pending token valid 5 minutes"
       tags: ["Access"]
       x-api-id: API-AUTH-01
       x-permission: "public"
@@ -127,6 +127,7 @@ paths:
       tags: ["Access"]
       x-api-id: API-AUTH-06
       x-permission: "users.manage"
+      x-step-up: true
       x-requirements: "FR-AUTH-006"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -155,6 +156,7 @@ paths:
       tags: ["Access"]
       x-api-id: API-AUTH-07
       x-permission: "users.manage"
+      x-step-up: true
       x-requirements: "FR-AUTH-006, 007"
       parameters:
         - $ref: "#/components/parameters/IfMatch"
@@ -179,10 +181,11 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_08
-      summary: "Set a temporary password"
+      summary: "Set a temporary password (expires in 72 hours)"
       tags: ["Access"]
       x-api-id: API-AUTH-08
       x-permission: "users.manage"
+      x-step-up: true
       x-requirements: "FR-AUTH-012"
       requestBody:
         required: true
@@ -197,7 +200,7 @@ paths:
               schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
-  "/users/{id}/unlock":
+  "/users/{id}/release":
     parameters:
       - name: id
         in: path
@@ -205,11 +208,190 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_09
-      summary: "Clear a lockout"
+      summary: "Release a staff account paused by throttling"
       tags: ["Access"]
       x-api-id: API-AUTH-09
       x-permission: "users.manage"
+      x-step-up: true
       x-requirements: "FR-AUTH-012"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/login/verify":
+    post:
+      operationId: api_auth_10
+      summary: "Owner second step: pending token plus an authenticator or backup code; sets the session cookie"
+      tags: ["Access"]
+      x-api-id: API-AUTH-10
+      x-permission: "public"
+      x-requirements: "FR-AUTH-014 to 016"
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/step-up":
+    post:
+      operationId: api_auth_11
+      summary: "Re-enter the password; valid 10 minutes for this session"
+      tags: ["Access"]
+      x-api-id: API-AUTH-11
+      x-permission: "any"
+      x-requirements: "FR-GEN-020"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/sessions":
+    get:
+      operationId: api_auth_12
+      summary: "The caller's own sessions"
+      tags: ["Access"]
+      x-api-id: API-AUTH-12
+      x-permission: "any"
+      x-requirements: "FR-AUTH-018"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: api_auth_13
+      summary: "End all the caller's other sessions"
+      tags: ["Access"]
+      x-api-id: API-AUTH-13
+      x-permission: "any"
+      x-step-up: true
+      x-requirements: "FR-AUTH-018"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/totp/enrol":
+    post:
+      operationId: api_auth_14
+      summary: "Start enrolment: returns the secret and QR data once"
+      tags: ["Access"]
+      x-api-id: API-AUTH-14
+      x-permission: "owner"
+      x-requirements: "FR-AUTH-014"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/totp/confirm":
+    post:
+      operationId: api_auth_15
+      summary: "Complete enrolment with a valid code; returns the 10 backup codes once"
+      tags: ["Access"]
+      x-api-id: API-AUTH-15
+      x-permission: "owner"
+      x-requirements: "FR-AUTH-014, 015"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/totp/backup-codes":
+    post:
+      operationId: api_auth_16
+      summary: "Regenerate backup codes"
+      tags: ["Access"]
+      x-api-id: API-AUTH-16
+      x-permission: "owner"
+      x-step-up: true
+      x-requirements: "FR-AUTH-015"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/users/{id}/reset-totp":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_auth_17
+      summary: "Clear another Owner's authenticator"
+      tags: ["Access"]
+      x-api-id: API-AUTH-17
+      x-permission: "users.manage"
+      x-step-up: true
+      x-requirements: "FR-AUTH-016"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/notices":
+    get:
+      operationId: api_auth_18
+      summary: "Security notice for the signed-in Owner"
+      tags: ["Access"]
+      x-api-id: API-AUTH-18
+      x-permission: "owner"
+      x-requirements: "FR-AUTH-019"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/auth/notices/acknowledge":
+    post:
+      operationId: api_auth_19
+      summary: "Mark the notice as read"
+      tags: ["Access"]
+      x-api-id: API-AUTH-19
+      x-permission: "owner"
+      x-requirements: "FR-AUTH-019"
       responses:
         "200":
           description: Success
@@ -241,6 +423,7 @@ paths:
       tags: ["Settings and files"]
       x-api-id: API-SET-02
       x-permission: "settings.manage"
+      x-step-up: true
       x-requirements: "FR-SET-001, 002"
       parameters:
         - $ref: "#/components/parameters/IfMatch"
@@ -260,10 +443,11 @@ paths:
   "/settings/invoicing":
     patch:
       operationId: api_set_03
-      summary: "Prefix, next number, warranty, terms"
+      summary: "Prefix, next number, staff price limit, warranty, terms"
       tags: ["Settings and files"]
       x-api-id: API-SET-03
       x-permission: "settings.manage"
+      x-step-up: true
       x-requirements: "FR-SET-001, FR-SAL-019"
       parameters:
         - $ref: "#/components/parameters/IfMatch"
@@ -287,6 +471,7 @@ paths:
       tags: ["Settings and files"]
       x-api-id: API-SET-04
       x-permission: "settings.manage"
+      x-step-up: true
       x-requirements: "FR-SET-001"
       parameters:
         - $ref: "#/components/parameters/IfMatch"
@@ -352,16 +537,35 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: api_set_07
-      summary: "Serve an image"
+      summary: "Serve a file. Logo and product images: any signed-in user. Import source files and error reports: Owner only, as an attachment with a generated name"
       tags: ["Settings and files"]
       x-api-id: API-SET-07
-      x-permission: "any"
+      x-permission: "any (images); owner (import files)"
+      x-step-up: true
+      x-requirements: "FR-MIG-012"
       responses:
         "200":
           description: Success
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/csp-reports":
+    post:
+      operationId: api_set_08
+      summary: "Receives browser reports of content-security-policy violations; stored as security events; 8 KB limit, rate limited per address"
+      tags: ["Settings and files"]
+      x-api-id: API-SET-08
+      x-permission: "public"
+      x-requirements: "NFR-SEC"
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
   "/suppliers":
@@ -556,6 +760,7 @@ paths:
       tags: ["Suppliers"]
       x-api-id: API-SUP-09
       x-permission: "cost.view"
+      x-step-up: true
       x-requirements: "FR-SUP-002"
       responses:
         "200":
@@ -631,7 +836,7 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: api_cus_04
-      summary: "Edit; isActive needs Owner"
+      summary: "Edit; isActive needs role Owner (role-only action, 09 §3.1)"
       tags: ["Customers"]
       x-api-id: API-CUS-04
       x-permission: "sales.create"
@@ -709,7 +914,8 @@ paths:
       summary: "CSV"
       tags: ["Customers"]
       x-api-id: API-CUS-07
-      x-permission: "sales.create"
+      x-permission: "cost.view"
+      x-step-up: true
       x-requirements: "FR-CUS-002"
       responses:
         "200":
@@ -731,6 +937,7 @@ paths:
       tags: ["Customers"]
       x-api-id: API-CUS-08
       x-permission: "owner"
+      x-step-up: true
       x-requirements: "FR-CUS-005 to 007"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -745,7 +952,7 @@ paths:
   "/brands":
     get:
       operationId: api_cat_01
-      summary: "List; includeInactive"
+      summary: "List of brand names (the sale form needs them); includeInactive needs purchase.create"
       tags: ["Catalog"]
       x-api-id: API-CAT-01
       x-permission: "sales.create"
@@ -1038,7 +1245,8 @@ paths:
       summary: "CSV of the filtered list"
       tags: ["Inventory"]
       x-api-id: API-INV-04
-      x-permission: "sales.create"
+      x-permission: "cost.view"
+      x-step-up: true
       x-requirements: "FR-INV-008"
       responses:
         "200":
@@ -1134,6 +1342,7 @@ paths:
       tags: ["Inventory"]
       x-api-id: API-INV-09
       x-permission: "inventory.adjust"
+      x-step-up: true
       x-requirements: "FR-INV-014 to 016"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1304,7 +1513,7 @@ paths:
   "/purchases":
     get:
       operationId: api_pur_01
-      summary: "History; filters supplierId, from, to"
+      summary: "History; filters supplierId, from, to. Without cost.view: own purchases only"
       tags: ["Purchases"]
       x-api-id: API-PUR-01
       x-permission: "purchase.create"
@@ -1352,7 +1561,7 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: api_pur_03
-      summary: "Detail (device cost, payments)"
+      summary: "Detail (payments). Without cost.view: own purchases only, otherwise 404"
       tags: ["Purchases"]
       x-api-id: API-PUR-03
       x-permission: "purchase.create"
@@ -1371,7 +1580,8 @@ paths:
       summary: "CSV"
       tags: ["Purchases"]
       x-api-id: API-PUR-04
-      x-permission: "purchase.create"
+      x-permission: "cost.view"
+      x-step-up: true
       x-requirements: "FR-PUR-011"
       responses:
         "200":
@@ -1393,6 +1603,7 @@ paths:
       tags: ["Purchases"]
       x-api-id: API-PUR-05
       x-permission: "inventory.adjust"
+      x-step-up: true
       x-requirements: "FR-PUR-013 to 015"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1432,11 +1643,12 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: api_sal_03
-      summary: "Confirm a sale (also used for an outage sale with outage, which needs role Owner)"
+      summary: "Confirm a sale. An outage sale (outage) needs role Owner. A staff sale below the price limit needs approvalId"
       tags: ["Sales"]
       x-api-id: API-SAL-03
       x-permission: "sales.create"
-      x-requirements: "FR-SAL-001 to 018, FR-SAL-027 to 031"
+      x-step-up: true
+      x-requirements: "FR-SAL-001 to 018, FR-SAL-027 to 031, FR-SAL-033 to 036"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1527,6 +1739,7 @@ paths:
       tags: ["Sales"]
       x-api-id: API-SAL-06
       x-permission: "cost.view"
+      x-step-up: true
       x-requirements: "FR-SAL-025"
       responses:
         "200":
@@ -1534,6 +1747,22 @@ paths:
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/sales/approvals":
+    post:
+      operationId: api_sal_07
+      summary: "An Owner approves one below-limit sale: body is the Owner's login, password and code, plus the sale request it applies to. Returns approvalId, valid 5 minutes, single use. Does not create a session"
+      tags: ["Sales"]
+      x-api-id: API-SAL-07
+      x-permission: "sales.create (caller); the named approver must hold sales.refund"
+      x-requirements: "FR-SAL-035"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
   "/sales/{id}/returns":
@@ -1548,6 +1777,7 @@ paths:
       tags: ["Returns and cancellation"]
       x-api-id: API-RET-01
       x-permission: "sales.refund"
+      x-step-up: true
       x-requirements: "FR-RET-001 to 005"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1576,6 +1806,7 @@ paths:
       tags: ["Returns and cancellation"]
       x-api-id: API-RET-02
       x-permission: "sales.refund"
+      x-step-up: true
       x-requirements: "FR-RET-009 to 012"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1604,6 +1835,7 @@ paths:
       tags: ["Returns and cancellation"]
       x-api-id: API-RET-03
       x-permission: "sales.refund"
+      x-step-up: true
       x-requirements: "FR-RET-006 to 009, FR-RET-013"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1696,10 +1928,11 @@ paths:
         schema: { type: string }
     get:
       operationId: api_rpt_02
-      summary: "Full export"
+      summary: "Full export; at most 100,000 rows"
       tags: ["Reports"]
       x-api-id: API-RPT-02
       x-permission: "reports.view"
+      x-step-up: true
       x-requirements: "FR-RPT-002, 003"
       parameters:
         - name: format
@@ -1782,6 +2015,7 @@ paths:
       tags: ["Audit"]
       x-api-id: API-AUD-03
       x-permission: "settings.manage"
+      x-step-up: true
       x-requirements: "FR-AUD-004"
       responses:
         "200":
@@ -1803,6 +2037,7 @@ paths:
       tags: ["Import"]
       x-api-id: API-MIG-01
       x-permission: "owner"
+      x-step-up: true
       x-requirements: "FR-MIG-001 to 009"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2232,7 +2467,8 @@ components:
         valueMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0 }
         returnedOn: { $ref: "#/components/schemas/BusinessDate" }
         condition: { type: string, enum: [good, faulty, damaged] }
-        restock: { type: boolean, description: Back to stock now; allowed only when condition is good. }
+        restock:
+          { type: boolean, description: Back to stock now; allowed only when condition is good. }
         reason: { type: string, minLength: 1, maxLength: 300 }
     ExchangeRequest:
       type: object
@@ -2265,14 +2501,22 @@ components:
                 properties:
                   deviceId: { type: string, format: uuid }
                   priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
-            discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
+            discountMinor:
+              { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
     ExchangeSettlement:
       type: object
       required: [settlement, invoice]
       properties:
         settlement:
           type: object
-          required: [returnValueMinor, replacementTotalMinor, exchangeCreditMinor, customerPaysMinor, shopPaysMinor]
+          required:
+            [
+              returnValueMinor,
+              replacementTotalMinor,
+              exchangeCreditMinor,
+              customerPaysMinor,
+              shopPaysMinor,
+            ]
           properties:
             returnValueMinor: { $ref: "#/components/schemas/Money" }
             replacementTotalMinor: { $ref: "#/components/schemas/Money" }

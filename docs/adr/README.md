@@ -24,6 +24,7 @@ New records start from [0000-template.md](0000-template.md).
 | [ADR-0016](0016-frontend-architecture.md) | Frontend architecture | Accepted | Next.js App Router as an authenticated client app with TanStack Query; demo components and CSS ported |
 | [ADR-0017](0017-testing-and-demo-suite-reuse.md) | Testing and demo-suite reuse | Accepted | Demo rule tests move to `packages/domain`; engine tests become API integration tests on real Postgres; Playwright specs kept |
 | [ADR-0018](0018-toolchain-and-quality-gates.md) | Toolchain and quality gates | Accepted | pnpm workspaces without a task runner, strict TypeScript 6, one flat ESLint configuration with boundary policies, hooks, supply-chain rules and CI merge gates |
+| [ADR-0019](0019-owner-step-up-and-totp.md) | Protecting the Owner account | Accepted | Second factor and backup codes for Owners, short role-based sessions, step-up for sensitive actions, throttling instead of lockout, two Owners and a recovery tool |
 
 ## Conventions
 

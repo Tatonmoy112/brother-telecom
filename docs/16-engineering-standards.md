@@ -138,12 +138,17 @@ What keeps the system easy to grow:
 | Every route declares its permission. A route without one fails at start-up (deny by default) | Start-up check (M1); document 09 |
 | Authorisation is checked on the server for every request. Hiding a button is not security | Review; integration tests per permission |
 | Fields a user may not see are never selected from the database for that user | Review; presenter tests |
-| SQL is always parameterised. No query built by string concatenation; `sql.raw` is banned | `no-restricted-properties`; CodeQL |
+| SQL is always parameterised. No query built by string concatenation or template text; `sql.raw` is banned; sort and filter keys are mapped to columns in code | Lint bans on `sql.raw` and on passing a concatenated or interpolated string to `query` or `execute`; CodeQL |
 | No `eval`, `new Function`, dynamic `require`, or shell commands | `no-eval`, `no-new-func`, `security/detect-*` |
 | Random values for tokens and IDs come from `node:crypto`, never `Math.random` | `no-restricted-syntax`, `security/detect-pseudoRandomBytes` |
 | Regular expressions must not be open to catastrophic backtracking | `security/detect-unsafe-regex` |
 | Passwords are hashed with argon2id. Session tokens are stored only as hashes | Review; document 09 |
-| No secrets in the repository, in logs, in error messages or in test fixtures | gitleaks; `.gitignore` for `.env*`; review |
+| No secrets in the repository, in logs, in error messages or in test fixtures | gitleaks; GitHub push protection; `.gitignore` for `.env*`, data files and key files; review |
+| **The repository is public (D-23).** Never commit real client data, production or staging hostnames and addresses, account names, provider console details or incident details. They belong in the private operations notebook | Review; `.gitignore`; the rule is repeated in `CLAUDE.md` and `SECURITY.md` |
+| Production secrets and real client files never enter the working tree or an AI assistant session | Rule for the developer; document 11 §13 |
+| The application database role holds exactly the grants in document 06 §8.1 | Test connected as `bt_app` in CI; start-up check |
+| `dangerouslySetInnerHTML` is never used | Lint ban |
+| A change to sign-in, guards, response views, grants or migrations records a pass against the checklist in document 09 §12 in its pull request | PR template |
 | No personal data (names, mobiles, addresses) in logs | Review |
 | Uploaded images are type-checked, size-limited and re-encoded before storage | Review; ADR-0014 |
 | CSV and Excel cells starting with `=`, `+`, `-`, `@` are escaped | Unit test in `@bt/domain` |
@@ -219,7 +224,7 @@ Set by the repository owner on GitHub (Settings → Branches, or the command bel
 | Require a pull request before merging | On |
 | Required status checks | `Format, lint, typecheck, unused code, docs`; `Unit and integration tests`; `Build`; `End-to-end tests`; `CodeQL`; `Secret scan`; `Dependency audit` |
 | Require branches to be up to date | On |
-| Required approvals | 1 once a second person is on the team. With one developer, set 0: GitHub does not let an author approve their own pull request, so 1 would block every merge |
+| Required approvals | 1 once a second person is on the team (document 09 §10 states the same). With one developer, set 0: GitHub does not let an author approve their own pull request, so 1 would block every merge |
 | Allow force pushes, allow deletions | Off |
 | Apply to administrators | On |
 

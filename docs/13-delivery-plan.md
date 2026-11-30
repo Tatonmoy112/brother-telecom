@@ -109,9 +109,9 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `iam`: login, logout, sessions, lockout, users, permissions, password change and reset. `settings`: business details, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Tables `users`, `user_permissions`, `sessions`, `business_settings`, `payment_methods` |
+| API | `iam`: sign-in with throttling, second factor for Owners with backup codes, sessions with role-based timeouts, step-up, own-session list, users, permissions, password change and reset, recovery tool, security notices. Database roles and grants. `settings`: business details, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Tables `users`, `user_permissions`, `sessions`, `business_settings`, `payment_methods` |
 | Web | Login screen; account menu; Settings sections: Business details, Invoice & payments, Inventory settings, Users & permissions, Audit history; access-denied state; route guards; "Manage tabs" preferences |
-| Tests | FR-AUTH, FR-SET and FR-AUD requirements; every route checked as Owner, staff and staff with purchase permission; lockout and session expiry; audit rows cannot be changed |
+| Tests | FR-AUTH, FR-SET and FR-AUD requirements; every route checked as Owner, staff and staff with purchase permission; throttling, second factor, step-up and session expiry by role; database grants asserted as the application role; audit rows cannot be changed |
 
 ### M2 Catalog and parties
 
@@ -157,7 +157,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| Quality | Load test on production-sized data against the NFR-PERF and NFR-CAP targets; full concurrency suite; accessibility pass; cross-browser pass; security review against [09-security.md](09-security.md); dependency audit |
+| Quality | Load test on production-sized data against the NFR-PERF and NFR-CAP targets; full concurrency suite; accessibility pass; cross-browser pass; security checklist of [09-security.md](09-security.md) §12; an **external security test** by someone other than the developer (TC-X-28); dependency audit |
 | Migration | Import screens and templates for suppliers, catalog, customers and opening stock with dry run and error report ([12-data-migration-cutover.md](12-data-migration-cutover.md)); rehearsal with the client's real files |
 | Operations | Production environment; backups; alerts tested; restore drill; database switch-over drill; rollback rehearsal ([11-deployment-operations.md](11-deployment-operations.md)) |
 
@@ -245,6 +245,8 @@ Probability and impact: Low, Medium, High.
 | RISK-16 | One person writes, tests and reviews everything, so errors of understanding are not caught | High | High | Controls in section 5.1: tests written first from the documents, automated review on every pull request, client review each milestone, a second external design review before M4 |
 | RISK-17 | The client, on reading the sign-off sheet, disagrees with an answer the owner gave on their behalf, after the schema is frozen or a module is built | Medium | High | Send the sheet before M0 ends; the three largest decisions (Cash only, one-step exchange, three-node database) are stated first and in plain words; a disagreement becomes a change request with its cost and delay stated before any rework |
 | RISK-18 | The planning range for one developer is wrong | High | Medium | Re-baseline at the end of M1 from measured pace; report the measured figure to the client; contingency is separate and visible |
+| RISK-19 | The repository is public, so the design, its known weaknesses and later the source are open to anyone looking for a way in | Medium | High | Accepted by the owner (D-23). Nothing real is committed (document 09 §10); push protection on; no security depends on the design being secret; the external security test before go-live |
+| RISK-20 | An Owner loses the phone with the authenticator | Medium | Medium | Backup codes on paper; a second Owner account; the recovery tool with call-back |
 
 The risk list is reviewed at every milestone review.
 
@@ -269,6 +271,7 @@ The software is not finished when the deployment succeeds. These points are agre
 | Other defects | Response and fix times by severity (document 10 §9) | High: next working day. Medium and Low: next release |
 | Warranty period | Length, and what it covers | To be set in the contract |
 | After warranty | Monthly maintenance agreement or pay per incident; who applies security updates | To be set in the contract |
+| If the engagement ends | The client receives the repository, a full database export, the backup private key, the operations notebook and every account, and the developer's access is removed and all secrets rotated | Written into the contract |
 | Change requests | How they are raised, estimated and charged | Written request; separate estimate; client approval before work |
 
 ### 8.2 Roadmap for deferred features

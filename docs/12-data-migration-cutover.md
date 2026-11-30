@@ -200,7 +200,7 @@ Before cutover day:
 - [ ] Go-live readiness checklist in [11-deployment-operations.md](11-deployment-operations.md) complete
 - [ ] UAT signed off in staging ([10-test-strategy.md](10-test-strategy.md))
 - [ ] Q-13, Q-14 and Q-15 answered
-- [ ] Rehearsal import of the client's real files passed in staging with zero errors
+- [ ] Rehearsal import of the client's real files passed with zero errors, in the temporary rehearsal instance (not shared staging), which is then destroyed
 - [ ] Staff trained; each has logged in to staging
 - [ ] A4 invoice printed on the shop's printer from staging and approved
 - [ ] Barcode scanner tested on the purchase form, IMEI search and stock verification

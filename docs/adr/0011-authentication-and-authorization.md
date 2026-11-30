@@ -18,9 +18,9 @@ Hiding cost, supplier and profit from staff is a confirmed business requirement,
 
 - Username and password. Accounts are created and reset by a user with `users.manage`; there is no self-signup and no email recovery in v1.
 - Passwords are hashed with **argon2id** (per-password salt, parameters set in configuration). Minimum length 10; checked against a list of common passwords.
-- Login is rate-limited per account and per IP, with a temporary lockout after repeated failures. Failures and successes are audited (ADR-0010).
-- **Server-side sessions.** On login the API creates a `sessions` row and returns an opaque random token in a cookie that is `HttpOnly`, `Secure`, `SameSite=Lax`. Only a hash of the token is stored.
-- Sessions expire after 12 hours idle and 7 days absolute.
+- Login is rate-limited per account and per IP. *(The temporary lockout originally stated here is withdrawn; see the amendment below and ADR-0019.)* Failures and successes are recorded.
+- **Server-side sessions.** On login the API creates a `sessions` row and returns an opaque random token in a cookie that is `HttpOnly`, `Secure`, `SameSite=Strict` (originally `Lax`). Only a hash of the token is stored.
+- Sessions expire by role: see the amendment below. *(Originally 12 hours idle and 7 days absolute for everyone.)*
 - Deactivating a user, changing a password or changing permissions deletes that user's sessions, so the change takes effect on the next request.
 - Web and API are served from one origin (the reverse proxy routes `/api`), so there is no CORS. Mutating requests are also checked for a matching `Origin` header as CSRF defence.
 
@@ -64,3 +64,14 @@ Hiding cost, supplier and profit from staff is a confirmed business requirement,
 - ADR-0007, ADR-0010, ADR-0013
 - Documents 07 (permission per endpoint), 09 (visibility matrix, threat model)
 - FR-AUTH requirements; NFR-SEC category; Q-02, Q-16, Q-23
+
+## Amendment, 2026-11-30: superseded details
+
+Superseded by ADR-0019 and document 09 as of the security review:
+
+- Account lockout is replaced by throttling.
+- Session lifetime is by role (Owner 30 minutes idle and 12 hours; staff 2 hours idle and 7 days) and is a constant in code, not configuration. The cookie is `SameSite=Strict`.
+- Owners use a second factor and step-up.
+- Row scoping: users without `cost.view` see only their own sales **and their own purchases**.
+- A short list of actions is checked by role and cannot be delegated (document 09 §3.1). Everything else is checked by permission.
+- argon2id parameters are constants in code.

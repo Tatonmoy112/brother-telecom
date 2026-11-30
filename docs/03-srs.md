@@ -30,24 +30,35 @@ This document specifies exactly what the system must do. It is the home of every
 | FR-GEN-015 | Lists are paged and sortable on the server. Default page size 25 |
 | FR-GEN-016 | **Δ C-06** Every document and master record has a human-readable code with its own prefix: `SUP-`, `CUS-`, `DEV-`, `PUR-`, `PAY-`, `RET-`, `SR-`, `ADJ-`, `VER-`, `OPN-`. Invoices use the configured prefix. A device code can never be mistaken for an invoice number |
 | FR-GEN-017 | Every field that takes an IMEI accepts input from a barcode scanner working as a keyboard: the digits arrive as fast keystrokes followed by Enter. Enter in such a field means "accept this IMEI" and never submits the whole form |
+| FR-GEN-018 | Bounds: a money field holds at most ৳1,00,00,000; search text at most 100 characters, with `%` and `_` treated as ordinary characters; page number at most 1,000 |
+| FR-GEN-019 | A list can be sorted and filtered only by fields the user is allowed to see. A request to sort or filter by any other field is refused exactly as an unknown field would be, and list totals cover only visible figures |
+| FR-GEN-020 | Sensitive actions require the user's password again if it was not entered in the last 10 minutes (`STEP_UP_REQUIRED`). The actions are listed in document 09 §2.6 |
 
 ## 3. Access (`AUTH`)
 
 | ID | Requirement |
 |---|---|
 | FR-AUTH-001 | A user signs in with a login name and password. Login names are unique, case-insensitive |
-| FR-AUTH-002 | Sign-in failure returns the same status, code and message (`401 AUTH_INVALID`) for an unknown login, a wrong password, an inactive account and a locked account. The real reason is written to the audit history only |
+| FR-AUTH-002 | Sign-in failure returns the same status, code and message (`401 AUTH_INVALID`) for an unknown login, a wrong password, a wrong authenticator code, an inactive account, a paused account and a refused attempt. The real reason is recorded for the Owner, never shown to the person signing in |
 | FR-AUTH-003 | An inactive user cannot sign in, and their existing sessions end immediately when they are deactivated |
 | FR-AUTH-004 | Sign-out ends the session on the server |
 | FR-AUTH-005 | A user has a role: `Owner` or `Sales Staff`. Sales Staff may additionally hold "Allow purchase entry" |
-| FR-AUTH-006 | The Owner can create users (name, login, role, password, active, allow purchase entry) and edit them, including setting a new password |
+| FR-AUTH-006 | The Owner can create users (name, login, role, password, active, allow purchase entry) and edit them, including setting a temporary password, which expires after 72 hours and must be changed at first use |
 | FR-AUTH-007 | At least one active Owner must always exist. A change that would break this is refused (`LAST_OWNER`) |
 | FR-AUTH-008 | A user can change their own password by giving the current one |
 | FR-AUTH-009 | After sign-in the Owner lands on the Dashboard; Sales Staff land on Inventory |
 | FR-AUTH-010 | A request for a screen or action the user may not use shows "Owner access required" and the API returns `FORBIDDEN`. A request for a single record the user may not see (another seller's sale, a device in a hidden status) returns `NOT_FOUND` |
 | FR-AUTH-011 | A user whose password was set by the Owner must choose a new password at their next sign-in before doing anything else |
-| FR-AUTH-012 | After 5 failed sign-ins within 15 minutes the account is locked for 15 minutes. While locked, sign-in fails as in FR-AUTH-002, even with the right password. The Owner sees the lock in Settings → Users and can unlock the account and reset its password there. Separately, sign-in attempts are limited to 20 per 15 minutes per network address (`429 RATE_LIMITED`) |
-| FR-AUTH-013 | If the only Owner loses their password, it is reset by an operator command on the server, never through the web application |
+| FR-AUTH-012 | Sign-in is throttled, not locked (document 09 §2.5). Five failures for one account from one network address refuse further attempts for that account from that address for 15 minutes. Twenty attempts from one address in 15 minutes are refused (`429 RATE_LIMITED`). Thirty failures for one staff account from any addresses pause it for 15 minutes; an Owner can release it. An Owner account is never paused: its attempts are slowed, and the right password with a valid code still signs in |
+| FR-AUTH-013 | If no Owner can sign in, an operator runs the recovery tool on the server after confirming identity by calling back the Owner's number on file and hearing the recovery phrase. The tool sets a temporary password, clears the authenticator, ends that account's sessions, and is recorded and shown to every Owner at next sign-in. It is never available through the web application |
+| FR-AUTH-014 | Every Owner account uses a second factor: a 6-digit code from an authenticator app, entered after the password. Enrolment is forced at the Owner's first sign-in and completes only when a valid code is entered |
+| FR-AUTH-015 | At enrolment the Owner receives 10 single-use backup codes, shown once. A backup code can replace the authenticator code. The Owner can regenerate them, which cancels the old set |
+| FR-AUTH-016 | An authenticator code is accepted once. Another Owner, or the recovery tool, can reset an Owner's authenticator; that ends the account's sessions |
+| FR-AUTH-017 | An Owner is signed out after 30 minutes without activity and in any case after 12 hours. Staff are signed out after 2 hours without activity and after 7 days |
+| FR-AUTH-018 | A user can see their own active sessions (start, last use, address, browser) and end all the others |
+| FR-AUTH-019 | When an Owner signs in, a notice lists security events since their last sign-in (document 09 §2.7) and stays until acknowledged |
+| FR-AUTH-020 | A password must be 10 to 128 characters and must not be the login name, the display name, the shop name or a commonly used password (`PASSWORD_TOO_COMMON`) |
+| FR-AUTH-021 | The system is set up for go-live with two Owner accounts, so the loss of one password or phone does not need the recovery tool |
 
 User fields:
 
@@ -185,8 +196,9 @@ Phone rows (one per physical device, at least one):
 
 | ID | Requirement |
 |---|---|
-| FR-PUR-011 | Purchase history: search by purchase number, bill number, supplier, model, IMEI; filter by supplier and date range; columns Purchase / supplier, Date, Products / units, Total, Paid; CSV export |
+| FR-PUR-011 | Purchase history: search by purchase number, bill number, supplier, model, IMEI; filter by supplier and date range; columns Purchase / supplier, Date, Products / units, Total, Paid; CSV export (needs `cost.view` and step-up). A user without `cost.view` sees only the purchases they entered |
 | FR-PUR-012 | Purchase detail: cards Invoice total (with bill number) and Paid (with any supplier refunds); Received devices (product, IMEI, acquisition cost if `cost.view`, target price, condition, status); Associated payments (Owner); print summary |
+| FR-PUR-020 | **Δ C-28** A user without `cost.view` can open only purchases they entered themselves; any other purchase is "not found" to them |
 
 ### 7.3 Supplier return
 
@@ -209,7 +221,7 @@ Phone rows (one per physical device, at least one):
 | FR-INV-005 | Inventory header cards: Available devices (In Stock count); Available stock value (`cost.view`) or Available models (others); Quarantined devices, with Quarantined stock value beneath the count for users with `cost.view` |
 | FR-INV-006 | All devices tab: columns Target price, Device / product, IMEI / ID, Supplier and Acquisition cost (`cost.view`), Received / age, Status, action Sell (In Stock) or Details |
 | FR-INV-007 | Stock overview tab: one row per model with matching units, suppliers (`cost.view`), variants, available stock value (`cost.view`), badge Low stock / Available, link to that model's devices |
-| FR-INV-008 | Filters for both tabs: search (model, IMEI, device code); Status (default In Stock); Supplier (`cost.view`); Brand; Region; ROM; Colour; received date range. CSV export of the filtered list |
+| FR-INV-008 | Filters for both tabs: search (model, IMEI, device code); Status (default In Stock); Supplier (`cost.view`); Brand; Region; ROM; Colour; received date range. CSV export of the filtered list (needs `cost.view` and step-up; staff have no exports) |
 | FR-INV-009 | Model stock screen: the device table for one model with an added Variant filter, plus Supplier breakdown (`cost.view`) and Variant breakdown; clicking a breakdown row filters the table |
 | FR-INV-010 | Device details: device code, IMEI 1, IMEI 2, brand, model, ROM / RAM, colour / region, model code, condition, warranty, target price, received date and age; with `cost.view` also supplier, the purchase or opening-stock batch it came from, acquisition cost and internal notes; timeline of events; linked sales (selling price; gross profit with `cost.view`) |
 | FR-INV-011 | Age in days = today − acquired date |
@@ -256,7 +268,7 @@ Phone rows (one per physical device, at least one):
 | ID | Requirement |
 |---|---|
 | FR-CUS-001 | A user with `sales.create` can create and edit customers |
-| FR-CUS-002 | Customer list: search by name, mobile, address; status filter; CSV export |
+| FR-CUS-002 | Customer list: search by name, mobile, address; status filter. **Δ C-29** CSV export needs `cost.view` and step-up; staff cannot export the customer list |
 | FR-CUS-003 | Customer profile: cards Net sales (sum of the net revenue of the customer's sales, §13.2) and Transactions; tabs Overview, Sales, and Payments (Owner). Staff see only sales they created, and totals computed from those |
 | FR-CUS-004 | An inactive customer cannot be chosen for a new sale |
 | FR-CUS-005 | The Owner can **redact** a customer on that person's request, giving a reason. Redaction clears the address, email and notes on the customer record, marks the record redacted and inactive, and keeps the name and mobile so the customer's invoices can still be found |
@@ -295,13 +307,17 @@ Payment box:
 | FR-SAL-008 | The sale is paid in full: one sale receipt payment equal to the total, in Cash, dated today |
 | FR-SAL-009 | **Δ C-23** Every sale is paid in Cash. The form shows "Cash" as fixed text. No other payment method is offered, accepted by the API or recorded |
 | FR-SAL-010 | Sale date = today (FR-GEN-005), except for an outage sale (FR-SAL-027) |
-| FR-SAL-011 | "Preview invoice" runs every rule and returns the invoice exactly as it would be saved, marked "not yet saved", with a placeholder in place of the invoice number. It saves nothing and uses no invoice number |
+| FR-SAL-011 | "Preview invoice" runs every rule and returns the invoice exactly as it would be saved, marked "not yet saved" with a full-page "NOT SAVED · NOT A RECEIPT" watermark. A preview cannot be printed or saved as PDF, with a placeholder in place of the invoice number. It saves nothing and uses no invoice number |
 | FR-SAL-012 | "Confirm sale" re-runs every rule. Each device must still be In Stock (`DEVICE_NOT_AVAILABLE`); two simultaneous confirmations of the same device result in exactly one sale |
 | FR-SAL-013 | On confirm, in one transaction: any new customer; the sale with the next invoice number (§10.3); sale lines with snapshots (FR-SAL-014); devices → Sold with a "Sold" event; the sale receipt payment; audit entries. The user is taken to the invoice |
 | FR-SAL-014 | Each sale stores snapshots taken at confirmation: customer name, mobile, address, email; business name, address, phone, logo, warranty text, terms; per line the device cost, description (`Model · ROM / Colour / Region / RAM`), IMEI 1 and warranty text |
 | FR-SAL-015 | Starting a sale from a device opens the form with that device selected |
 | FR-SAL-016 | If no device is In Stock, the form says so and offers "Record a purchase" to users with `purchase.create` |
 | FR-SAL-032 | **Δ C-26** The New sale page has a "Scan IMEI" field above the phone rows. Scanning the IMEI (either slot) of an In Stock device adds a row for it with Brand, Model, ROM, RAM, Colour and IMEI filled and the cursor in Price. A scan of a device that is not In Stock, is unknown, or is already on the form adds nothing and says why (`SCAN_NOT_IN_STOCK`). Choosing a phone through the lists (FR-SAL-002) is unchanged |
+| FR-SAL-033 | **Δ C-30** The Owner sets a staff price limit: the percentage below a phone's target price at which staff may sell, 0 to 100, default 0. For a sale made by a user who is not an Owner, each phone's amount after its share of the discount must be at least target price × (1 − limit ÷ 100) |
+| FR-SAL-034 | A staff sale below the limit is refused (`PRICE_BELOW_LIMIT`, naming the phones) unless it carries a valid approval |
+| FR-SAL-035 | An approval is given by an Owner entering their login, password and authenticator code in an approval dialog on the seller's screen. It applies to that exact sale (same customer, phones, prices and discount), can be used once, and expires after 5 minutes (`APPROVAL_INVALID`). It does not sign the Owner in on that computer |
+| FR-SAL-036 | A sale made with an approval records who approved it, shows in the sale detail for users with `cost.view`, and appears in the Owner review list |
 
 ### 10.1a Outage sales
 
@@ -357,7 +373,7 @@ stateDiagram-v2
 | ID | Requirement |
 |---|---|
 | FR-SAL-024 | Sales history: search by invoice, customer, mobile, model, IMEI; filter by status, date range; columns Invoice / customer, Date, Product / IMEI, Amount, Status. Sales Staff see only sales they created (row rule in 09) |
-| FR-SAL-025 | Sales CSV export needs Owner role |
+| FR-SAL-025 | Sales CSV export needs `cost.view` and step-up |
 | FR-SAL-026 | Sale detail: cards Invoice total and status; Refunded and net revenue; Adjusted gross profit (`cost.view`); the invoice; Linked returns and exchanges (return, date, value, Cash refunded, exchange credit, replacement sale link); a notice when the sale is a replacement |
 
 ## 11. Returns, exchange, cancellation (`RET`)
@@ -436,6 +452,7 @@ Worked examples (the customer returns a phone and the Owner agrees a return valu
 | Invoicing | Invoice prefix | Required; letters, digits and `-` |
 | | Next invoice number | Positive integer; FR-SAL-019 |
 | | Warranty text, Invoice / return terms | Text; applies to new invoices only |
+| Sales | Staff price limit | Whole percentage 0 to 100; default 0 (staff may not sell below target price without approval) |
 | Inventory | Low-stock threshold | Integer ≥ 0; default 3 |
 | | Aging boundaries | Three increasing positive integers; default 30, 60, 90 |
 | | Suggestion lists | ROM, RAM, Colour, Region; defaults as the demo |
@@ -468,6 +485,7 @@ Used at go-live and afterwards for bulk loading. The file formats and the cutove
 | FR-MIG-009 | Limits: file size 5 MB; 5,000 data rows per file. A larger stock is loaded as several files. Each file is saved in one transaction |
 | FR-MIG-010 | Each import batch records its status (validated, imported, failed), start and end time, and counts of rows saved, errors and warnings. The error report of a failed run can be downloaded again |
 | FR-MIG-011 | Opening-stock devices appear in stock reports with source "Opening stock" and their batch number. They do not appear in the Purchase Report or the Daily Payment Summary |
+| FR-MIG-012 | Uploaded import files and their error reports can be downloaded only by an Owner, after step-up. They are deleted 30 days after the import; the batch record with its fingerprint and counts stays |
 
 ## 13. Calculations
 
@@ -573,6 +591,7 @@ Dashboard (`reports.view`):
 | FR-DSH-005 | Recent suppliers (last 4 created, with purchase count); Recent sales and Recent purchases within the period |
 | FR-DSH-006 | Stock needs attention: active models that are low stock (FR-INV-012), including those with zero. **Δ C-13** inactive models are excluded |
 | FR-DSH-007 | Aging stock: the three oldest In Stock devices older than the first aging boundary, with a link to Stock Aging |
+| FR-DSH-008 | Owner review list, for the selected period: sales below target price; every discount; every approval with its approver; purchases entered by staff; outage sales; returns with a retained fee; returns sent straight back to stock; write-offs. Each row links to its record |
 
 ## 15. Error catalogue
 
@@ -583,6 +602,11 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `AUTH_INVALID` | 401 | Login or password is incorrect. |
 | `AUTH_REQUIRED` | 401 | Please sign in again. |
 | `FORBIDDEN` | 403 | Owner authorization is required for this action. |
+| `STEP_UP_REQUIRED` | 403 | Enter your password to continue. |
+| `SECOND_FACTOR_REQUIRED` | 403 | Set up your authenticator app to continue. |
+| `PASSWORD_TOO_COMMON` | 422 | Choose a password that is harder to guess. |
+| `PRICE_BELOW_LIMIT` | 422 | This price is below what staff may sell at. Ask the owner to approve the sale. |
+| `APPROVAL_INVALID` | 409 | This approval has expired or does not match the sale. Ask the owner to approve again. |
 | `OWNER_REQUIRED_FOR_NEW_MASTER` | 403 | Only the owner may create suppliers or products during a purchase. |
 | `LAST_OWNER` | 409 | At least one owner must remain active. |
 | `VALIDATION_FAILED` | 422 | (field-level messages) |

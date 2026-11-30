@@ -53,3 +53,7 @@ Neither survives production: base64 in rows bloats `sales` and every query that 
 - ADR-0002, ADR-0013, ADR-0015
 - Documents 06 (`files`), 07 (upload endpoint), 09 (upload validation), 11
 - FR-SET and FR-CAT requirements; Q-21
+
+## Amendment, 2026-11-30: file purposes
+
+The `files` table carries a `purpose`. Logo and product images are readable by any signed-in user and may be cached privately as immutable. Import source files and error reports are readable only by an Owner after step-up, are never cached, are downloaded as attachments with generated names, and are deleted 30 days after the import. This closes SEC-03, where any signed-in user could have fetched an import file by its ID. Images are limited to 4,096 pixels on a side and a single frame.

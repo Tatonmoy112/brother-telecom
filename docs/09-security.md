@@ -4,19 +4,30 @@ This document is the single home of the permission model, the visibility rules a
 
 The demo has no security: accounts are picked from a list, every rule runs in the browser, and all data sits in `localStorage` where anyone can edit it. Its role behaviour is still the confirmed specification of *who may see and do what*. Production keeps that behaviour and enforces it on the server.
 
-Related: [05-architecture.md](05-architecture.md), [06-database-design.md](06-database-design.md), [07-api-specification.md](07-api-specification.md), requirement groups `FR-AUTH` and `FR-AUD` in [03-srs.md](03-srs.md), category `NFR-SEC` in [04-nfr.md](04-nfr.md).
+This version incorporates the security review of 2026-11-30 ([reviews/2026-11-30-security-review.md](reviews/2026-11-30-security-review.md)). Findings are cited as SEC-nn.
+
+Related: [05-architecture.md](05-architecture.md), [06-database-design.md](06-database-design.md), [07-api-specification.md](07-api-specification.md), requirement groups `FR-AUTH` and `FR-AUD` in [03-srs.md](03-srs.md), category `NFR-SEC` in [04-nfr.md](04-nfr.md), [ADR-0019](adr/0019-owner-step-up-and-totp.md).
 
 ## 1. Security objectives
 
 | # | Objective | Why it matters for this shop |
 |---|---|---|
 | SO-1 | Only named, active accounts can use the system | The demo lets anyone "continue as Owner" |
-| SO-2 | Staff never receive cost, supplier, profit or other staff's sales | Contractual behaviour confirmed in the demo; hiding in the browser alone is not enough |
+| SO-2 | Staff never receive cost, supplier, profit or other staff's sales or purchases | Contractual behaviour confirmed in the demo; hiding in the browser alone is not enough |
 | SO-3 | Stock and money records cannot be altered outside the defined workflows | Every device and taka must reconcile |
-| SO-4 | Every change is attributable to a person and a time, and the record of it cannot be erased | The demo's audit log has no time and is wiped by reset |
+| SO-4 | Every change is attributable to a person and a time, and tampering with that record is detectable | The demo's audit log has no time and is wiped by reset |
 | SO-5 | A retried or replayed request never creates a second sale, purchase or refund | Shop internet is unreliable |
 | SO-6 | Customer personal data is protected in transit, at rest and in backups | Names, mobiles and addresses of every buyer |
 | SO-7 | The shop can recover from loss of the server or the database | See `NFR-AVL` and [11-deployment-operations.md](11-deployment-operations.md) |
+| SO-8 | The Owner account, which can do everything, is harder to take over or misuse than a password alone allows | One account holds every power in the business |
+
+### What this design does not protect against
+
+Stated so nobody assumes otherwise:
+
+- **The developer.** Whoever holds the schema-owner database credential or the hosting console can read and change anything, including the audit log. The controls in §7 make such a change *detectable afterwards* (off-server audit digest), not impossible.
+- **A dishonest Owner.** The Owner is the trusted party. The system records what the Owner does; it does not stop them.
+- **A public repository.** The repository is public by the owner's decision (D-23). Everything in it, including this document and the list of known weaknesses, is readable by anyone. §10 lists what must therefore never be committed.
 
 ## 2. Authentication
 
@@ -26,51 +37,102 @@ Related: [05-architecture.md](05-architecture.md), [06-database-design.md](06-da
 - Each account has a unique login name (case-insensitive), a display name, a role (`owner` or `staff`), an active flag and a set of permissions (section 3).
 - There is no self-signup and no public registration page.
 - **Owner-managed accounts:** only a user with `users.manage` creates accounts, deactivates them and resets passwords.
-- **First Owner bootstrap:** the first Owner is created by a one-time command-line seed step during deployment (login name and a temporary password supplied through environment variables). The command refuses to run if any Owner already exists. The temporary password must be changed at first login.
-- At least one active Owner must always exist. The server rejects any change that would deactivate or demote the last one (the demo enforces the same rule).
+- **Two Owners.** At least one active Owner must always exist; the server rejects any change that would remove the last one. The go-live checklist additionally requires **two** Owner accounts held by two people (or the Owner and a sealed second account), so one lost password or lost phone does not need the recovery tool.
+- **First Owner bootstrap:** a one-time command-line step during the first deployment creates the first Owner from a login name and a temporary password in environment variables. It refuses to run if any user exists. The variables are removed afterwards.
+- **Owner recovery tool (SEC-11).** A separate server command, `owner:recover`, for when no Owner can sign in. It is not the bootstrap command. It:
+  1. is run only by the operator on the server, after confirming identity by **calling back the Owner's mobile number on file** and a recovery phrase agreed at go-live and kept on paper by the Owner;
+  2. sets a temporary password that expires in 72 hours and must be changed at sign-in, clears the account's authenticator enrolment and backup codes, and ends all of that account's sessions;
+  3. writes an audit entry naming the operator, and a security notice shown to every Owner at their next sign-in (§2.7).
 
 ### 2.2 Passwords
 
 | Rule | Value |
 |---|---|
-| Hash | argon2id (memory 19 MiB or more, 2 iterations, parallelism 1), per-password salt, stored in `users.password_hash` |
-| Minimum length | 10 characters; no composition rules |
-| Blocklist | Reject the login name, the shop name and a list of common passwords |
+| Hash | argon2id, 19 MiB memory, 2 iterations, parallelism 1, per-password salt, stored in `users.password_hash`. The parameters are constants in code, raised only by a code change that also re-hashes at next sign-in |
+| Length | 10 to 128 characters; no composition rules |
+| Blocklist | Reject the login name, the display name, the shop name, and any entry in a bundled list of the 10,000 most common passwords (`PASSWORD_TOO_COMMON`) |
 | Change | A user changes their own password by giving the current one |
-| Reset | An Owner sets a temporary password for another user; the user must change it at next login (`must_change_password`). There is no email or SMS reset flow in v1 |
-| After change or reset | All other sessions of that user are revoked |
+| Reset | An Owner sets a temporary password for another user. It expires after 72 hours and must be changed at first use (`must_change_password`). There is no email or SMS reset |
+| After change or reset | All other sessions of that user are ended |
+| Hashing load (SEC-06) | At most 4 password verifications run at once; up to 20 more wait; beyond that the request gets `429`. This bounds memory to about 80 MiB however many sign-ins arrive |
 | Storage and logs | Passwords and hashes never appear in logs, audit entries, API responses or error messages |
 
-### 2.3 Sessions
+### 2.3 Second factor for Owners (SEC-04)
 
-Sessions are held on the server, not in a JWT, so deactivating a user or changing their permissions takes effect on their very next request (ADR on authentication).
+| Property | Value |
+|---|---|
+| Who | Every account with role `owner`. Staff accounts do not use it in v1 |
+| What | A 6-digit time-based code (RFC 6238, 30-second step, one step of tolerance either side) from any authenticator app |
+| Enrolment | Forced at the Owner's first sign-in after the password change: the server shows a QR code and the secret once, and enrolment completes only when a valid code is entered |
+| Backup codes | 10 single-use codes shown once at enrolment, to be printed and kept by the Owner. Stored only as keyed hashes. Regenerating them invalidates the old set |
+| Sign-in | Password first, then the code. A wrong code counts as a failed attempt (§2.5). A code cannot be used twice: the last accepted time step is stored |
+| Secret at rest | Encrypted with AES-256-GCM under `TOTP_ENCRYPTION_KEY`, which lives only in the API's environment. A database copy alone does not yield working secrets |
+| Reset | By another Owner (Settings → Users, step-up required) or by the recovery tool. Both end the account's sessions and raise a security notice |
+| If the phone is lost | A backup code, then re-enrol. If those are lost too: the second Owner, or the recovery tool |
+
+### 2.4 Sessions
+
+Sessions are held on the server, not in a JWT, so deactivating a user or changing their permissions takes effect on their very next request (ADR-0011).
 
 | Property | Value |
 |---|---|
 | Token | 256 bits from a cryptographic random source, opaque |
-| Server storage | `sessions` row holding `HMAC-SHA-256(pepper, token)`, where the pepper is the secret `SESSION_TOKEN_PEPPER` held only in the API's environment, `user_id`, `created_at`, `last_seen_at`, `expires_at`, IP and user agent. The raw token is never stored |
-| Cookie | `__Host-bt_session`; `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain`. The name and attributes are constants in code. They cannot be changed by configuration, so a deployment mistake cannot drop the `__Host-` protections |
-| Pepper rotation | Replacing `SESSION_TOKEN_PEPPER` makes every stored session unreadable, which signs every user out. Done yearly, when a team member with access leaves, and after any suspected leak of the environment |
-| Idle timeout | 12 hours without a request |
-| Absolute lifetime | 7 days, then login is required again |
-| Rotation | A new token is issued at login and after a password change |
+| Server storage | `sessions` row holding `HMAC-SHA-256(pepper, token)`, where the pepper is the secret `SESSION_TOKEN_PEPPER` held only in the API's environment, plus `user_id`, `created_at`, `last_seen_at`, `expires_at`, `stepped_up_at`, IP and user agent. The raw token is never stored |
+| Cookie | `__Host-bt_session`; `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, no `Domain`. The name and attributes are constants in code and cannot be changed by configuration |
+| Idle timeout | **Owner: 30 minutes. Staff: 2 hours.** Constants in code |
+| Absolute lifetime | **Owner: 12 hours. Staff: 7 days.** Then sign-in is required again |
+| Rotation | A new token is issued at sign-in, after the second factor, and after a password change |
 | Logout | Deletes the session row and clears the cookie |
-| Revocation | Deactivating a user, resetting their password or changing their role or permissions deletes all their sessions |
-| Housekeeping | Expired rows are purged daily |
+| Revocation | Deactivating a user, resetting their password or authenticator, or changing their role or permissions deletes all their sessions. There is no "revoked" flag: a session exists or it does not |
+| Own sessions (SEC-22) | A user can list their sessions (when created, last used, address, browser) and end all others ("sign out everywhere") |
+| Housekeeping | Expired rows are deleted hourly |
+| Pepper rotation | Replacing `SESSION_TOKEN_PEPPER` makes every stored session unreadable, which signs every user out. Done yearly, when anyone with access leaves, and after any suspected leak of the environment |
 
 Each request loads the session, the user and the user's permissions from the database. Nothing about identity or permission is trusted from the browser.
 
-### 2.4 Login protection
+### 2.5 Sign-in throttling (SEC-01, SEC-06)
 
-| Control | Value |
+There is **no account lockout**. A lock that anyone can trigger by typing a login name five times is a way to shut the Owner out of their own shop.
+
+| Control | Rule | Result when exceeded |
+|---|---|---|
+| Per account and address | 5 failures for one account from one address within 15 minutes | Further attempts for that account **from that address** are refused for 15 minutes. Other addresses are unaffected |
+| Per address | 20 attempts (any account) within 15 minutes | `429 RATE_LIMITED` |
+| Per account, all addresses | 30 failures within 15 minutes | **Staff:** the account is paused for 15 minutes (an Owner can release it). **Owner:** never paused; each attempt is delayed by 3 seconds, and a correct password with a valid code still signs in |
+| Hashing concurrency | §2.2 | `429` |
+
+- **Storage:** counters are rows in `login_attempts` (account if known, address, time, outcome), so they survive a restart and work with more than one API instance. Rows older than 24 hours are deleted hourly.
+- **Client address:** the API is reachable only through the reverse proxy and takes the client address from the single `X-Forwarded-For` value the proxy sets, overwriting anything the client sent. It trusts exactly one hop.
+- **Shared address:** everyone in the shop has the same public address. A person inside the shop can therefore trigger the per-account-and-address refusal for the Owner on the shop's line. The Owner signs in over the mobile hotspot, and the event appears in the security notice.
+- **Response:** the same `401 AUTH_INVALID` and message ("Login or password is incorrect.") for unknown user, wrong password, wrong code, inactive account, paused account and refused attempt. Response time does not reveal which: a dummy hash is verified when there is nothing real to verify.
+- **Audit:** see §7.
+
+### 2.6 Step-up: confirming it is still the Owner (SEC-04)
+
+Some actions need the password again even inside a valid session, because a session left open at the counter must not be enough to move money or stock.
+
+| Property | Value |
 |---|---|
-| Per-account lockout | 5 failed attempts within 15 minutes locks the account for 15 minutes. An Owner can unlock earlier |
-| Per-address rate limit | 20 login attempts per 15 minutes per network address; further attempts get `429 RATE_LIMITED`. This is the only limit value; documents 03 and 04 refer to it |
-| Response | The same `401 AUTH_INVALID` and message ("Login or password is incorrect.") for unknown user, wrong password, inactive account and locked account. There is no "account locked" response. Response time does not reveal which: a dummy hash is verified when there is nothing real to verify |
-| Telling the user | A locked-out user learns of the lock from the Owner, who sees it under Settings → Users. This is deliberate: an "account locked" message would tell an attacker which login names exist |
-| Audit | Every success, failure, lockout and logout is recorded (section 7) |
+| How | `POST /auth/step-up` with the current password sets `sessions.stepped_up_at` |
+| Valid for | 10 minutes |
+| Required for | Customer return, exchange, sale cancellation; stock action, supplier return; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import; customer redaction; ending other sessions; regenerating backup codes |
+| When missing | `403 STEP_UP_REQUIRED`; the web app asks for the password and repeats the request with the same idempotency key |
+| Not required for | Sales, purchases, customer edits, reading anything |
 
-### 2.5 Login and session sequence
+### 2.7 Security notices to the Owner (SEC-22)
+
+The system has no email or SMS. Instead, when an Owner signs in, a notice lists what happened since their last sign-in, and stays until acknowledged:
+
+- a new Owner account, or a role or permission change;
+- a password or authenticator reset, for any account;
+- use of the recovery tool;
+- a sign-in to an Owner account from an address not seen before;
+- an account paused by throttling, or the Owner account delayed by it;
+- a failed nightly reconciliation or audit-digest check.
+
+The notice is built from `audit_log` and `security_events`. Acknowledging it is itself audited.
+
+### 2.8 Sign-in sequence
 
 ```mermaid
 sequenceDiagram
@@ -82,33 +144,32 @@ sequenceDiagram
 
     U->>W: Enter login name and password
     W->>P: POST /api/v1/auth/login
-    P->>A: Forward (TLS ends at proxy)
-    A->>A: Check IP rate limit
+    P->>A: Forward with the client address (TLS ends at proxy)
+    A->>D: Check throttling counters
     A->>D: Load user by login name
-    A->>A: Check lockout, verify argon2id hash
-    alt Credentials wrong, inactive or locked
-        A->>D: Record failed attempt + audit entry
+    A->>A: Verify argon2id hash (or a dummy)
+    alt Wrong, inactive, paused or refused
+        A->>D: Record the attempt
         A-->>W: 401 generic message
-    else Credentials valid
-        A->>D: Insert sessions row (token hash, expiry)
-        A->>D: Audit entry "login"
-        A-->>W: 200 + Set-Cookie __Host-bt_session
-        W->>P: GET /api/v1/auth/me
-        A->>D: Load session, user, permissions
-        A-->>W: Name, role, permissions
-        W->>U: Owner lands on Dashboard, staff on Inventory
+    else Staff, password valid
+        A->>D: Insert session
+        A-->>W: 200 + Set-Cookie
+    else Owner, password valid
+        A-->>W: 200 "code required" + short-lived pending token
+        U->>W: Enter authenticator or backup code
+        W->>A: POST /api/v1/auth/login/verify
+        A->>D: Check code, store used step, insert session
+        A-->>W: 200 + Set-Cookie, security notice if any
     end
 
     Note over W,A: Every later request
     W->>P: Request with cookie
-    P->>A: Forward
     A->>D: Look up session by token hash
-    alt Missing, expired or user inactive
-        A-->>W: 401, web app shows login
+    alt Missing, expired, idle too long, or user inactive
+        A-->>W: 401, web app shows sign-in
     else Valid
-        A->>D: Update last_seen_at (at most once a minute)
-        A->>A: Permission guard, then handler
-        A-->>W: Response filtered for this user
+        A->>A: Permission guard, step-up check, then handler
+        A-->>W: Response shaped for this user
     end
 ```
 
@@ -120,59 +181,78 @@ Permissions are a fixed list defined in code and stored per user in `user_permis
 
 | Permission | Allows |
 |---|---|
-| `sales.create` | Create a sale; create and edit customers; view inventory with the staff view; view own sales and invoices |
-| `purchase.create` | Enter a purchase using existing suppliers and existing variants; view purchase history and the product catalog |
-| `catalog.manage` | Create and edit brands, models and variants; create and edit suppliers, including inline during a purchase |
+| `sales.create` | Create a sale; create and edit customers; view inventory with the staff view; view own sales and invoices; read the brand, model and variant names needed by the sale form |
+| `purchase.create` | Enter a purchase using existing suppliers and existing variants; view **own** purchase history; view the product catalog |
+| `catalog.manage` | Create and edit brands, models and variants; create and edit suppliers, including inline during a purchase; upload product images |
 | `inventory.adjust` | Quarantine, release, write off, recover; stock verification; adjustment history; supplier returns |
-| `sales.refund` | Customer return, exchange, sale cancellation; activate or deactivate a customer |
-| `cost.view` | See acquisition cost, supplier, purchase link, internal notes, profit, stock value and the customer ledger and payments; see all sales, not only own; see every device status; export sales |
-| `reports.view` | Dashboard and all reports with their exports |
-| `settings.manage` | Business settings, invoice numbering, inventory thresholds, audit history |
-| `users.manage` | Create and edit users, reset passwords, unlock accounts |
+| `sales.refund` | Customer return, exchange, sale cancellation; approve a below-limit sale |
+| `cost.view` | See acquisition cost, supplier, purchase link, internal notes, profit, stock value, payments; see all sales and all purchases, not only own; see every device status; export sales, customers, suppliers and purchases |
+| `reports.view` | Dashboard, the Owner review list and all reports with their exports |
+| `settings.manage` | Business settings, invoice numbering, inventory thresholds, staff price limit, audit history; upload the logo |
+| `users.manage` | Create and edit users, reset passwords and authenticators, release paused accounts |
 
 Rules:
 
 - **Owner implies every permission.** The check is "role is Owner, or the permission is present".
-- **V1 staff** always have `sales.create` and may additionally have `purchase.create`. The v1 user form exposes exactly one switch, "Allow purchase entry", as the demo does.
-- The other permissions exist so that a future "manager" account needs data, not code. V1 never grants them to staff, and the v1 API rejects any attempt to do so.
-- Demo mapping: `"*"` → Owner; `"sales"` → `sales.create`; `"purchase"` → `purchase.create`. Everything the demo checks with `role === "Owner"` maps to one of the other seven.
+- **V1 staff** always have `sales.create` and may additionally have `purchase.create`. The v1 user form exposes exactly one switch, "Allow purchase entry", as the demo does. The v1 API rejects any attempt to grant staff anything else.
+- The other permissions exist so that a future "manager" account needs data, not code. Before any staff account is given a third permission, the field matrix (§3.3) and the sort and filter rules (§3.5) are re-tested for that combination.
+
+**Role-only actions (SEC-12).** These are checked by `role = owner`, not by a permission, and can never be delegated: changing a customer's active status; customer redaction; imports; outage sales; backdating a purchase, return, supplier return or stock action; reading import files; managing one's own second factor. Everything else is checked by permission. No other document may say "Owner only" for an action that is not on this list.
 
 ### 3.2 Role × action matrix
 
-Y = allowed, — = not allowed (the API answers 403; the web app hides the control). "Staff+P" is staff with `purchase.create`.
+Y = allowed, — = not allowed (the API answers 403; the web app hides the control). "Staff+P" is staff with `purchase.create`. ⚿ = step-up required (§2.6).
 
-| Module | Action | Owner | Staff | Staff+P | Permission checked |
+| Module | Action | Owner | Staff | Staff+P | Checked by |
 |---|---|---|---|---|---|
-| Dashboard | View cards, chart, lists | Y | — | — | `reports.view` |
-| Suppliers | List, profile, payment history, export | Y | — | — | `cost.view` |
+| Account | Sign in, sign out, change own password, list and end own sessions | Y | Y | Y | signed in |
+| Account | Enrol, verify and regenerate own second factor | Y | — | — | role |
+| Lookups | Business name, suggestion lists, today's business date | Y | Y | Y | signed in |
+| Files | View logo and product images | Y | Y | Y | signed in |
+| Files | Download import source files and error reports ⚿ | Y | — | — | role |
+| Files | Upload logo / product image | Y | — | — | `settings.manage` / `catalog.manage` |
+| Dashboard | Cards, chart, lists, Owner review list | Y | — | — | `reports.view` |
+| Suppliers | List, profile, payment history | Y | — | — | `cost.view` |
+| Suppliers | Export ⚿ | Y | — | — | `cost.view` |
 | Suppliers | Create, edit, deactivate | Y | — | — | `catalog.manage` |
 | Suppliers | Pick an existing active supplier in purchase entry (name, mobile, address only) | Y | — | Y | `purchase.create` |
-| Products | View models, brands, variants | Y | — | Y | `purchase.create` or `catalog.manage` |
+| Products | View brand, model and variant names (sale form) | Y | Y | Y | `sales.create` |
+| Products | Products screen: models, brands, variants, model detail | Y | — | Y | `purchase.create` |
 | Products | Create, edit, deactivate brand, model, variant | Y | — | — | `catalog.manage` |
-| Products | See available stock value on a model | Y | — | — | `cost.view` |
-| Inventory | Stock overview, All devices, device page, IMEI search | Y | Y | Y | `sales.create` |
-| Inventory | Export device list | Y | Y (no supplier or cost columns) | Y (same) | `sales.create`; columns by `cost.view` |
+| Products | Available stock value on a model | Y | — | — | `cost.view` |
+| Inventory | Stock overview, All devices, device page, IMEI search, sellable lookup | Y | Y | Y | `sales.create` |
+| Inventory | Export device list ⚿ | Y | — | — | `cost.view` |
+| Inventory | IMEI check for the purchase scan field | Y | — | Y | `purchase.create` |
 | Inventory | Stock verification, adjustment history | Y | — | — | `inventory.adjust` |
-| Inventory | Quarantine, release, write off, recover | Y | — | — | `inventory.adjust` |
-| Inventory | Return device to supplier | Y | — | — | `inventory.adjust` |
-| Purchases | History and detail | Y | — | Y (no per-device cost, no payments list) | `purchase.create`; fields by `cost.view` |
+| Inventory | Quarantine, release, write off, recover ⚿ | Y | — | — | `inventory.adjust` |
+| Inventory | Return device to supplier ⚿ | Y | — | — | `inventory.adjust` |
+| Purchases | History and detail | All | — | **Own only**, no per-device cost of others, no payments list | `purchase.create`; row rule 3.4; fields by `cost.view` |
 | Purchases | New purchase with existing supplier and variants | Y | — | Y | `purchase.create` |
 | Purchases | New purchase creating supplier, brand, model or variant inline | Y | — | — | `catalog.manage` |
-| Customers | List, overview, create, edit, export list | Y | Y | Y | `sales.create` |
-| Customers | Change active status | Y | — | — | `sales.refund` |
+| Purchases | Export ⚿ | Y | — | — | `cost.view` |
+| Customers | List, overview, create, edit | Y | Y | Y | `sales.create` |
+| Customers | Export list ⚿ (SEC-15) | Y | — | — | `cost.view` |
+| Customers | Change active status | Y | — | — | role |
+| Customers | Redact ⚿ | Y | — | — | role |
 | Customers | Sales tab | All sales | Own sales | Own sales | row rule 3.4 |
-| Customers | Ledger and Payments tabs, net sales across all staff | Y | — | — | `cost.view` |
-| Sales | New sale (any In Stock device) | Y | Y | Y | `sales.create` |
+| Customers | Payments tab, net sales across all staff | Y | — | — | `cost.view` |
+| Sales | New sale within the staff price limit | Y | Y | Y | `sales.create` |
+| Sales | New sale below the staff price limit | Y | With an Owner's approval | With an Owner's approval | `sales.refund` on the approver |
+| Sales | Outage sale ⚿ | Y | — | — | role |
 | Sales | History, detail, invoice, PDF, print | All | Own only | Own only | row rule 3.4 |
-| Sales | Export sales list | Y | — | — | `cost.view` |
-| Sales | Customer return, exchange, cancellation | Y | — | — | `sales.refund` |
-| Reports | All six reports, print, Excel, CSV | Y | — | — | `reports.view` |
-| Settings | Business, invoice and payments, inventory | Y | — | — | `settings.manage` |
-| Settings | Users and permissions | Y | — | — | `users.manage` |
-| Settings | Audit history and export | Y | — | — | `settings.manage` |
-| Own account | Change own password, sign out, own tab preferences | Y | Y | Y | signed in |
+| Sales | Export sales list ⚿ | Y | — | — | `cost.view` |
+| Sales | Customer return, exchange, cancellation ⚿ | Y | — | — | `sales.refund` |
+| Payments | Payment history | Y | — | — | `cost.view` |
+| Reports | All six reports | Y | — | — | `reports.view` |
+| Reports | Print, Excel, CSV ⚿ | Y | — | — | `reports.view` |
+| Imports | Dry run, import, history ⚿ | Y | — | — | role |
+| Settings | Business, invoicing, inventory, staff price limit ⚿ | Y | — | — | `settings.manage` |
+| Settings | Users: create, edit, reset password or authenticator, release ⚿ | Y | — | — | `users.manage` |
+| Settings | Audit history; export ⚿ | Y | — | — | `settings.manage` |
 
 The demo's "Reset workspace" and "Switch account" do not exist in production.
+
+This matrix is the source for the generated test "every route × every role" (T-21). Every endpoint in document 07 §2 maps to exactly one row; a route with no row fails the build.
 
 ### 3.3 Field-level visibility matrix
 
@@ -181,70 +261,107 @@ Fields marked "hidden" are **absent from the API response**, not merely unrender
 | Data | Owner (`cost.view`) | Staff | Staff+P |
 |---|---|---|---|
 | Device acquisition cost | Shown | Hidden | Hidden on device and inventory views (see note 1) |
-| Device supplier, purchase link | Shown | Hidden | Hidden on device and inventory views |
+| Device supplier, purchase link, opening-stock batch | Shown | Hidden | Hidden on device and inventory views |
 | Device internal notes | Shown | Hidden | Hidden |
 | Device target price | Shown | Shown | Shown |
 | Device timeline events | All | Events without supplier or purchase references | Same as staff |
 | Device linked sales | All, with gross profit | Own sales only, no profit | Same as staff |
 | Device statuses In Stock, Sold, Quarantined | Shown | Shown | Shown |
-| Device statuses Returned to Supplier, Written Off | Shown | Not offered as a filter, never listed; direct lookup returns "not found" (see note 2) | Same as staff |
+| Device statuses Returned to Supplier, Written Off | Shown | Never listed; direct lookup and scan return "not found" (see note 2) | Same as staff |
 | Inventory stock value, supplier breakdown, supplier filter | Shown | Hidden | Hidden |
-| Purchase totals, bill number, supplier name | Shown | No access | Shown |
-| Purchase per-device cost, associated payments | Shown | No access | Hidden |
+| Purchases entered by the user: totals, bill number, supplier name, rates | Shown | No access | Shown (note 1) |
+| Purchases entered by others | Shown | No access | **Hidden entirely** (SEC-02) |
+| Purchase payments | Shown | No access | Hidden |
 | Sale line cost snapshot, adjusted gross profit | Shown | Hidden | Hidden |
 | Sale refunds and return records on own sales | Shown | Shown (amount and date) | Same |
 | Other staff's sales | Shown | Hidden | Hidden |
-| Customer name, mobile, address, email, notes | Shown | Shown, all customers | Shown |
-| Customer ledger, payments, net sales across all staff | Shown | Hidden | Hidden |
-| Reports, dashboard figures | Shown | No access | No access |
-| Exports | All | Inventory (reduced columns), customer list | Same plus purchases (no cost) |
-| Audit history | Shown | No access | No access |
-| Users, permissions, settings | Shown | No access (business name and attribute lists are readable because forms need them) | Same |
+| Customer name, mobile, address, email, notes | Shown | Shown, all customers, on screen only | Shown, on screen only |
+| Customer payments, net sales across all staff | Shown | Hidden | Hidden |
+| Reports, dashboard figures, Owner review list | Shown | No access | No access |
+| Exports of any kind | All | **None** | **None** |
+| Import files and error reports | Shown | No access | No access |
+| Audit history, security notices | Shown | No access | No access |
+| Users, permissions, settings | Shown | No access (business name and suggestion lists are readable because forms need them) | Same |
 
 Notes:
 
-1. **Purchase-entry exception (BR-AUTH-04).** Staff with `purchase.create` choose a supplier from a lookup that returns the name, mobile and address of active suppliers, type the purchase rates themselves and see purchase totals. So they know who supplies the shop and what the phones on *their* purchases cost. This is inherent in letting someone enter purchases, it is in the confirmed demo, and the Owner accepts it for each person by ticking "Allow purchase entry". What stays hidden from them: the supplier directory and profiles, cost on inventory and device views, device-level cost on purchases entered by others, payments, stock value and profit.
+1. **Purchase-entry exception (BR-AUTH-04).** Staff with `purchase.create` choose a supplier from a lookup that returns the name, mobile and address of active suppliers, type the purchase rates themselves and see the totals of the purchases **they entered**. So they know who supplies the shop and what the phones on their own purchases cost. This is inherent in letting someone enter purchases, and the Owner accepts it for each person by ticking "Allow purchase entry". They see nothing of purchases entered by anyone else.
 2. The demo only removes these two statuses from the staff filter list; a staff user can still open such a device through the IMEI search. Production closes that gap.
 
-### 3.4 Row-level rule
+### 3.4 Row-level rules
 
-- A user without `cost.view` sees only sales where `sales.sold_by` is their own user ID. This applies to the sales list, sale detail, invoice, invoice PDF data, a customer's Sales tab and a device's linked sales.
-- Requesting another person's sale returns **404**, not 403, so invoice numbers cannot be probed.
+- **Sales.** A user without `cost.view` sees only sales where `sales.sold_by` is their own user ID. This applies to the sales list, sale detail, invoice, invoice PDF data, a customer's Sales tab and a device's linked sales.
+- **Purchases (SEC-02).** A user without `cost.view` sees only purchases where `purchases.created_by` is their own user ID. This applies to purchase history, purchase detail and the purchase reference on a device.
+- Requesting another person's sale or purchase returns **404**, not 403, so numbers cannot be probed.
 - Customers and In Stock devices are visible to all signed-in users.
 
 ### 3.5 Server enforcement
 
-The browser is treated as untrusted. Hiding a menu item is a convenience; the three layers below are the control.
+The browser is treated as untrusted. Hiding a menu item is a convenience; the layers below are the control.
 
 | Layer | What it does | Where |
 |---|---|---|
-| 1. Session guard | Global. Rejects any request without a valid session (401). Only login and the health check are exempt | `iam` module |
-| 2. Permission guard | Every controller method declares the permission it needs with a decorator. A method with no declaration is denied by default and fails a start-up check | `iam` module, all controllers |
-| 3. Query scoping | Repositories take the current user as a required argument and add `sold_by = :me` and status restrictions in SQL. There is no "fetch then filter" | `sales`, `inventory`, `parties` |
-| 4. Response shaping | Each resource has separate response DTOs (for example `DeviceOwnerView`, `DeviceStaffView`). The handler selects the DTO from the user's permissions; restricted columns are not selected from the database at all | all modules, schemas in `packages/contracts` |
-| 5. Command checks | Service methods re-check conditional rules that a route guard cannot express: inline creation needs `catalog.manage`; changing customer status needs `sales.refund`; backdating needs Owner | `purchasing`, `parties`, `sales`, `inventory` |
-| 6. Exports | CSV and Excel are generated on the server through the same scoped queries and DTOs, so an export can never contain more than the screen | `reporting` |
+| 1. Session guard | Global. Rejects any request without a valid session (401). Only sign-in and the liveness check are exempt | `iam` module |
+| 2. Permission guard | Every controller method declares the permission or role it needs with a decorator. A method with no declaration is denied by default and fails a start-up check | `iam` module, all controllers |
+| 3. Step-up guard | Methods marked ⚿ require a recent step-up | `iam` module |
+| 4. Query scoping | Repositories take the current user as a required argument and add `sold_by = :me`, `created_by = :me` and status restrictions in SQL. There is no "fetch then filter" | `sales`, `purchasing`, `inventory`, `parties` |
+| 5. Response shaping | Each resource has one response schema per permission view (for example `DeviceOwnerView`, `DeviceStaffView`). Restricted columns are not selected from the database at all | all modules, schemas in `packages/contracts` |
+| 6. Sorting, filtering and totals (SEC-07) | Each view has its own allow-list of sort and filter keys. A key that exists only in a wider view is rejected with the same error as an unknown key, so its existence is not revealed. The `summary` block of a list is computed from the same view | all list endpoints |
+| 7. Command checks | Service methods re-check conditional rules that a route guard cannot express: inline creation needs `catalog.manage`; backdating needs Owner; a below-limit price needs a valid approval | `purchasing`, `parties`, `sales`, `inventory` |
+| 8. Exports | CSV and Excel are generated on the server through the same scoped queries and views, so an export can never contain more than the screen | `reporting` |
 
 Consequences for the web app: it receives the user's permissions from `GET /api/v1/auth/me` and uses them only to decide what to render. Removing a check in the browser reveals an empty control, never data.
+
+### 3.6 Staff price limit and Owner approval (SEC-14)
+
+Staff type the selling price. Without a limit, a staff member can record a sale far below what the customer paid and keep the difference.
+
+| Rule | Detail |
+|---|---|
+| Setting | "Staff may sell up to N% below target price", 0 to 100, set by the Owner. Default 0: staff may not go below target without approval |
+| Check | For each phone on a staff sale: price after its share of the discount must be at least target price × (1 − N/100). Owners are exempt |
+| Below the limit | The API answers `PRICE_BELOW_LIMIT` naming the phones. Nothing is saved |
+| Approval | An Owner comes to the screen and enters their login, password and authenticator code in an approval dialog. The API issues an approval bound to that exact sale (hash of customer, phones, prices and discount), valid 5 minutes, usable once. The staff member confirms again with the approval attached |
+| Record | The sale stores who approved it. The approval and the sale are audited, and the sale appears in the Owner review list |
+| What an approval is not | It does not sign the Owner in on that computer and grants nothing but that one sale |
+
+Related controls against misrecording:
+
+- The **invoice preview** carries a full-page "NOT SAVED · NOT A RECEIPT" watermark and cannot be printed or saved as PDF, so it cannot be handed to a customer in place of a real invoice.
+- The **Owner review list** on the Dashboard shows, for the chosen period: sales below target price, every discount, every approval, purchases entered by staff, outage sales, returns with a retained fee, write-offs, and returns restocked without inspection.
 
 ## 4. Transport and deployment boundary
 
 - The web app and the API are served from **one origin**. The reverse proxy routes `/api/*` to the API and everything else to the web app. There is no CORS configuration because no cross-origin access is permitted.
 - HTTPS only. HTTP redirects to HTTPS. TLS 1.2 or later with an automatically renewed certificate. HSTS enabled.
-- The API container and PostgreSQL are not reachable from the internet; only the proxy is.
-- **CSRF:** the session cookie is `SameSite=Lax`, and every non-GET request must carry an `Origin` header equal to the site origin, otherwise 403. GET requests never change state. JSON is the only accepted request content type on the API (plus multipart on the upload endpoint).
-- **Headers** set by the proxy or the app:
+- The API container and PostgreSQL are not reachable from the internet; only the proxy is. Database connections use TLS with certificate verification (`sslmode=verify-full`).
+- **Cross-site requests (SEC-20):**
+  - The session cookie is `SameSite=Strict`, so it is not sent on any request that starts from another site, including a followed link.
+  - Every non-GET request must carry an `Origin` header equal to the site origin, otherwise 403. This includes sign-in.
+  - Every download (exports, files, invoice data) must carry `Sec-Fetch-Site: same-origin`, otherwise 403. GET requests never change business data; the only thing a GET writes is an export's audit entry.
+  - JSON is the only accepted request content type, plus multipart on the upload and import endpoints.
+- **Headers:**
 
-| Header | Value |
+| Header | Value | Set by |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; report-to csp` | The web app's middleware, because the nonce is per request. Pages are therefore rendered per request, not served from a static cache |
+| `Reporting-Endpoints` | `csp="/api/v1/csp-reports"` | Web app |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | Proxy |
+| `X-Content-Type-Options` | `nosniff` | Proxy |
+| `Referrer-Policy` | `same-origin` | Proxy |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Proxy |
+| `Cache-Control` on `/api/*` | `no-store`. One exception: logo and product images are `private, max-age=31536000, immutable`, because they are named by content hash and hold no confidential data | API |
+
+- **Rate limits beyond sign-in (SEC-06).** Counted per user in PostgreSQL, answered with `429`:
+
+| Endpoint group | Limit per user |
 |---|---|
-| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` |
-| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'` |
-| `X-Content-Type-Options` | `nosniff` |
-| `Referrer-Policy` | `same-origin` |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
-| `Cache-Control` on `/api/*` | `no-store` |
-
-  Fonts are self-hosted as in the demo. Product images and the logo are served from the same origin through the `files` module, so `img-src` needs no external host.
+| IMEI search, sellable lookup, IMEI check | 120 per minute |
+| List and detail reads | 600 per minute |
+| Exports | 10 per 10 minutes; 100,000 rows per export |
+| Imports | 10 per hour |
+| Approvals requested | 10 per 10 minutes |
+| Policy-violation reports (unauthenticated) | 60 per minute per address; body at most 8 KB |
 
 ### Trust boundaries
 
@@ -254,25 +371,25 @@ flowchart LR
         B["Browser<br/>Next.js web app"]
         X["Anyone on the internet"]
     end
-    subgraph Edge["Boundary 1: TLS, rate limit, headers"]
+    subgraph Edge["Boundary 1: TLS, headers, one trusted hop"]
         P["Reverse proxy"]
     end
     subgraph Private["Private network"]
         W["Web container<br/>serves pages, holds no data"]
-        A["API container<br/>session guard, permission guard,<br/>query scoping, DTO filtering"]
+        A["API container<br/>session, permission and step-up guards,<br/>query scoping, response shaping, throttling"]
         subgraph Data["Boundary 2: data"]
-            D[("PostgreSQL<br/>app role: no UPDATE or DELETE on audit_log")]
-            S[("Object storage<br/>logo, product images")]
+            D[("PostgreSQL cluster<br/>app role: least privilege")]
+            S[("Object storage<br/>images, import files")]
         end
     end
     subgraph Offsite["Boundary 3: separate account"]
-        K[("Encrypted backups")]
+        K[("Backups encrypted to a public key<br/>+ daily audit digest")]
     end
-    X -.->|blocked or rate limited| P
+    X -.->|throttled| P
     B -->|HTTPS, session cookie| P
     P -->|pages| W
     P -->|"/api"| A
-    A -->|"SQL, least-privilege role"| D
+    A -->|"SQL over TLS"| D
     A -->|signed requests| S
     D -->|nightly dump + PITR| K
 ```
@@ -282,93 +399,145 @@ flowchart LR
 | Area | Control |
 |---|---|
 | Request validation | Every body, query and path parameter is parsed by a Zod schema from `packages/contracts` at the controller boundary. Unknown fields are rejected. The same schemas drive the web forms |
-| Business validation | Mobile number format, IMEI Luhn check, money as non-negative safe integers in poisha, date not in the future: all re-validated on the server by `packages/domain`, whatever the browser did |
-| SQL | Parameterised queries only, through Drizzle. No string-built SQL. Sort and filter columns come from allow-lists |
-| HTML | React escapes output. `dangerouslySetInnerHTML` is not used. Warranty and terms text are plain text |
-| CSV and Excel | Cells beginning with `=`, `+`, `-` or `@` are prefixed with `'`, and quotes are doubled, as the demo's `src/lib/export.ts` does. Production also covers a leading tab or carriage return. Applied on the server |
+| Bounds (SEC-25) | Money: at most ৳1,00,00,000 (1 crore) per field, so no total can exceed what a JSON number holds exactly. Search text: 100 characters, with `%` and `_` treated as literal characters. Page: at most 1,000. Invoice prefix: 10 characters. Free text: the lengths in the SRS field tables |
+| Business validation | Mobile number format, IMEI Luhn check, money, dates: all re-validated on the server by `packages/domain`, whatever the browser did |
+| SQL | Parameterised queries only, through Drizzle. No string-built SQL (lint-enforced). Sort and filter keys come from the per-view allow-lists of §3.5 and are mapped to column names in code, never passed through |
+| HTML | React escapes output. `dangerouslySetInnerHTML` is banned by a lint rule. Warranty and terms text are plain text |
+| CSV and Excel output | Cells beginning with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'`, and quotes are doubled. Applied on the server |
 | PDF | The invoice PDF is drawn from the invoice JSON as text, never from HTML |
-| File uploads | Logo and product images only. PNG, JPEG or WebP, 2 MB maximum. Type is detected from content, not the file name. Every image is decoded and re-encoded on the server (strips metadata and embedded payloads), stored under a content-hash name, and served with a fixed content type and `nosniff`. SVG is not accepted. Upload requires `settings.manage` (logo) or `catalog.manage` (product image) |
-| Product image URL | The demo's free-text image URL is replaced by upload, which removes third-party image requests |
-| Size limits | 256 KB JSON body, 2 MB upload, a maximum of 200 lines per purchase and 50 lines per sale |
+| Image uploads (SEC-26) | Logo and product images only. PNG, JPEG or WebP, 2 MB maximum, at most 4,096 × 4,096 pixels, single frame. Type is detected from content. Every image is decoded and re-encoded on the server, stored under a content-hash name, and served with a fixed content type and `nosniff`. SVG is not accepted |
+| Import files (SEC-03, SEC-26) | CSV or XLSX, 5 MB, 5,000 rows, 20 columns, 1,000 characters per cell, 50 MB decompressed, first sheet only, external entities and document type definitions disabled. Stored with purpose `import_source`, readable by Owners only, deleted 30 days after a successful import. The uploaded file name is recorded for display but never used in a path or a response header; downloads use a generated name |
 | Errors | Problem responses carry a stable code and a user-facing message. Stack traces, SQL and internal IDs of other users' records are never returned |
 
 ## 6. Idempotency and replay
 
 - Every state-changing POST requires an `Idempotency-Key` header: a UUID the web app generates when the form (or the invoice preview) opens.
-- The key is stored in `idempotency_keys`, scoped to the user and the route, **in the same database transaction** as the change, together with a hash of the request body and the response.
-- Same key and same body: the stored response is returned and nothing is written. Same key with a different body: 422. A key belonging to another user is treated as unknown.
-- Keys are kept 30 days.
-- Edits to master data (customer, supplier, catalog, settings, user) require `If-Match` with the record's `version`; a stale version returns 412 (`STALE_VERSION`). This replaces the demo's whole-workspace snapshot check.
-- Double sale of a device is prevented in the database (row lock plus unique constraints, see [06-database-design.md](06-database-design.md)), not by idempotency alone.
+- The key is reserved in `idempotency_keys` as the **first statement of the transaction** that makes the change, and the response is stored on it at the end of that transaction (ADR-0007).
+- The stored request hash covers the method, the resolved path including IDs, the query string and the body (for uploads, the hash of the file) (SEC-28). Same key and same hash: the stored response is returned. Same key, different hash: 422. Keys belong to the user who sent them.
+- At most 3 requests per user may wait on the same key at once; more get `429`.
+- Keys are kept 30 days. Stored responses contain what that user was allowed to see, including customer details on invoices; they are covered by the retention table in §8.
+- Edits to master data require `If-Match` with the record's `version`; a stale version returns 412.
+- Double sale of a device is prevented in the database (row lock plus unique constraints), not by idempotency alone.
 - A captured session cookie cannot be replayed after logout, timeout or deactivation because the session row is gone.
 
-## 7. Audit policy
+## 7. Audit and security events
 
-`audit_log` is written in the same transaction as the change it describes. If the audit row cannot be written, the change is rolled back.
+There are two stores, because they have different lifetimes.
+
+**`audit_log`: permanent, for things a signed-in person did.** Written in the same transaction as the change it describes. If the audit row cannot be written, the change is rolled back.
 
 | Event group | Events | Before / after stored |
 |---|---|---|
-| Authentication | Login success, login failure (login name as typed, IP), lockout, unlock, logout, session expiry by revocation | No |
-| Accounts | User created, edited, deactivated, role or permission changed, password changed, password reset | Yes, never including the password or hash |
-| Master data | Customer, supplier, brand, model, variant created or edited | Yes |
-| Settings | Any settings change, invoice prefix or next number change, logo change | Yes |
-| Transactions | Purchase, sale, customer return, exchange link, cancellation, supplier return, stock adjustment | After only (documents are immutable), with the reason where the workflow requires one |
-| Exports | Each CSV, Excel or report export: which one, filters, row count | No |
-| Access refusals | 403 responses on mutation endpoints | No |
+| Authentication | Sign-in success, sign-out, step-up, second-factor enrolment, backup codes regenerated | No |
+| Accounts | User created, edited, deactivated, role or permission changed, password changed, password or authenticator reset, account released, recovery tool used | Yes, never including a password, hash, secret or code |
+| Master data | Customer, supplier, brand, model, variant created or edited; customer redacted (field names only) | Yes |
+| Settings | Any settings change | Yes |
+| Transactions | Purchase, sale, approval of a below-limit sale, outage sale, customer return, exchange, cancellation, supplier return, stock adjustment, import | After only (documents are immutable), with the reason where the workflow requires one |
+| Exports and downloads | Each export and each import-file download: which one, filters, row count | No |
+| Notices | Security notice acknowledged | No |
 
-Each entry records: timestamp (UTC, displayed in Asia/Dhaka), actor, action, entity type and ID, human reference (for example the invoice number), reason, before and after JSON, request ID and IP address.
+**`security_events`: kept 90 days, for things that may come from anyone (SEC-17).** Failed sign-ins, refused attempts, paused accounts, `403` refusals on mutations, policy-violation reports. A failed sign-in stores the login name **only when it matches an existing account**; otherwise it stores only the address and the time, because people sometimes type their password into the login box. Nothing an unauthenticated caller does creates a permanent row.
 
-Immutability:
+Each audit entry records: timestamp (set by the database, UTC, displayed in Asia/Dhaka), actor, action, entity type and ID, human reference (for example the invoice number), reason, before and after JSON, request ID and IP address.
 
-- The application's database role has `INSERT` and `SELECT` on `audit_log` and nothing else. A trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`.
-- There is no API to edit or delete audit entries and no "Reset workspace" in production. Test and staging data resets run through a separate tool that cannot connect to production.
-- Audit entries are retained for the life of the system and are included in backups.
-- Only `settings.manage` can read and export the audit history.
+### How far immutability goes (SEC-09)
+
+| Claim | Mechanism | Limit |
+|---|---|---|
+| The application cannot change or remove audit entries | Role `bt_app` has `INSERT` and `SELECT` on `audit_log` and nothing else. A trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. The API refuses to start if it is connected as a superuser or as the table owner, or if it holds `UPDATE` on `audit_log` | — |
+| The application cannot backdate an entry | A trigger sets `occurred_at` to the database clock, whatever was sent | The application chooses `actor_id`; a bug could misattribute. Every command test asserts the actor |
+| Posted documents cannot be altered by the application | `bt_app` has no `UPDATE` or `DELETE` on payments, allocations, device events, purchases and their lines, returns, cancellations, adjustments and IMEIs. Where a status must change (`sales`, `sale_lines`, `devices`), the grant is for those columns only | See document 06 §8 for the full grant table |
+| Tampering by someone with the schema-owner credential is detectable | Every night the worker writes a digest of the previous day's audit entries (count, first and last ID, SHA-256 over the rows in order) to the add-only backup bucket. A later comparison shows whether any day's entries changed | It detects; it does not prevent. The developer holds that credential at every release |
+
+There is no API to edit or delete audit entries and no "Reset workspace" in production. Non-production data resets are a script that refuses to run when `NODE_ENV` is `production` and when the database name is the production one; this is a guard, not a separate tool. Audit entries are retained for the life of the system and are included in backups. Only `settings.manage` can read and export the audit history.
 
 ## 8. Personal data and data protection
 
 | Data | Where | Protection |
 |---|---|---|
-| Customer name, mobile, address, email, notes | `customers`, snapshot on `sales` | Access only when signed in; TLS in transit; encrypted disk and encrypted backups |
+| Customer name, mobile, address, email, notes | `customers`, snapshot on `sales` | Signed-in users on screen; export by the Owner only; TLS in transit; encrypted storage and backups |
 | Supplier name, contact person, mobile, address | `suppliers`, snapshot on `purchases` | `cost.view`, or name, mobile and address only for `purchase.create` |
-| User login names, password hashes, session metadata | `users`, `sessions` | Hashes never leave the database |
-| IP addresses | `sessions`, `audit_log` | `settings.manage` only |
+| User login names, password hashes, second-factor secrets, session metadata | `users`, `user_totp`, `sessions` | Never leave the database; secrets encrypted |
+| IP addresses | `sessions`, `audit_log`, `security_events`, `login_attempts` | `settings.manage` only |
 
 Rules:
 
-- **Minimisation:** only the fields in the confirmed forms are collected. No national ID, date of birth or card numbers. Every payment is recorded as Cash (C-23): the system stores no bank account, wallet or card details and no transaction references, and never talks to a payment provider.
-- **Retention:** financial documents and their customer snapshots are kept permanently, because invoices must stay reprintable. Customers are deactivated, never deleted.
-- **Redaction on request:** the Owner can redact a customer (SRS FR-CUS-005 to 007). What it does and does not do must be stated honestly to the client and to the person asking:
+- **Minimisation:** only the fields in the confirmed forms are collected. No national ID, date of birth or card numbers. Every payment is Cash (C-23): the system stores no bank, wallet or card details and never talks to a payment provider.
+- **Who else receives data (SEC-16):** the hosting provider, the database provider, the storage providers, and the error-tracking service. Error tracking runs on the API only, never in the browser, and is configured to send no request bodies, cookies, headers or query strings.
+- **Logs:** application and proxy logs record the route pattern (for example `GET /api/v1/customers`), IDs and codes. Query strings are stripped at the proxy, because search text contains names and mobile numbers. No request bodies.
+- **Where data is stored:** on servers outside Bangladesh if the chosen provider's region is abroad. Whether that, and keeping invoices permanently, meets the client's legal obligations **has not been checked** and is an open owner decision (document 14, O-09).
+- **Staff devices:** `/api` responses are `no-store`. The web app keeps no business data in `localStorage`; only per-user tab preferences.
 
-  | Place | After redaction |
-  |---|---|
-  | Customer record | Address, email and notes cleared; name and mobile kept; record inactive and unusable for sales |
-  | Issued invoices | Unchanged. The name, mobile, address and email printed on each invoice stay, because an invoice is a financial record that must remain reprintable |
-  | Audit history | Earlier entries that show the old values stay; audit cannot be edited. The redaction entry itself holds no personal values |
-  | CSV and Excel files exported earlier | Outside the system; the shop must delete its own copies |
-  | Backups | Still contain the data until they age out (30 days). A restore after a redaction must repeat the redaction; the runbook in document 11 says so |
+### Retention and redaction
 
-  The system therefore does not claim to erase a person's data. If the client needs true erasure, invoice retention and the audit design have to change, which is a client decision.
-- **Logs:** application logs record IDs and codes, not names, mobiles, addresses or request bodies.
-- **Backups:** encrypted at rest, stored in a separate account from the server, access limited to the operator. Restores to non-production environments must mask customer mobiles and addresses.
-- **Staff devices:** `/api` responses are `no-store`, so the browser cache holds no business data. The web app keeps no business data in `localStorage`; only per-user tab preferences.
+The Owner can redact a customer (SRS FR-CUS-005 to 007). What that does and does not reach must be stated honestly:
 
-## 9. Secrets management
+| Place | Normal retention | After a redaction |
+|---|---|---|
+| Customer record | Permanent | Address, email and notes cleared; name and mobile kept; inactive |
+| Issued invoices (`sales` snapshots) | Permanent | Unchanged: an invoice is a financial record that must stay reprintable |
+| Audit history | Permanent | Earlier entries keep the old values. The redaction entry holds field names only |
+| Stored idempotent responses | 30 days | Age out |
+| Import source files and error reports | 30 days after a successful import; failed attempts 30 days | Age out |
+| `security_events`, `login_attempts` | 90 days; 24 hours | Hold no customer data |
+| Application and proxy logs | 90 days | Hold no customer data by design |
+| Error-tracking service | 30 days | Holds no customer data by configuration |
+| Point-in-time recovery window | 7 days | Ages out. A restore after a redaction must repeat it (document 11) |
+| Nightly backups | 30 days | Age out |
+| Pre-release snapshots, a failed instance kept for investigation | 7 days; 14 days | Age out |
+| CSV and Excel files already exported | Outside the system | The shop must delete its own copies |
 
-- Secrets: database URL, object-storage keys, backup encryption key, bootstrap Owner password. The session mechanism needs no signing secret because tokens are random and looked up.
-- Supplied as environment variables from the host's secret store or an untracked, permission-restricted env file. Never committed; `.env*` stays gitignored and a secret scanner runs in CI.
-- Separate credentials per environment. The application database role cannot create or drop tables; migrations run under a separate role during release.
-- Rotation: database and storage credentials at least yearly and immediately when anyone with access leaves. The bootstrap password is single-use.
+The system therefore does not claim to erase a person's data.
+
+### Non-production environments (SEC-13)
+
+- **Staging never holds real customer, supplier or cost data, and never holds production password hashes.** It runs on generated data.
+- The import rehearsal with the client's real files and the restore drill run in an **isolated instance** created for that purpose: not reachable from the internet except by the operator, no shared accounts, destroyed when the rehearsal or drill is signed off.
+- If real data must ever be copied to a non-production database, it is masked **before** anyone else can reach it. One masking list: customer and supplier names, mobiles, addresses, emails and notes replaced; every password hash replaced with an unusable value; second-factor secrets, sessions, security events and audit `before`/`after` values removed.
+
+## 9. Secrets
+
+| Secret | Used by | Rotation |
+|---|---|---|
+| `DATABASE_URL` (application role) | API, worker | Yearly; when anyone with access leaves; after any suspected leak |
+| `DATABASE_MIGRATION_URL` (schema owner) | Release step only. Not present in the running API or worker | Same |
+| `SESSION_TOKEN_PEPPER` | API | Same. Signs everyone out |
+| `TOTP_ENCRYPTION_KEY` | API | Only with a planned re-encryption of stored secrets, or after a leak (Owners then re-enrol) |
+| Object-storage keys | API, worker | Same as database |
+| Backup bucket key (add-only) | Worker | Same |
+| `BACKUP_PUBLIC_KEY` | Worker | Not secret. The matching **private key is never on the server**: the client and the developer each hold a copy offline (SEC-21) |
+| Error-tracking key, alert address | API, worker | When the service account changes |
+| Bootstrap Owner password | First deploy only | Single use, then removed |
+
+- Supplied from the hosting provider's secret store. Never committed; `.env*` stays ignored, a secret scanner runs in CI, and GitHub push protection is on.
+- Separate credentials per environment.
 - Secrets are never logged and never sent to the browser. Nothing secret is placed in a `NEXT_PUBLIC_` variable.
+- **Production secrets and real client files never enter the repository working tree or an AI assistant session** (SEC-05). The developer's AI tooling works on code and documents only.
 
-## 10. Dependency and supply-chain hygiene
+## 10. Repository, dependencies and supply chain
 
-- Lockfile committed; CI installs with a frozen lockfile.
-- `pnpm audit` and an automated dependency-update tool run in CI. High and critical findings in runtime dependencies block release.
-- New runtime dependencies need a review note in the pull request. The demo's unused packages (`clsx`, `tailwind-merge`) are not carried over.
-- Container images use pinned, minimal base images, run as a non-root user and are rebuilt at least monthly for base-image patches.
-- GitHub Actions are pinned by commit hash. The deploy credential is scoped to deployment only.
-- The main branch is protected: pull request, passing checks and one review before merge.
+**The repository is public (decision D-23).** Therefore, never commit:
+
+- real client data of any kind (stock files, customer lists, invoices, screenshots with real data);
+- production or staging hostnames, addresses, account names or console details;
+- incident details, or the contents of the private operations notebook;
+- anything from the hosting, database or storage providers' consoles.
+
+Those live in a private operations notebook kept outside the repository by the developer, with a copy for the client.
+
+| Control | State |
+|---|---|
+| Lockfile committed; CI installs with a frozen lockfile | In place |
+| Exact dependency versions; a release must be 7 days old before it can be installed; dependency install scripts allowed only by name | In place (`pnpm-workspace.yaml`) |
+| Dependency audit, secret scan and static analysis on every pull request and weekly | In place (`security.yml`) |
+| GitHub Actions pinned by commit hash | In place |
+| Weekly update pull requests, never merged automatically | In place (Dependabot) |
+| A new runtime dependency needs a stated reason | Pull request template |
+| Branch protection on `v2`: pull request and passing checks; **zero** required approvals while there is one developer | To be switched on by the owner (document 16 §12.1) |
+| Second look at security-critical changes (SEC-10) | Any pull request that touches sign-in, guards, response views, grants or migrations records a pass against §12 in its description, done as a separate sitting from writing the code. This is weaker than a second person and is not described as a review by one |
+| External security test | Before go-live (milestone M7), by someone other than the developer |
+| Container images | Pinned, minimal base, non-root user, rebuilt monthly; image scanning from the first production image |
+| Deploy (SEC-19) | The server pulls the release; GitHub holds no credential that can log in to it. See document 11 §4 |
 
 ## 11. Threat model
 
@@ -376,70 +545,78 @@ STRIDE categories: **S**poofing, **T**ampering, **R**epudiation, **I**nformation
 
 | # | Type | Threat | Asset | Mitigation | Verified by |
 |---|---|---|---|---|---|
-| T-01 | S | Password guessing or reuse of leaked passwords | Accounts | argon2id, lockout, IP rate limit, generic error, password blocklist | Integration tests for lockout and limits |
-| T-02 | S | Stolen session cookie | Session | `HttpOnly`, `Secure`, `__Host-` prefix, idle and absolute timeouts, revocation on password change, CSP against script injection | E2E cookie-flag check; revocation test |
-| T-03 | S | Former staff member keeps using the system | Accounts | Deactivation deletes sessions and blocks login at once | Integration test: deactivate, then next request is 401 |
-| T-04 | T | Editing prices, costs or stock from browser tools (trivial in the demo) | Stock and money records | All rules on the server; client sends intent only; totals recomputed server-side; documents immutable | API tests posting tampered totals |
-| T-05 | T | Cross-site request forgery | Any mutation | `SameSite=Lax`, Origin check, JSON-only, no state change on GET | Integration test with a foreign Origin |
-| T-06 | T | SQL injection through search, sort or filters | Database | Parameterised queries, allow-listed sort columns, Zod validation | Fuzzed search inputs in API tests |
-| T-07 | T | Same phone sold twice by two tills | Stock integrity | Row lock, unique IMEI table, partial unique index on open sale lines | Concurrency test: N parallel confirms, one success |
-| T-08 | T | Duplicate sale or refund from a retry or double click | Money records | Idempotency keys in the same transaction | Replay test |
-| T-09 | R | A user denies making a sale, refund or write-off | Accountability | Named accounts, append-only audit with actor, time, IP and reason | Audit assertions in every command test; trigger test for UPDATE and DELETE |
-| T-10 | R | Owner or developer erases history | Audit trail | No reset, no delete API, database role cannot modify `audit_log`, off-site backups | Role-privilege test in CI |
-| T-11 | I | Staff read cost, supplier or profit from API responses | Commercial data | Separate DTOs, columns not selected, permission guard | Contract tests asserting restricted keys are absent for a staff session, for every endpoint |
-| T-12 | I | Staff open another seller's invoice by guessing its number | Sales data | Query scoping, 404 on foreign records | API test per sale endpoint |
-| T-13 | I | Staff reach Owner-only screens by typing the URL | All Owner data | Server guards; the page shell alone holds no data | E2E: staff session against every Owner route and endpoint |
-| T-14 | I | Customer data leaks through exports or shared files | Customer PII | Exports generated server-side with the same scoping, export events audited, sales export limited to `cost.view` | Export tests per role |
-| T-15 | I | Malicious spreadsheet formula in a customer or supplier name | Whoever opens the export | Formula-prefix escaping on every text cell | Unit test ported from the demo export |
-| T-16 | I | Backup or database copy stolen | All data | Encrypted backups in a separate account, restricted access, masked restores outside production | Restore drill checklist |
-| T-17 | I | Stored script injection through names, notes or terms text | Other users' sessions | React escaping, CSP, plain-text rendering, PDF drawn as text | E2E with script payloads in every text field |
-| T-18 | I | Malicious file uploaded as logo or product image | Server and viewers | Content sniffing, re-encoding, no SVG, size limit, fixed content type | Upload tests with polyglot and oversized files |
-| T-19 | D | Request flooding or very large payloads | Availability | Proxy rate limits, body size limits, pagination caps, export row caps | Load test in `NFR-PERF` verification |
-| T-20 | D | Account lockout abused to block the Owner | Owner access | Lockout is time-limited; IP rate limit triggers first; bootstrap command can reset an Owner from the server | Runbook step |
-| T-21 | E | Staff call an Owner-only endpoint directly | Every restricted action | Deny-by-default permission guard, start-up check for undeclared routes | Generated test: every route × staff session expects 403 unless listed |
-| T-22 | E | Staff grant themselves permissions or create an Owner | Accounts | `users.manage` required; v1 rejects granting staff anything beyond `purchase.create`; last-Owner rule | API tests |
-| T-23 | E | Staff with purchase entry create fake suppliers or products | Catalog and supplier records | Inline creation needs `catalog.manage` | Ported demo test for inline creation by staff |
-| T-24 | E | Compromised dependency or CI action | Server | Lockfile, audit, pinned actions, scoped deploy credential, non-root containers | CI configuration review |
+| T-01 | S | Password guessing or reuse of leaked passwords | Accounts | argon2id, throttling, generic error, blocklist; second factor for Owners | TC-AUTH-02, 13, 15 |
+| T-02 | S | Stolen session cookie | Session | `HttpOnly`, `Secure`, `SameSite=Strict`, `__Host-`, short Owner timeouts, step-up for sensitive actions, revocation, CSP | TC-AUTH-14, 16, 17 |
+| T-03 | S | Former staff member keeps using the system | Accounts | Deactivation deletes sessions and blocks sign-in at once | TC-AUTH-03 |
+| T-04 | T | Editing prices, costs or stock from browser tools | Stock and money records | All rules on the server; totals recomputed server-side; documents immutable at the database | TC-SAL-03, TC-AUD-06 |
+| T-05 | T | Cross-site request forgery, including forced downloads | Any mutation; exports | `SameSite=Strict`, Origin check on every non-GET, `Sec-Fetch-Site` on downloads | TC-AUTH-12, 18 |
+| T-06 | T | SQL injection through search, sort or filters | Database | Parameterised queries, per-view allow-lists, bounded and escaped search text | TC-X-25 |
+| T-07 | T | Same phone sold twice by two tills | Stock integrity | Row lock, unique IMEI table, partial unique index | TC-SAL-10 |
+| T-08 | T | Duplicate sale or refund from a retry or double click | Money records | Idempotency key reserved first in the transaction | TC-X-18 to 23 |
+| T-09 | R | A user denies making a sale, refund or write-off | Accountability | Named accounts, step-up before sensitive actions, audit with actor, database time, IP and reason | TC-AUD-01 |
+| T-10 | R | History is altered | Audit trail | By the application: impossible (grants, trigger, start-up check). By the developer or anyone with the schema-owner credential: **possible**, and detectable through the off-server daily digest | TC-AUD-03, 06, 07 |
+| T-11 | I | Staff read cost, supplier or profit from responses, ordering or totals | Commercial data | Separate views, columns not selected, per-view sort and filter lists | TC-AUTH-08, 19 |
+| T-12 | I | Staff open another person's invoice or purchase | Sales and purchase data | Query scoping, 404 on foreign records | TC-AUTH-09, TC-PUR-22 |
+| T-13 | I | Staff reach Owner-only screens by typing the URL | All Owner data | Server guards; the page shell alone holds no data | TC-AUTH-10 |
+| T-14 | I | Customer list taken by staff | Customer data | No exports for staff; lists are paged and rate limited | TC-CUS-08 |
+| T-15 | I | Malicious spreadsheet formula in a name | Whoever opens the export | Formula-prefix escaping on every text cell | TC-RPT-06 |
+| T-16 | I | Backup, database copy or server stolen | All data | Backups encrypted to a key that is not on the server; encrypted storage; no real data outside production | TC-X-10, go-live checklist |
+| T-17 | I | Stored script injection through names, notes or terms | Other users' sessions | React escaping, lint ban, CSP with reporting, PDF drawn as text | TC-X-26 |
+| T-18 | I | Malicious upload (image or import file) | Server and viewers | Content detection, re-encoding, pixel and size limits, parser limits, purpose-based access | TC-MIG-08, TC-SET-08 |
+| T-19 | I | Import files or error reports fetched by staff | Costs, suppliers, customers | `files.purpose`; Owner only; deleted after 30 days | TC-MIG-09 |
+| T-20 | D | Sign-in abused to shut the Owner out | Owner access | No account lockout; per-address refusal only; Owner account delayed, never refused; two Owners; recovery tool | TC-AUTH-15 |
+| T-21 | D | Request flooding, very large payloads, hashing exhaustion | Availability | Per-user and per-address limits in the database, body and row caps, hashing concurrency cap | TC-AUTH-20, TC-X-09 |
+| T-22 | E | Staff call an Owner-only endpoint directly | Every restricted action | Deny-by-default guard, start-up check, complete matrix | TC-AUTH-07 |
+| T-23 | E | Staff grant themselves permissions or create an Owner | Accounts | `users.manage` and step-up required; staff limited to two permissions; last-Owner rule | TC-AUTH-05, 11 |
+| T-24 | E | Staff with purchase entry create fake suppliers or products | Catalog and supplier records | Inline creation needs `catalog.manage`; staff purchases listed in the Owner review | TC-PUR-11 |
+| T-25 | T | Staff record a lower price than the customer paid | Cash | Staff price limit, Owner approval bound to the sale, watermark on preview, Owner review list | TC-SAL-26 to 28 |
+| T-26 | S | An open Owner session at the counter is used by someone else | Everything | 30-minute idle timeout, step-up for sensitive actions | TC-AUTH-16, 17 |
+| T-27 | E | Compromised dependency, CI action or deploy path | Server | Lockfile, release-age delay, audit, pinned actions, pull-based deploy, non-root containers | CI configuration; TC-X-27 |
+| T-28 | I | Hosting, database or GitHub account taken over | Everything | Named holders, multi-factor sign-in on every account, provider audit logs, quarterly access review (document 11 §13) | Go-live checklist |
 
 ## 12. Security test checklist
 
-Run before first release and at every release that touches `iam`, guards or DTOs. Results are recorded with the release.
+Run before first release and at every release that touches `iam`, guards, views, grants or migrations. Results are recorded with the release.
 
 Authentication and sessions
-- [ ] Login with wrong password, unknown user, inactive user and locked user returns the same message.
-- [ ] Fifth failure locks the account; it unlocks after 15 minutes and by Owner action.
-- [ ] Cookie has `HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-` prefix and no `Domain`.
-- [ ] Session expires after 12 idle hours and after 7 days.
-- [ ] Deactivation, password reset and permission change end existing sessions immediately.
-- [ ] Bootstrap command refuses to run when an Owner exists.
+- [ ] Unknown user, wrong password, wrong code, inactive, paused and refused attempts return byte-identical responses.
+- [ ] Five failures from one address refuse that address only; the Owner still signs in from another address with the right password and code.
+- [ ] Thirty failures across addresses pause a staff account and only delay the Owner.
+- [ ] An Owner cannot finish sign-in without a valid code; a code cannot be used twice; a backup code works once.
+- [ ] Cookie has `HttpOnly`, `Secure`, `SameSite=Strict`, `__Host-` prefix and no `Domain`, whatever the environment variables say.
+- [ ] Owner session ends after 30 idle minutes and after 12 hours; staff after 2 idle hours and 7 days.
+- [ ] Every ⚿ action returns `STEP_UP_REQUIRED` without a step-up in the last 10 minutes.
+- [ ] Deactivation, password or authenticator reset and permission change end existing sessions immediately.
+- [ ] The bootstrap command refuses to run when any user exists; the recovery tool audits its operator and raises a notice.
 - [ ] The last active Owner cannot be deactivated or demoted.
 
 Authorization
 - [ ] Every route called with no session returns 401.
-- [ ] Every route called with a staff session returns 403 unless the matrix in 3.2 allows it (generated from route metadata).
-- [ ] Staff responses for device, inventory list, sale, purchase and customer contain none of: cost, supplier, purchase reference, internal notes, profit, ledger.
-- [ ] Staff cannot fetch another user's sale, invoice or invoice PDF data (404).
-- [ ] Staff cannot fetch a device in Returned to Supplier or Written Off status.
+- [ ] Every route × every role matches the matrix in 3.2 (generated; a route without a row fails).
+- [ ] Staff responses contain none of: cost, supplier, purchase reference, internal notes, profit, payments; and sorting or filtering by any of them is rejected like an unknown key.
+- [ ] Staff cannot fetch another user's sale, invoice or purchase (404), a device in a hidden status, any export, or any import file.
 - [ ] Staff+P cannot create a supplier, brand, model or variant inline in a purchase.
-- [ ] Staff cannot change a customer's active status.
-- [ ] Staff exports contain only the columns in 3.3.
+- [ ] A staff sale below the limit is refused; an approval works once, only for the exact sale, and only for 5 minutes.
 
 Integrity
-- [ ] Tampered totals, prices below 1 poisha, a discount equal to or above the subtotal, future dates and invalid IMEIs are rejected by the API.
+- [ ] Tampered totals, amounts above the bound, a discount at or above the subtotal, future dates and invalid IMEIs are rejected.
 - [ ] Parallel sale of one device: exactly one succeeds.
-- [ ] Replayed `Idempotency-Key`: one record, identical response; different body: 422.
+- [ ] Idempotency: the six scenarios of document 10 pass.
 - [ ] Stale `If-Match` on master data: 412.
 
 Web
-- [ ] Mutation with a foreign or missing `Origin` returns 403.
-- [ ] All headers in section 4 are present; CSP reports no violations on every screen.
+- [ ] A mutation with a foreign or missing `Origin` returns 403; a download without `Sec-Fetch-Site: same-origin` returns 403.
+- [ ] All headers in section 4 are present; the reporting endpoint receives no violations on any screen.
 - [ ] Script payloads in every free-text field render as text on screens, invoices and PDFs.
-- [ ] Formula payloads are neutralised in every CSV and Excel export.
-- [ ] Oversized, mistyped and SVG uploads are rejected; accepted images are re-encoded.
+- [ ] Formula payloads are neutralised in every export.
+- [ ] Oversized, over-dimension, mistyped and SVG uploads are rejected; malformed and oversized import files are rejected without exhausting memory.
 
 Audit and data
-- [ ] Every command writes an audit entry with actor, time and (where required) reason, in the same transaction.
-- [ ] `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log` fail for the application role.
-- [ ] Logs contain no passwords, tokens, mobiles or addresses.
-- [ ] A backup restores successfully and is unreadable without the key.
-- [ ] No secrets in the repository (scanner clean) and none in browser bundles.
+- [ ] Every command writes an audit entry with the right actor and (where required) reason, in the same transaction.
+- [ ] Connected as `bt_app`: `UPDATE`, `DELETE` and `TRUNCATE` on `audit_log` fail; `UPDATE` and `DELETE` on posted documents fail; a supplied `occurred_at` is overwritten.
+- [ ] The API refuses to start as a superuser or table owner.
+- [ ] The nightly audit digest is written, and a changed audit row is detected by the comparison.
+- [ ] Logs and the error tracker contain no passwords, tokens, codes, names, mobiles, addresses or query strings.
+- [ ] A backup restores successfully and cannot be decrypted with anything present on the server.
+- [ ] No secrets in the repository (scanner clean, push protection on) and none in browser bundles.
+- [ ] Staging holds no real data and no production password hash.
