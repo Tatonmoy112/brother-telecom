@@ -88,7 +88,8 @@ Done once per database (production, staging, and every restored or rehearsal ins
 | 2. Create the roles | `bt_migrator`, `bt_app`, `bt_readonly`, each with its own generated password; none is a superuser. `bt_migrator` owns schema `public`; `PUBLIC` loses all rights on the database and the schema |
 | 3. Create the extensions | `citext` and `pg_trgm`. Both are trusted extensions, so the database owner can create them without a superuser |
 | 4. Cluster commit setting | Confirm that a commit waits for at least one standby (`synchronous_commit = on` with a synchronous standby). Record what the provider does when no standby is reachable |
-| 5. First migration | Creates the tables, the grants and the role settings of document 06 §7.1 (timeouts, UTC). After it, connect as `bt_app` and confirm `SHOW lock_timeout` returns `5s` |
+| 5. Role defaults | As the administrator: `ALTER ROLE bt_app SET` the five session settings of document 06 §7.1 (timeouts, UTC). A migration cannot do this, because `bt_migrator` may not change another role. The application sets the same values on its own connections; this step covers connections opened outside it |
+| 6. First migration | Creates the tables and the grants. After it, connect as `bt_app` and confirm `SHOW lock_timeout` returns `5s` |
 
 The worker image contains the PostgreSQL 17 client tools, because `pg_dump` must not be older than the server.
 
@@ -149,7 +150,7 @@ Timeouts, throttling thresholds and cookie attributes are constants in code (doc
 | Files bucket | Bucket versioning plus nightly sync to the backup bucket | Nightly | 30 days |
 | Configuration and secrets | Encrypted copy held by the client and the developer | On change | Current and previous |
 
-The worker reports success or failure of each nightly backup. A failure, or no report by 04:00, raises an alert (NFR-OPS-03).
+The worker reports success or failure of each nightly backup. A failure, or no report by 04:00, raises an alert (NFR-OPS-03). The dump runs with the session timeouts switched off for itself (document 06 §7.1); the restore drill confirms a dump that takes longer than a minute completes.
 
 ### 5.2 Restore runbook
 
@@ -221,7 +222,7 @@ The worker writes one digest of the audit history per day to the backup bucket (
 - Migrations move forward only. A fault is fixed with a new migration.
 - Every migration must work with the previous release still running (add first, remove one release later), so the application can be rolled back without touching the schema.
 - A destructive change (dropping a column or table) is a separate migration released at least one release after the code stopped using it.
-- Every migration sets `lock_timeout = '5s'` and runs in a transaction; concurrent index builds are not used. Triggers, grants and role settings are hand-written migrations, checked by the schema test (document 06 §8).
+- Every migration sets `lock_timeout = '5s'` and runs in a transaction; concurrent index builds are not used. Triggers and grants are hand-written migrations, checked by the schema test (document 06 §8). Session settings are not a migration (document 06 §7.1).
 
 ### 6.3 Rollback
 
@@ -252,8 +253,9 @@ Health endpoints:
 |---|---|
 | `GET /api/health/live` | The process is running |
 | `GET /api/health/ready` | The database answers and migrations are at the expected version. Reachable only from the private network and the uptime monitor; returns no detail |
+| `GET /api/health/jobs` | Every scheduled job's last successful run (table `job_runs`) is newer than twice its interval. Same access; returns `ok` or `unavailable` and nothing else. The uptime monitor alerts on it, so a worker that has stopped is noticed even though it cannot report its own failure. Kept apart from the readiness check so a late job never blocks a release |
 
-Logs are JSON, one line per request, with request ID, user ID, route, status, duration and release version (NFR-OPS-01). They are kept 90 days.
+Logs are JSON, one line per request, with request ID, user ID, route, status, duration and release version (NFR-OPS-01). They are kept 90 days at the log service. On the application server itself, container logs are capped (50 MB per container, 5 files, rotated), and disk use above 80% raises an alert, as it does for the database: a full disk on the one application server stops the shop.
 
 ## 8. Scheduled jobs
 
@@ -282,6 +284,7 @@ Every run is recorded in `job_runs`. No job ever deletes business records or `au
 | Change the invoice prefix or next number | Owner | Settings → Invoice & payments. The system rejects a number that would collide with an existing invoice. Stored in `document_counters` |
 | Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_seq` for the prefix; the nightly reconciliation reports the same check (R-14). Correct only through the settings screen so the change is audited |
 | Check a nightly job | Developer | Table `job_runs` (last run, status, failing assertions); job log in the worker container |
+| Reconciliation reports a real inconsistency | Developer | **Data repair.** The application cannot change posted records, by design, so a repair is never typed into a console. (1) Reproduce and diagnose on a restored copy. (2) Write the repair as a numbered migration that changes only the named rows and inserts an audit entry `data.repair` with the reason and the affected references. (3) Review it as SQL in a pull request and release it like any migration. (4) Run reconciliation by hand; it must pass. (5) Note the date in the operations notebook, so the monthly audit digest check (§5.4) expects nothing unusual: a repair adds audit rows, it never alters old ones. The bug that caused it gets its own fix and test |
 | Rotate secrets | Developer | Everything in the table of document 09 §9, once a year, when anyone with access leaves, and after any suspected leak. Rotating the pepper signs every user out |
 | Server clock alert | Developer | Authenticator codes fail when the server clock is wrong. Restore time synchronisation on the server. Until then Owners sign in with a backup code, which does not depend on the clock |
 | Operating system and image updates | Developer | Monthly, outside shop hours, staging first |

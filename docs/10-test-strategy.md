@@ -349,6 +349,13 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-SAL-32 | The same Owner approves two sales within 30 seconds: the second attempt with the same code gets `CODE_ALREADY_USED`, no failure is counted, and five such attempts do not throttle the Owner; a wrong code still counts | I | FR-SAL, FR-AUTH |
 | TC-RPT-11 | The Daily Payment Summary marks a backdated return and an outage sale as entered later, and a voided refund with its reversal as voided | I | FR-RPT |
 | TC-DB-11 | A statement, idle-transaction or transaction timeout is not retried by the server, including when it closes the connection | I | NFR-AVL |
+| TC-DB-12 | A dump of a database large enough to take longer than 60 seconds completes when run as the application role with the documented options, and is ended by the transaction limit without them | I | NFR-OPS |
+| TC-DB-13 | Session settings read back through the API's pool and the worker's pool equal document 06 §7.1; a first deployment following document 11 §3.1 needs no right the acting role lacks | I | NFR-MNT |
+| TC-DB-14 | A cost correction of an opening-stock phone and the undo of its batch at the same moment: one waits for the other, no deadlock, and the result is consistent either way | C | FR-INV, FR-MIG |
+| TC-DB-15 | Five exports started together and a sale confirmed in the middle: the sale completes within its normal time; the fourth and fifth exports wait or answer `503` | I | NFR-PERF, NFR-AVL |
+| TC-DB-16 | With the worker stopped past twice a job's interval, `/api/health/jobs` answers `unavailable` while `/api/health/ready` stays `ok` | I | NFR-OPS |
+| TC-DB-17 | A keyed save is repeated automatically by the web app through a two-minute interruption and is applied once; a master-data edit is not repeated automatically | E | NFR-AVL |
+| TC-DB-18 | Undoing a 5,000-phone import completes within the import time limit using set-based statements; a verification scan that references a phone is not blocked while that phone is locked by a sale | I | FR-MIG, NFR-PERF |
 
 ### PAY: payments and refunds
 

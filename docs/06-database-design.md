@@ -861,8 +861,8 @@ Isolation level for commands: `READ COMMITTED` with explicit row locks. Every co
 | Step | Lock | How |
 |---|---|---|
 | 0 | The request's idempotency key | Insert into `idempotency_keys` (§4.9). First statement of the transaction |
-| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange, a cancellation or the void of a return (the void of an exchange also locks the replacement sale: both rows in one statement, ordered by ID); the `purchases` row for the void of a purchase; the `import_batches` row for the undoing of an opening-stock import; the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR UPDATE`. For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
-| 2 | Every device involved | `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, in one statement |
+| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange, a cancellation or the void of a return (the void of an exchange also locks the replacement sale: both rows in one statement, ordered by ID); the `purchases` row for the void of a purchase; the `import_batches` row for the undoing of an opening-stock import, and for a correction that changes an opening-stock phone's cost (it updates the batch total, so it must take the batch before the phone, as the undo does); the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR NO KEY UPDATE`. This is as exclusive as `FOR UPDATE` between commands, but does not block another transaction's foreign-key check on the same row (a verification scan that references a phone, a payment that references a sale). For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
+| 2 | Every device involved | `SELECT … WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE`, in one statement |
 | 3 | The invoice counter | `UPDATE document_counters … RETURNING`. Taken after all other locks so it is held for the shortest time |
 
 Rules that follow from it:
@@ -893,7 +893,7 @@ Rules that follow from it:
 
 ### 7.1 Connection and session settings
 
-These are set on the role, in a migration, so they apply to every connection however it is opened. The local init script and CI set the same values.
+**Who sets them.** The API and the worker set them themselves on every new connection, through the pool's connection `options`, so the values live in code, are reviewed with it and are the same in every environment; a test reads them back through the application's own pool (TC-DB-01). They cannot be set by a migration: the migration role has no right to change another role's settings. As a second line, the operator sets the same values as defaults of the role when the database is set up (document 11 §3.1), so a connection opened outside the application (a console, a script) is limited too. The local init script and CI do the same.
 
 | Setting | `bt_app` | Why |
 |---|---|---|
@@ -904,12 +904,14 @@ These are set on the role, in a migration, so they apply to every connection how
 | `timezone` | `UTC` | Timestamps are rendered identically everywhere; business dates never come from the session clock |
 | `synchronous_commit` | `on` | A commit is confirmed only after a standby has it (NFR-AVL-09) |
 
-Exceptions are made per transaction with `SET LOCAL`, never by changing the role: exports and report queries `statement_timeout = 120s`; an import `transaction_timeout = 300s` and `statement_timeout = 60s`; worker jobs `statement_timeout = 300s`, `transaction_timeout = 600s`. Writes whose loss costs nothing (`sessions.last_seen_at`, `login_attempts`, `security_events`) use `SET LOCAL synchronous_commit = off` so a slow standby cannot slow every request.
+A session that must run long switches the limits off for itself and nothing else: the nightly `pg_dump` and the off-server audit digest query are started with `PGOPTIONS` setting statement, transaction, idle-transaction and lock timeouts to 0. Without that the backup would be ended by the 60-second transaction limit as soon as the database had grown.
+
+Exceptions inside the application are made per transaction with `SET LOCAL`, never by changing the role: exports and report queries `statement_timeout = 120s`; an import `transaction_timeout = 300s` and `statement_timeout = 60s`; worker jobs `statement_timeout = 300s`, `transaction_timeout = 600s`. Writes whose loss costs nothing (`sessions.last_seen_at`, `login_attempts`, `security_events`) use `SET LOCAL synchronous_commit = off` so a slow standby cannot slow every request.
 
 Rules:
 
 1. **Nothing slow or external happens inside a transaction.** No object-storage call, no password hashing, no file parsing. A file is uploaded to storage before `BEGIN` and its `files` row is inserted inside; if the transaction fails, the orphaned object is removed by the import-file removal job.
-2. **Pools.** The API holds at most 10 connections (`DATABASE_POOL_MAX`) and the worker at most 3, with a 5-second connection timeout, TCP keepalive on, and connections recycled after 30 minutes. The total must stay under half the cluster's connection limit.
+2. **Pools.** The API holds at most 10 connections (`DATABASE_POOL_MAX`) and the worker at most 3, with a 5-second connection timeout, TCP keepalive on, and connections recycled after 30 minutes. The total must stay under half the cluster's connection limit. Of the API's 10, at most 3 may be held by snapshot reads (reports, exports, the Dashboard) at one time; a fourth waits up to 10 seconds and then answers `503`. Commands never wait behind reports for a connection.
 3. **Switch-over.** When a statement fails because the connection was lost, the server is shutting down (`57P01`) or the node has become read-only (`25006`), the connection is destroyed, not returned to the pool. A timeout is not one of these cases: a statement, idle-transaction or transaction timeout (`57014`, `25P03`, `25P04`) is never retried, although the last two also end the connection. A command that carries an idempotency key is then retried once on a fresh connection: if the first attempt had in fact committed, the key replays its stored response. A request without a key (a master-data edit, a read) is not retried; it returns `503` and the browser's own retry is safe, because an edit that had committed answers `412` and the screen reloads the record.
 4. **Cluster requirement.** The managed cluster must confirm a commit only after at least one of the two standbys has written it. What the provider does when both standbys are unreachable (refuse writes, or continue unprotected) is recorded when the provider is chosen (document 14, O-02).
 
@@ -918,7 +920,7 @@ Rules:
 | Topic | Rule |
 |---|---|
 | Tool | Drizzle Kit SQL migrations, committed, forward-only. `drizzle-kit push` is never used against any shared database |
-| What the tool does not generate | Triggers, constraint triggers, functions, sequences' grants, column-level grants, role settings (§7.1) and any index or check it cannot express. These are hand-written SQL migrations in the same numbered sequence (`drizzle-kit generate --custom`) |
+| What the tool does not generate | Triggers, constraint triggers, functions, sequences' grants, column-level grants and any index or check it cannot express. These are hand-written SQL migrations in the same numbered sequence (`drizzle-kit generate --custom`). Session settings (§7.1) are not a migration: the application sets them on its connections and the operator sets the role defaults |
 | Views | Changed with `CREATE OR REPLACE VIEW`, or dropped and recreated with their grant in the same migration |
 | Journal | Drizzle's migration journal table lives in schema `public` (`migrationsSchema: 'public'`), and `bt_app` may `SELECT` it, so the readiness check can compare the applied version with the one the image expects |
 | Safety | Every migration starts with `SET lock_timeout = '5s'`. Migrations run in a transaction, so `CREATE INDEX CONCURRENTLY` is not used: the tables are small and releases happen outside shop hours. A column is changed in two releases: add and fill first, remove the old one in a later release |

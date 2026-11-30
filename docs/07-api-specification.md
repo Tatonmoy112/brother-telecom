@@ -275,6 +275,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 |---|---|
 | `GET /api/health/live` | Process is running. Returns only `ok`: no version, no commit |
 | `GET /api/health/ready` | Database reachable and migrations current. Reachable only from the private network and the uptime monitor's addresses; returns `ok` or `unavailable` and nothing else |
+| `GET /api/health/jobs` | Every scheduled job has succeeded within twice its interval. Same access and same two answers |
 
 ## 3. Key request and response bodies
 

@@ -22,8 +22,9 @@ CREATE EXTENSION IF NOT EXISTS citext;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- Session settings of the application role (docs/06-database-design.md, section 7.1).
--- A migration sets the same values, so production gets them without this file; they are repeated
--- here so a local or CI database behaves like production from the first connection.
+-- These are the role defaults the operator sets in production (docs/11, section 3.1). A migration
+-- cannot set them: bt_migrator may not change another role. The API and the worker also set the
+-- same values on their own connections, so the application never depends on this file.
 ALTER ROLE bt_app SET lock_timeout = '5s';
 ALTER ROLE bt_app SET statement_timeout = '15s';
 ALTER ROLE bt_app SET idle_in_transaction_session_timeout = '15s';

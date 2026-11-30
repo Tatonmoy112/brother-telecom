@@ -259,7 +259,7 @@ A failed rule raises a typed domain error; the transaction rolls back; a single 
 | Sale draft | Held in component state; the idempotency key is created when the form opens and renewed after a successful save |
 | Permissions | The API returns the user's permissions at sign-in; the UI hides what the user cannot use. This is convenience only; the API enforces |
 | Invoice PDF | The API returns the invoice document JSON; the browser renders it with the ported jsPDF code and for print with the ported `InvoiceView` |
-| Offline | A banner appears when the connection is lost; typed data stays in the form; saves can be retried safely |
+| Offline | A banner appears when the connection is lost; typed data stays in the form. A save that carries an idempotency key is repeated automatically on a network error or `503`, with growing pauses, for up to 2 minutes and always with the same key; then it stops and offers "Try again". A master-data edit, which has no key, is not repeated automatically |
 | Session expiry | On `401` the sign-in dialog opens over the current screen and the draft stays. After the same user signs in, the save is repeated with the same idempotency key. A different user signing in discards the draft |
 | UI preferences | "Manage tabs" stays in browser storage per user |
 | Styling | The demo's `globals.css` and `workspace-density.css` carried over |

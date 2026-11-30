@@ -139,6 +139,7 @@ Detailed reuse is in [10-test-strategy.md](10-test-strategy.md).
 | NFR-PERF-01 to 08 | Indexes (06 §4), paging, SQL aggregation (08 §7), short counter lock (06 §7) | TC-X-09, TC-RPT-09 |
 | NFR-AVL-01 to 05 | Managed database, health checks, release procedure (11), connection-lost state (05 B.7) | TC-X-08, TC-X-10 |
 | NFR-AVL-06 to 08 | Idempotency keys, device row locks, counter in transaction (06 §7) | TC-SAL-10 to 13 |
+| NFR-OPS-03, NFR-AVL-02 (edge-case review, stage 5) | Session settings on the application's connections, backup exempt from them, job watchdog endpoint, snapshot-read limit, data-repair runbook (06 §7.1, 08 §1.2, 11 §7, §9) | TC-DB-12 to 18 |
 | NFR-SEC-01 to 12 | 09; guards and presenters (08 §1.6, §6); append-only audit | TC-AUTH-01 to 12, TC-AUD-03 |
 | NFR-USE-01 to 11 | Ported demo layout and components (05 B.7); invoice renderer | TC-X-05 to 07, TC-SAL-17 |
 | NFR-CAP-01 to 06 | Single-server sizing (11); load test data set | TC-X-09 |

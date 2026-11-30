@@ -86,3 +86,13 @@ The owner requires the system to keep running if a database fails (decision D-20
 ## Amendment, 2026-11-30: database settings and set-up
 
 From the database review (D-28). The application role carries lock, statement, idle-transaction and transaction timeouts, set by migration (document 06 §7.1). The cluster must confirm a commit only after a standby has it; what the provider does when no standby is reachable is recorded when the provider is chosen (O-02). Every database is created with the built-in `C.UTF-8` locale so ordering is the same in development, CI and production. Creating the database, roles and extensions is an operator step before the first migration and part of the restore runbook (document 11 §3.1, §5.2).
+
+## Amendment, 2026-11-30: failure behaviour found before development
+
+From stage 5 of the edge-case review ([reviews/2026-11-30-edge-case-review.md](../reviews/2026-11-30-edge-case-review.md)).
+
+- The session timeouts are set by the application on its own connections and, as defaults, by the operator. The earlier amendment said "by migration"; the migration role has no right to do that.
+- The nightly dump and the audit digest query switch the timeouts off for their own session, or the 60-second transaction limit would end every backup once the database had grown.
+- A separate health endpoint reports overdue scheduled jobs, so a stopped worker is noticed.
+- Reports and exports may hold at most 3 of the API's 10 database connections.
+- Data found inconsistent is repaired only by a reviewed migration that writes its own audit entry.

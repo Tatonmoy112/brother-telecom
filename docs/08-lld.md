@@ -31,7 +31,8 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | Service | Method | Behaviour |
 |---|---|---|
 | `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error; retries up to 3 times on deadlock or serialisation failure. Idempotent commands use `Idempotency.run` instead, which wraps this. On a lost connection, a server shutdown (`57P01`) or a read-only node (`25006`) the connection is destroyed; the command is retried once only when it carries an idempotency key, otherwise the request ends with `503` (document 06 §7.1). A timeout is never retried |
-| `Db` | `snapshot(fn)` | Runs `fn(tx)` in one `REPEATABLE READ, READ ONLY` transaction with the longer read timeout. Used by the Dashboard, reports and exports, whose statements must agree with each other |
+| `Db` | connection `options` | Every connection the pool opens carries the session settings of document 06 §7.1 (`lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout`, `transaction_timeout`, `timezone`), defined once as constants beside the pool |
+| `Db` | `snapshot(fn)` | Runs `fn(tx)` in one `REPEATABLE READ, READ ONLY` transaction with the longer read timeout. At most 3 run at once; a further one waits up to 10 seconds, then `503`, so reports can never take the connections commands need. Used by the Dashboard, reports and exports, whose statements must agree with each other |
 | `Clock` | `now()`, `today()` | Instant, and business date in Asia/Dhaka. A command reads `today()` once, at its start, and passes that date to every step |
 | `Numbering` | `nextInvoice(tx)` | `UPDATE document_counters SET next_value = next_value + 1 WHERE key = 'invoice' RETURNING prefix, next_value − 1, pad_width`. Gapless; always the last lock of a command (document 06 §7). The number is padded to at least `pad_width` digits and never cut (`String.padStart`), so number 100000 prints as `BT-100000` |
 | `Numbering` | `next(tx, code)`, `reserve(tx, code, n)` | Every other display code: `nextval` of that code's sequence (document 06 §4.2), formatted with its prefix. `reserve` takes `n` values in one statement. No lock, no ordering rule; may be called at any point of a command |
@@ -51,7 +52,8 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 | Method | Steps |
 |---|---|
-| `lockDevices(tx, ids)` | `SELECT … FROM devices WHERE id = ANY($1) ORDER BY id FOR UPDATE`. Fails with `NOT_FOUND` if any is missing |
+| `lockDevices(tx, ids)` | `SELECT … FROM devices WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE`, in chunks of 500 for a bulk command. Fails with `NOT_FOUND` if any is missing. Document rows (`lockSale` and the others of document 06 §7 step 1) are locked the same way |
+| `transitionMany(tx, devices, trigger, on, ref)` | The set-based form of `transition`, for commands that move many phones the same way (a sale, a cancellation, a purchase void, an import undo): one `UPDATE devices SET status = $to, last_event_on = $on, version = version + 1 WHERE id = ANY($1) AND status = $from RETURNING id, version`, which must return every ID, and one multi-row insert of the events; chunks of 500. Undoing a 5,000-phone import is 20 statements, not 10,000 |
 | `transition(tx, device, trigger, on, ref)` | `to = nextDeviceStatus(device.status, trigger)`; `UPDATE devices SET status = to, last_event_on = on, version = version + 1 WHERE id = $1 AND status = $from RETURNING version`, which must change one row (otherwise `INVALID_DEVICE_STATE`); insert the `device_events` row with `device_version` = the returned version |
 | `createDevices(tx, source, rows)` | Bulk insert `devices` (status `in_stock`, `version` 1, `source` and its parent ID, `acquired_on` per row), `device_imeis`, `device_events` (`purchased` or `opening_stock`, `device_version` 1). Rows are inserted in chunks of 500. A unique violation on `device_imeis.imei` is rethrown as `IMEI_EXISTS` with the line's path |
 
@@ -417,7 +419,7 @@ New in production (C-36). Corrects what was recorded about a phone that has neve
 | Step | Detail | Errors |
 |---|---|---|
 | 0 | Guard: `inventory.adjust`, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
-| 1 | `lockDevices([id])`. Status `in_stock` or `quarantined`; no `sale_lines` row exists for the device, open or closed | `NOT_FOUND`, `DEVICE_NOT_CORRECTABLE` |
+| 1 | Read the device without a lock. If the request changes the cost, lock its `import_batches` row first (lock order step 1: the same order as undoing that import, so the two cannot deadlock). Then `lockDevices([id])`. Status `in_stock` or `quarantined`; no `sale_lines` row exists for the device, open or closed | `NOT_FOUND`, `DEVICE_NOT_CORRECTABLE` |
 | 2 | At least one of `imei1`, `imei2`, `variantId`, `costMinor`, `supplierId` differs from the stored value; reason not blank. Each new IMEI passes `isValidImei`; the two IMEIs differ; IMEI 1 cannot be removed, IMEI 2 can (`null`). `costMinor` (≥ 1) and `supplierId` (an active supplier, or `null` for unknown) are accepted only when the device's `source` is `opening_stock` | `VALIDATION_FAILED`, `IMEI_INVALID`, `DEVICE_NOT_CORRECTABLE`, `SUPPLIER_INACTIVE` |
 | 3 | New variant, if given: it, its model and its brand are active | `CATALOG_INACTIVE` |
 | 4 | For each changed slot: release the row in force (`UPDATE device_imeis SET released_at = now() WHERE device_id = $1 AND slot = $2 AND released_at IS NULL`), then insert the new row | `IMEI_EXISTS` (unique index) |
@@ -568,7 +570,7 @@ New in production (C-38). Undoes an imported opening-stock batch, so a corrected
 | 2 | `Inventory.lockDevices(all devices of the batch)`, in chunks of 500 in ID order. Each must be `in_stock` with `version = 1`: nothing has been recorded on it since the import. There is no same-day limit | `IMPORT_NOT_VOIDABLE` (with the number of phones that prevent it and the first twenty) |
 | 3 | Reason not blank | `VALIDATION_FAILED` |
 | 4 | `UPDATE import_batches SET status = 'voided', voided_at = now(), voided_by, void_reason` | |
-| 5 | For each device: `Inventory.transition(device, 'opening_stock_voided', acquired_on, ref)` → `voided`; release its `device_imeis` rows | |
+| 5 | `Inventory.transitionMany(devices, 'opening_stock_voided', each device's acquired_on, ref)` → `voided`; release their `device_imeis` rows in one statement per chunk | |
 | 6 | Audit `import.void` with the reason and `after: {batchNo, openingNo, deviceCount, totalCost}` | |
 
 No payment is involved: opening stock never had one. Suppliers and catalog items the import created stay. The same file can be imported again, because the fingerprint rule covers batches whose status is `imported`.
@@ -586,7 +588,7 @@ This table is the only list of scheduled jobs; document 11 refers to it. Every r
 | Security event purge | Nightly | Delete `security_events` older than 90 days and `job_runs` older than one year |
 | Import file removal | Nightly | For import files older than 30 days: delete the stored object, set `files.deleted_at`. Also delete stored objects under the import prefix that have no `files` row and are older than one day (left by a failed import) |
 | Idempotency purge | Nightly | Delete keys older than 30 days |
-| Backup dump | Nightly | `pg_dump` streamed through encryption to `BACKUP_PUBLIC_KEY` and straight to off-site storage; no unencrypted copy touches the disk; the worker holds no key that can decrypt it. Confirm success from the upload response |
+| Backup dump | Nightly | `pg_dump`, started with `PGOPTIONS` that set the statement, transaction, idle-transaction and lock timeouts to 0 for that session only (the application role's limits would otherwise end the dump once it takes longer than a minute), streamed through encryption to `BACKUP_PUBLIC_KEY` and straight to off-site storage; no unencrypted copy touches the disk; the worker holds no key that can decrypt it. Confirm success from the upload response |
 
 Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the same job at once.
 

@@ -12,7 +12,7 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 | 2 | Purchases, stock actions, stock verification, catalog and party records | Applied |
 | 3 | Sign-in, second factor, step-up, approvals, permissions | Applied |
 | 4 | Imports, opening stock, cutover day, outage trading, restore | Applied |
-| 5 | Database behaviour under failure | Not started |
+| 5 | Database behaviour under failure | Applied |
 | 6 | API contract, screens and reports | Not started |
 | 7 | Readiness to build | Not started |
 
@@ -159,3 +159,34 @@ Also changed: `purchase_lines.variant_id` is removed (it was a copy that a corre
 | Twelve dry runs of a stock file within an hour | All accepted |
 
 **Checked and sound.** A real import that fails saves nothing, including suppliers and catalog items it would have created. Two imports cannot load the same IMEI. An opening-stock phone is never shown as a purchase or a payment. An outage sale can always be entered (Stage 1), including after a restore.
+
+## Stage 5: database behaviour under failure
+
+**Scenarios walked.** Every write added in stages 1 to 4 against the grants table; every new constraint against what PostgreSQL 17 can express; each pair of commands for lock order; the nightly dump on a grown database; a first deployment step by step with the rights each role really has; a switch-over in the middle of a sale; five exports at once; a worker that stops; a reconciliation failure that is real; a full disk; a restore and the internal number sequences.
+
+**Result.** 3 High, 5 Medium, 2 Low. The three High findings were introduced by earlier passes of this same review and by the database review before it.
+
+| ID | Severity | Type | Finding | Fix | Where |
+|---|---|---|---|---|---|
+| E5-01 | High | DEFECT | The nightly dump ran as the application role, whose 60-second transaction limit would have ended it once the database had grown | The dump and the digest query switch the limits off for their own session | 06 §7.1; 08 §9; 11 §5.1; ADR-0015; TC-DB-12 |
+| E5-02 | High | DEFECT | The timeouts were to be set "by a migration", which the migration role has no right to do | The application sets them on its connections; the operator sets the role defaults | 06 §7.1, §8; 08 §1.2; 11 §3.1, §6.2; init SQL; TC-DB-13 |
+| E5-03 | High | DEFECT | A cost correction (phone, then batch) and the undo of that batch (batch, then phones) could deadlock | The correction takes the batch row first | 06 §7; 08 §4.4; TC-DB-14 |
+| E5-04 | Medium | GAP | Reports and exports could hold most of the API's ten connections and leave sales waiting | At most three snapshot reads at once | 06 §7.1; 08 §1.2; TC-DB-15 |
+| E5-05 | Medium | GAP | A stopped worker raised no alert | `/api/health/jobs`, watched by the outside monitor | 07 §2; 11 §7; 04 NFR-OPS-03; TC-DB-16 |
+| E5-06 | Medium | GAP | No way to repair data that reconciliation finds inconsistent | "Data repair" runbook: a reviewed migration with its own audit entry | 11 §9 |
+| E5-07 | Medium | GAP | Bulk commands were specified one phone at a time | `transitionMany`, set-based | 08 §1.3, §8.2; TC-DB-18 |
+| E5-08 | Medium | CONTRA | The outage runbook promised automatic retrying; the web design offered only a manual retry | Keyed saves are repeated automatically for two minutes | 05 B.7; TC-DB-17 |
+| E5-09 | Low | GAP | `FOR UPDATE` on phones and documents also blocked unrelated foreign-key checks | `FOR NO KEY UPDATE` | 06 §7; 08 §1.3; TC-DB-18 |
+| E5-10 | Low | GAP | Application-server logs and disk were unbounded and unwatched | Log caps and a disk alert | 11 §7; 04 NFR-OPS-03 |
+
+**Walked again after the fixes.**
+
+| Scenario | Result |
+|---|---|
+| Cost correction and undo of the same batch at once | Both ask for the batch row first; the second waits. If the undo wins, the correction finds the phone Voided and is refused; if the correction wins, the undo finds the phone's version changed and is refused |
+| First deployment by document 11 §3.1 | Administrator creates database, roles, extensions and role defaults; the migration role creates tables and grants; no step asks a role for a right it lacks |
+| Five-minute dump as the application role | Completes: its session carries no limits. The application's own connections still do |
+| Five exports, then a sale | Three exports run, two wait; the sale takes one of the seven remaining connections at once |
+| Worker stopped for a day | Jobs endpoint unavailable after the first missed interval; readiness unaffected |
+
+**Checked and sound after four stages of changes.** Every new write (voids, corrections, price changes, sign-in counters, job runs) is covered by the grants table. Every new constraint is expressible: partial unique indexes, composite foreign keys onto a stored generated column, the device-move check including the "same status" correction, the paired void columns. A retried save after a switch-over cannot create a duplicate. A restore resets the internal number sequences to a point before the lost entries, so nothing collides. No remaining pair of commands takes its locks in opposite orders.
