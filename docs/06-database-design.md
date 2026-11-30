@@ -541,7 +541,7 @@ Dry runs and failed runs are kept for investigation and do not block a later cor
 |---|---|---|
 | `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, method, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
 | `v_stock_losses` | `event_on, kind, device_id, loss_minor` | `stock_adjustments where loss_minor <> 0`; `supplier_returns where loss_minor > 0` |
-| `v_sale_settlement` | Per sale: `total, collected, refunded, net_revenue, cost, gross_profit, due` | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
+| `v_sale_settlement` | Per sale: `total, collected, refunded, fees_retained, net_revenue, cost, gross_profit, due`. `net_revenue` is defined as the sum of the sale's rows in `v_financial_events` (SRS §13.2), never by a second formula | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
 | `v_purchase_settlement` | Per purchase: `total, paid, refunded, due` | `purchases`, `payment_allocations`, `supplier_returns` |
 | `v_supplier_ledger`, `v_customer_ledger` | Dated debit and credit rows per party with running balance | documents and `payments` |
 | `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase or opening-stock batch), IMEI 1, age, cost, target price | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
@@ -576,6 +576,7 @@ Reconciliation assertions (run nightly, alert on any failure):
 | R-06 | Sale status agrees with its lines and cancellation |
 | R-07 | `devices.status` equals the `to_status` of its latest event |
 | R-08 | No gap and no duplicate in invoice numbers for the current prefix |
+| R-10 | For every sale that is not cancelled, `net_revenue` = `total_minor` − Σ `customer_returns.value_minor`; for every cancelled sale, `net_revenue` = 0 |
 
 ## 7. Locking, isolation and concurrency
 

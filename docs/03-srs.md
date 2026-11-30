@@ -253,7 +253,7 @@ Phone rows (one per physical device, at least one):
 |---|---|
 | FR-CUS-001 | A user with `sales.create` can create and edit customers |
 | FR-CUS-002 | Customer list: search by name, mobile, address; status filter; CSV export |
-| FR-CUS-003 | Customer profile: cards Net sales (sum of sale revenue net of returns and cancellations) and Transactions; tabs Overview, Sales, and Payments (Owner). Staff see only sales they created, and totals computed from those |
+| FR-CUS-003 | Customer profile: cards Net sales (sum of the net revenue of the customer's sales, §13.2) and Transactions; tabs Overview, Sales, and Payments (Owner). Staff see only sales they created, and totals computed from those |
 | FR-CUS-004 | An inactive customer cannot be chosen for a new sale |
 
 ## 10. Sales (`SAL`)
@@ -456,10 +456,12 @@ Example: `T = 101`, weights equal → `[51, 50]`. The shares always sum to `T`.
 | Line amount | price − line discount |
 | Sale total | Σ line amount |
 | Collected | Σ sale receipts − Σ customer refunds for the sale |
-| Net revenue of a sale | 0 if cancelled; otherwise total − Σ line amount of returned lines |
+| Return fee retained | line amount − return value, per return |
+| **Net revenue of a sale** | 0 if cancelled; otherwise total − Σ line amount of returned lines + Σ return fees retained. This equals **total − Σ return values refunded**, and equals the sum of the sale's financial events in §13.3 |
 | Cost of a sale | 0 if cancelled; otherwise Σ cost snapshot of lines not returned |
 | Gross profit of a sale | net revenue − cost |
-| Return fee retained | line amount − return value, per return |
+
+This is the only definition of net revenue. Sale detail, customer "Net sales", the Dashboard, the Sales Report and the Gross Profit report all use it, and all of them are computed from the financial events below, so they cannot disagree.
 
 ### 13.3 Financial events
 
@@ -472,6 +474,21 @@ Reports are built from dated events, so a return next month reduces next month's
 | Return fee retained | Return date | + (line amount − return value) | 0 | 0 |
 | Cancellation, per line | Cancellation date | − line amount | − cost snapshot | −1 |
 
+Return fees retained are part of net revenue and gross profit, and are also shown as their own line ("Return fees retained") in the Sales Report and Gross Profit report so the Owner can see them separately `[ASSUMED Q-05]`.
+
+A cancellation reverses each sale line exactly once: a sale can have only one cancellation, and a cancelled sale cannot be returned or cancelled again.
+
+**Worked example.** A phone is sold for ৳100,000; its cost is ৳80,000. The customer returns it and is refunded ৳90,000.
+
+| Event | Revenue | Cost | Units |
+|---|---|---|---|
+| Sale line | +100,000 | +80,000 | +1 |
+| Customer return | −100,000 | −80,000 | −1 |
+| Return fee retained | +10,000 | 0 | 0 |
+| **Net** | **10,000** | **0** | **0** |
+
+Net revenue 10,000 = total 100,000 − refund 90,000. Gross profit 10,000. The phone is back in the shop (Quarantined) at its cost of 80,000.
+
 Stock loss events (reported separately from gross profit `[ASSUMED Q-04]`):
 
 | Event | Date | Loss |
@@ -479,6 +496,8 @@ Stock loss events (reported separately from gross profit `[ASSUMED Q-04]`):
 | Write off | Adjustment date | + device cost |
 | Recover | Adjustment date | − device cost |
 | Supplier return below cost | Return date | + (cost − refund) |
+
+A device may be written off and recovered any number of times. Each write-off adds a loss equal to its cost and each recover subtracts the same amount, so the net stock loss of a device is its cost while it is Written Off and zero otherwise.
 
 ### 13.4 Stock figures
 

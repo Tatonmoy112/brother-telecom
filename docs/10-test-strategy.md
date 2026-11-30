@@ -276,6 +276,8 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-RET-03 | A zero-net line is returned with no refund payment | I | FR-RET |
 | TC-RET-04 | The same line cannot be returned twice; a cancelled sale cannot be returned | I | FR-RET |
 | TC-RET-05 | The return date cannot precede the sale or the device's latest event; the refund is reported on the return date, not the sale date | I | FR-RET, FR-RPT |
+| TC-RET-11 | Worked example of SRS §13.3 (sold 100,000, cost 80,000, refunded 90,000): sale detail, customer net sales, Sales Report, Gross Profit report and Dashboard all show revenue 10,000, cost 0, profit 10,000 | I | FR-RET, FR-RPT, FR-DSH |
+| TC-RET-12 | Write off, recover, write off again: stock loss equals cost once; recover again: stock loss is zero | I | FR-INV, FR-RPT |
 | TC-RET-06 | A partial refund reverses the line's revenue and cost in full and reports the kept amount separately | I | FR-RET, FR-RPT |
 | TC-RET-07 | A returned device can be released after inspection and sold again; both sales appear in its history | I | FR-RET, FR-INV |
 | TC-RET-08 | Exchange: a replacement sale links to one return, is paid in full, and a return can be used for only one exchange | I, E | FR-RET |
