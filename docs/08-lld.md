@@ -15,7 +15,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | `normalizeMobile` | `(input: string) => string` | `customers.ts` | SRS FR-GEN-007 |
 | `isValidMobile` | `(normalised: string) => boolean` | `customers.ts` | `^01[3-9]\d{8}$` |
 | `isValidImei` | `(imei: string) => boolean` | `engine.ts` | 15 digits and Luhn |
-| `toMinor` | `(taka: number) => bigint` | `ui.tsx` | `round(taka × 100)` |
+| `parseMoney` | `(input: string) => bigint` | new (replaces the demo's `round(value × 100)` in `ui.tsx`) | Trims; must match `^\d{1,13}(\.\d{1,2})?$`; returns whole poisha by string arithmetic (integer part × 100 + padded fraction). Throws `MONEY_INVALID` otherwise. Accepts `0.01`, `0.10`, `1.05`, `1.99`, `100000.50`; rejects `1.005`, `1,000`, `-5`, `1e3`, empty. Never passes through a JavaScript `number` |
 | `formatMoney` | `(minor: bigint, style: 'screen' \| 'document') => string` | `engine.ts`, `invoice-document.ts` | `৳ 1,10,000.00` / `BDT 110,000.00` |
 | `allocate` | `(total: bigint, weights: bigint[]) => bigint[]` | `engine.ts` `distribute` | SRS §13.1 |
 | `priceSale` | `(lines: {priceMinor}[], discountMinor) => {lines: {discountMinor, amountMinor}[], subtotalMinor, totalMinor}` | `engine.ts` sale case | Validates discount < subtotal; calls `allocate` |
@@ -218,7 +218,7 @@ Replaces demo case `customerReturn`.
 | 1 | `lockSale(saleId)`; status must be `completed` or `partially_returned` | `NOT_FOUND`, `LINE_NOT_RETURNABLE` |
 | 2 | Load the line; it must belong to the sale and have `closed_at is null` | `LINE_NOT_RETURNABLE` |
 | 3 | `Inventory.lockDevices([line.device_id])`; status must be `sold` | `INVALID_DEVICE_STATE` |
-| 4 | `verifyImei == line.imei1` | `IMEI_MISMATCH` |
+| 4 | `verifyImei` equals one of the device's rows in `device_imeis`; remember its slot for `verified_imei_slot` | `IMEI_MISMATCH` |
 | 5 | `assertDateAllowed(returnedOn, …, device.last_event_on)`; `returnedOn ≥ sale.sold_on`; `returnedOn ≥` latest payment or return date on the sale | `DATE_*`, `DATE_BEFORE_SETTLEMENT` |
 | 6 | `0 ≤ value ≤ line.amount_minor`, and `value > 0` unless `line.amount_minor = 0` | `REFUND_EXCEEDS_LINE` |
 | 7 | `value ≤ Payments.collectedForSale(saleId)` | `REFUND_EXCEEDS_COLLECTED` |
@@ -278,7 +278,7 @@ No method touches `devices`.
 | Query | Design |
 |---|---|
 | Device list (API-INV-01) | One query joining `devices`, `device_imeis` (slot 1), `variants`, `models`, `brands` and, with `cost.view`, `suppliers`. Filters become indexed predicates. Search `q` matches model name, device code or IMEI (trigram) |
-| IMEI search (API-INV-02) | `SELECT … FROM device_imeis WHERE imei LIKE '%' \|\| $1 \|\| '%' LIMIT 7`, joined to device and variant; trigram index. Input must be 3–15 digits. Hidden statuses excluded for users without `cost.view` |
+| IMEI search (API-INV-02) | A full 15-digit input uses `WHERE imei = $1` (unique index). A shorter input uses `WHERE imei LIKE '%' \|\| $1 \|\| '%' LIMIT 7` (trigram GIN index). Both are joined to device and variant and match either slot. Input must be 3–15 digits. Hidden statuses excluded for users without `cost.view` |
 | Sellable options (API-INV-08) | `SELECT DISTINCT <next level>` over in-stock devices matching the chosen levels, excluding the IDs in `exclude`. At the last level returns `deviceId`, IMEI 1 and target price |
 | Stock overview (API-INV-06) | `GROUP BY model` over devices matching the filters; `low` flag from `count(*) filter (where status = 'in_stock') <= low_stock_threshold` |
 

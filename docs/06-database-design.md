@@ -265,9 +265,9 @@ Indexes: `(status, variant_id)`; `(supplier_id, status)`; `(acquired_on) where s
 |---|---|---|---|
 | device_id | uuid | no | FK devices |
 | slot | smallint | no | `CHECK (slot in (1, 2))` |
-| imei | char(15) | no | **UQ**; `CHECK (imei ~ '^[0-9]{15}$')` |
+| imei | text | no | **UQ**; `CHECK (imei ~ '^[0-9]{15}$')`. `text`, not `char(15)`: fixed-width character types compare and index awkwardly and give no benefit here |
 
-PK `(device_id, slot)`. Trigram index on `imei` for partial search. Rows are never deleted, which is what makes an IMEI unique across both slots and all history. The Luhn check is done in the domain layer.
+PK `(device_id, slot)`. Partial search uses an explicit trigram index: `CREATE INDEX device_imeis_imei_trgm ON device_imeis USING gin (imei gin_trgm_ops)`. The unique B-tree index serves exact 15-digit lookups. Whether the planner actually uses each index is verified by a test on a production-sized data set (document 10, TC-INV-12), not assumed. Rows are never deleted, which is what makes an IMEI unique across both slots and all history. The Luhn check is done in the domain layer.
 
 **TBL-device_events**
 
@@ -403,7 +403,7 @@ Indexes: `(sold_on)`; `(sold_by, sold_on)`; `(customer_id)`; `(status)`.
 | cost_minor | bigint | no | snapshot of device cost |
 | target_price_minor | bigint | no | snapshot, for the below-target flag |
 | description | text | no | snapshot |
-| imei1 | char(15) | no | snapshot |
+| imei1 | text | no | snapshot; same CHECK as `device_imeis.imei` |
 | warranty_text | text | no | snapshot |
 | closed_at | timestamptz | yes | set when returned or cancelled |
 | closed_reason | text | yes | `returned`, `cancelled` |
@@ -419,6 +419,7 @@ Indexes: `(sold_on)`; `(sold_by, sold_on)`; `(customer_id)`; `(status)`.
 | sale_line_id | uuid | no | FK sale_lines; **UQ** |
 | device_id | uuid | no | FK devices |
 | returned_on | date | no | |
+| verified_imei_slot | smallint | no | `CHECK (verified_imei_slot in (1, 2))`: which of the device's IMEIs was entered to confirm it `[ASSUMED Q-27]` |
 | value_minor | bigint | no | `CHECK (>= 0)`; the refund |
 | line_amount_minor | bigint | no | copy of the line amount; `CHECK (value_minor <= line_amount_minor)` |
 | fee_retained_minor | bigint | no | generated: `line_amount_minor − value_minor` |

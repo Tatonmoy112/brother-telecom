@@ -13,7 +13,7 @@ This document specifies exactly what the system must do. It is the home of every
 
 | ID | Requirement |
 |---|---|
-| FR-GEN-001 | All money is held and calculated as whole poisha (integer). Input in taka is converted with `round(value × 100)`. No floating-point arithmetic on money |
+| FR-GEN-001 | All money is held and calculated as whole poisha (integer). An amount typed by a user is read as **text**, must match `digits`, optionally followed by `.` and one or two digits, and is converted exactly: `"110000.50"` becomes `11000050`. An amount with more than two decimals is rejected (`MONEY_INVALID`), never rounded. No floating-point number is used for money at any point, including in the browser |
 | FR-GEN-002 | Screen money format: `৳ ` followed by the amount with `en-BD` digit grouping. Invoice, PDF and export format: `BDT` |
 | FR-GEN-003 | The business date of "today" is the current date in Asia/Dhaka. Dates are displayed as `DD Mon YYYY` and entered as DD/MM/YYYY |
 | FR-GEN-004 | No transaction may carry a business date in the future |
@@ -243,7 +243,7 @@ Phone rows (one per physical device, at least one):
 | Field | Type | Required | Rule |
 |---|---|---|---|
 | Customer name | text 1–120 | Yes | Names may repeat |
-| Mobile | text | Yes **Δ C-01** | FR-GEN-007; unique among customers (`CUSTOMER_MOBILE_EXISTS`) |
+| Mobile | text | Yes **Δ C-01** | FR-GEN-007; unique among customers (`CUSTOMER_MOBILE_EXISTS`) `[ASSUMED Q-28]` |
 | Address | text ≤ 250 | Yes **Δ C-01** | |
 | Email | text | No | Basic email format when given |
 | Notes | text ≤ 500 | No | |
@@ -357,7 +357,7 @@ stateDiagram-v2
 | Field | Type | Required | Rule |
 |---|---|---|---|
 | Device | pick | Yes | Lines of this sale not yet returned |
-| Verify physical IMEI | 15 digits | Yes | Must equal the line's IMEI 1 (`IMEI_MISMATCH`) |
+| Verify physical IMEI | 15 digits | Yes | Must equal either IMEI recorded for the device, IMEI 1 or IMEI 2 (`IMEI_MISMATCH`). The system records which one was entered `[ASSUMED Q-27]` |
 | Return value | money | Yes | 0 < value ≤ line amount; if the line amount is 0 the value is 0 |
 | Return date | date | Yes | FR-GEN-004 to 006; ≥ sale date; ≥ the latest payment or return on this sale |
 | Refund method | Cash or enabled method | Yes | |
@@ -558,6 +558,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `LAST_OWNER` | 409 | At least one owner must remain active. |
 | `VALIDATION_FAILED` | 422 | (field-level messages) |
 | `MOBILE_INVALID` | 422 | Use a valid Bangladesh mobile number. |
+| `MONEY_INVALID` | 422 | Enter an amount in taka with at most two decimal places. |
 | `DATE_INVALID` | 422 | Use a valid date that is not in the future. |
 | `DATE_BEFORE_DEVICE_EVENT` | 422 | Transaction date cannot precede the device's latest lifecycle event. |
 | `DATE_BEFORE_SETTLEMENT` | 422 | Date cannot precede the invoice's latest settlement event. |

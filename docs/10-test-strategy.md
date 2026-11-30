@@ -237,6 +237,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-INV-04 | A write-off is reported as a stock loss; Recover reverses it (C-10) | I | FR-INV, FR-RPT |
 | TC-INV-05 | Device page shows the full timeline in order with source documents | I, E | FR-INV |
 | TC-INV-06 | Inventory filters (status, supplier, brand, region, ROM, colour, received dates) and search return the right devices; paging is stable | I | FR-INV |
+| TC-INV-12 | On 100,000 devices: `EXPLAIN ANALYZE` shows the trigram index for 3-digit and 8-digit searches and the unique index for a 15-digit search, for IMEIs in slot 1 and slot 2; each completes within the search target | I | FR-INV, NFR-PERF |
 | TC-INV-07 | Global IMEI search matches three or more digits in either slot, any status, at most seven results | I, E | FR-INV |
 | TC-INV-08 | Stock verification reports matched, missing and unexpected IMEIs and never changes stock; the session is saved | I, E | FR-INV |
 | TC-INV-09 | Low-stock list uses the threshold and omits inactive models (C-13); aging uses the configured boundaries | I | FR-INV, FR-DSH |
@@ -248,6 +249,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | ID | Objective | Level | Verifies |
 |---|---|---|---|
 | TC-SAL-01 | Confirming a sale marks devices Sold, records the receipt for the full total, takes the next invoice number, stores snapshots and writes events and audit, in one transaction | I | FR-SAL, FR-PAY |
+| TC-SAL-23 | `parseMoney`: `0.01`, `0.10`, `1.05`, `1.99`, `100000.50` convert exactly; `1.005`, `1,000`, `-5`, `1e3` and empty input are rejected; no intermediate value is a floating-point number | U | FR-GEN |
 | TC-SAL-02 | Discount split is exact: 101 poisha over two equal lines gives 51 and 50; line discounts sum to the invoice discount; device costs are unchanged | U, I | FR-SAL |
 | TC-SAL-03 | Discount must be a whole amount, zero or more and less than the subtotal (20001 on 20000, −1 and 0.1 rejected) | U, I | FR-SAL |
 | TC-SAL-04 | Sale needs an active customer with name, mobile and address; a new customer is created with the sale | I, E | FR-SAL, FR-CUS |
@@ -281,6 +283,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-RET-05 | The return date cannot precede the sale or the device's latest event; the refund is reported on the return date, not the sale date | I | FR-RET, FR-RPT |
 | TC-RET-11 | Worked example of SRS §13.3 (sold 100,000, cost 80,000, refunded 90,000): sale detail, customer net sales, Sales Report, Gross Profit report and Dashboard all show revenue 10,000, cost 0, profit 10,000 | I | FR-RET, FR-RPT, FR-DSH |
 | TC-RET-12 | Write off, recover, write off again: stock loss equals cost once; recover again: stock loss is zero | I | FR-INV, FR-RPT |
+| TC-RET-13 | A return is accepted when the device's IMEI 2 is entered, refused for any other IMEI, and records which slot was used | I | FR-RET |
 | TC-RET-06 | A partial refund reverses the line's revenue and cost in full and reports the kept amount separately | I | FR-RET, FR-RPT |
 | TC-RET-07 | A returned device can be released after inspection and sold again; both sales appear in its history | I | FR-RET, FR-INV |
 | TC-RET-08 | Exchange: a replacement sale links to one return, is paid in full, and a return can be used for only one exchange | I, E | FR-RET |

@@ -115,7 +115,7 @@ File suffixes state the role:
 | The web app never imports API or database code; the API never imports web code | `no-restricted-imports`, `boundaries/dependencies` |
 | Web features do not import each other. Shared pieces move to `components/` or `lib/` | `boundaries/dependencies` |
 | Only the `clock` module reads the system clock in the API and domain | `no-restricted-syntax` (bans `new Date()` and `Date.now()`) |
-| Money is `bigint` poisha. No `parseFloat` / `parseInt` in business code; convert with the domain helpers | `no-restricted-syntax` |
+| Money is `bigint` poisha. An amount a user types is a string until `parseMoney` in `@bt/domain` turns it into `bigint`; it is never a `number`, in the API, the domain or the web app. No `parseFloat` / `parseInt` in business code | `no-restricted-syntax`; unit tests of `parseMoney` |
 | Business dates are `YYYY-MM-DD` strings; timestamps are UTC | Review; ADR-0008 |
 | One transaction per command, started in the application service | Review; document 08 |
 | Every list endpoint is paged and sorted on the server | Review; document 07 §1.1 |
