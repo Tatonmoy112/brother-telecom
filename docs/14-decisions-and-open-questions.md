@@ -1,67 +1,87 @@
 # 14. Decisions and open questions
 
-This log has two parts: questions the client still needs to answer, and decisions already confirmed. Every question has a default, so writing and design proceed. Where a document relies on a default, the text carries `[ASSUMED Q-nn]`.
+This log has three parts: questions the client still needs to answer, decisions already confirmed, and the places where production deliberately differs from the demo.
 
-When the client answers a question: record the answer and date here, update the documents listed under "Affects", and remove the markers.
+**A default is not a decision.** Every question has a default so that writing and design can proceed, and text that relies on one carries `[ASSUMED Q-nn]`. A default becomes a business rule only when the client approves it in writing. Until then it can change, and the cost of changing it grows as more is built on it.
+
+## How a question is closed
+
+1. The client answers on the sign-off sheet ([14a-client-sign-off-sheet.md](14a-client-sign-off-sheet.md)) or in writing.
+2. In the question's row, fill **Decision** (what was decided, in the client's terms), **Decided on** (date), **Approved by** (name and role of the person at the client) and **Cost or time impact** ("none", or the estimate agreed).
+3. Set **Status**.
+4. Update every document listed under **Affects** and remove the `[ASSUMED Q-nn]` markers for that question, in the same pull request.
+
+| Status | Meaning |
+|---|---|
+| Open | No answer yet. The default is in use and may change |
+| Default accepted | The client approved the default as written |
+| Answered | The client chose something else; the documents have been changed to match |
+| Deferred | The client decided this is not needed for version 1; the default stays and the question moves to the post-v1 roadmap |
+
+| Priority | Meaning | Needed by |
+|---|---|---|
+| Critical | Changes the database, invoice, financial reports or go-live data | Before the schema is frozen (end of milestone M0) |
+| High | Changes a screen, a rule or operations | Before the milestone that builds it |
+| Normal | Small or easily changed later | Before UAT |
+
+Current count: 30 questions, 30 Open (9 Critical, 15 High, 6 Normal).
 
 ## Part A. Open questions for the client
 
-Status values: **Open** (default in use), **Answered**, **Default accepted**.
-
 ### Policy and money
 
-| Q | Question | Why it matters | Default in use | Affects | Status |
-|---|---|---|---|---|---|
-| Q-01 | Should invoices show VAT or any tax? Is a BIN or Mushak invoice format required? | The demo computes no tax. Adding it later changes invoice totals, reports and the invoice layout | No tax in v1. Invoice layout as the demo | 01, 03, 06 | Open |
-| Q-02 | Is there a time limit for customer returns? May staff process returns, or only the Owner? | The demo enforces no window and allows only the Owner | No enforced window; Owner only | 01, 03, 09 | Open |
-| Q-03 | In an exchange, how is a price difference settled? Can a replacement sale be cancelled? | The demo refunds the return and takes full payment for the replacement as two separate movements. A replacement sale cannot be cancelled | Same as the demo. A replacement sale is reversed only by returning its device | 03, 08 | Open |
-| Q-04 | Should written-off phones and supplier refunds below cost appear as losses in profit reporting? | In the demo they have no effect on any report, so profit is overstated | Yes: a separate "Stock losses" figure in the Gross Profit report. Gross profit on sales is unchanged | 03, 06 | Open |
-| Q-05 | When a returned phone is refunded for less than the customer paid, how is the kept amount reported? | The demo leaves it as profit with zero cost | The return reverses the line's revenue and cost in full; the kept amount is reported as "Return fees retained" | 03 | Open |
-| Q-06 | What is the target price: a minimum the staff may not go below, or guidance? | The demo does not compare selling price with target price or cost | Guidance only. Staff see it. The Sales report flags sales below target for the Owner | 02, 03 | Open |
-| Q-07 | For Bank transfer and Mobile wallet, should the provider and transaction ID be recorded? | The demo captures nothing on a sale but marks these fields required on refunds | Optional on sales and on refunds; never required | 03, 07 | Open |
-| Q-24 | May the Owner edit or void a purchase entered by mistake? | The demo allows no edit; mistakes are corrected by supplier return or write-off | No edit. Same as the demo | 03, 08 | Open |
+| Q | Priority | Question | Why it matters | Default in use | Affects | Status | Decision | Decided on | Approved by | Cost or time impact |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Q-01 | Critical | Should invoices show VAT or any tax? Is a BIN or Mushak invoice format required? | The demo computes no tax. Adding it later changes invoice totals, reports and the invoice layout | No tax in v1. Invoice layout as the demo | 01, 03, 06 | Open | | | | |
+| Q-02 | Critical | Is there a time limit for customer returns? May staff process returns, or only the Owner? | The demo enforces no window and allows only the Owner | No enforced window; Owner only | 01, 03, 09 | Open | | | | |
+| Q-03 | Critical | In an exchange, how is a price difference settled? Can a replacement sale be cancelled? | The demo refunds the return and takes full payment for the replacement as two separate movements. A replacement sale cannot be cancelled | Same as the demo. A replacement sale is reversed only by returning its device | 03, 08 | Open | | | | |
+| Q-04 | Critical | Should written-off phones and supplier refunds below cost appear as losses in profit reporting? | In the demo they have no effect on any report, so profit is overstated | Yes: a separate "Stock losses" figure in the Gross Profit report. Gross profit on sales is unchanged | 03, 06 | Open | | | | |
+| Q-05 | Critical | When a returned phone is refunded for less than the customer paid, how is the kept amount reported? | The demo leaves it as profit with zero cost | The return reverses the line's revenue and cost in full; the kept amount is reported as "Return fees retained" | 03 | Open | | | | |
+| Q-06 | High | What is the target price: a minimum the staff may not go below, or guidance? | The demo does not compare selling price with target price or cost | Guidance only. Staff see it. The Sales report flags sales below target for the Owner | 02, 03 | Open | | | | |
+| Q-07 | High | For Bank transfer and Mobile wallet, should the provider and transaction ID be recorded? | The demo captures nothing on a sale but marks these fields required on refunds | Optional on sales and on refunds; never required | 03, 07 | Open | | | | |
+| Q-24 | Normal | May the Owner edit or void a purchase entered by mistake? | The demo allows no edit; mistakes are corrected by supplier return or write-off | No edit. Same as the demo | 03, 08 | Open | | | | |
 
 ### Data captured
 
-| Q | Question | Why it matters | Default in use | Affects | Status |
-|---|---|---|---|---|---|
-| Q-08 | Which fields are required for a customer, a supplier and a variant? | Demo forms and demo rules disagree: contact forms make mobile and address optional but a sale or purchase requires them; the variant form requires region but purchase entry requires RAM instead | Customer and supplier: name, mobile, address always required. Variant: ROM, RAM, colour required; region optional | 03, 06 | Open |
-| Q-09 | Should the purchase form capture IMEI 2, serial number, condition and warranty? | The demo's purchase form captures none of them | IMEI 2 optional on the form. Condition fixed to "New". Serial not captured | 02, 03, 06 | Open |
-| Q-10 | Is warranty a period per phone, or only the text printed on the invoice? | The demo prints shop-wide warranty text only | Shop-wide warranty text from settings, copied onto each sale | 03, 06 | Open |
-| Q-11 | Must a supplier's bill number be unique? | The demo allows the same bill to be entered twice | Unique per supplier | 03, 06 | Open |
-| Q-12 | Are attribute lists needed beyond ROM, RAM, colour and region? | The demo lets the Owner add custom attribute names but nothing uses them | No. The custom-attribute setting is dropped | 02, 06 | Open |
-| Q-17 | Should stock-verification results be saved with a discrepancy report? Does the shop buy used phones or accept trade-ins? | The demo's verification saves nothing, and every phone is "New" | Verification sessions are saved. No used phones or trade-ins in v1 | 02, 03, 06 | Open |
-| Q-23 | May staff see target price, and all customers or only their own? | The demo shows staff the target price and every customer, but only their own invoices | Same as the demo | 09 | Open |
+| Q | Priority | Question | Why it matters | Default in use | Affects | Status | Decision | Decided on | Approved by | Cost or time impact |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Q-08 | High | Which fields are required for a customer, a supplier and a variant? | Demo forms and demo rules disagree: contact forms make mobile and address optional but a sale or purchase requires them; the variant form requires region but purchase entry requires RAM instead | Customer and supplier: name, mobile, address always required. Variant: ROM, RAM, colour required; region optional | 03, 06 | Open | | | | |
+| Q-09 | High | Should the purchase form capture IMEI 2, serial number, condition and warranty? | The demo's purchase form captures none of them | IMEI 2 optional on the form. Condition fixed to "New". Serial not captured | 02, 03, 06 | Open | | | | |
+| Q-10 | High | Is warranty a period per phone, or only the text printed on the invoice? | The demo prints shop-wide warranty text only | Shop-wide warranty text from settings, copied onto each sale | 03, 06 | Open | | | | |
+| Q-11 | High | Must a supplier's bill number be unique? | The demo allows the same bill to be entered twice | Unique per supplier | 03, 06 | Open | | | | |
+| Q-12 | Normal | Are attribute lists needed beyond ROM, RAM, colour and region? | The demo lets the Owner add custom attribute names but nothing uses them | No. The custom-attribute setting is dropped | 02, 06 | Open | | | | |
+| Q-17 | Normal | Should stock-verification results be saved with a discrepancy report? Does the shop buy used phones or accept trade-ins? | The demo's verification saves nothing, and every phone is "New" | Verification sessions are saved. No used phones or trade-ins in v1 | 02, 03, 06 | Open | | | | |
+| Q-23 | Normal | May staff see target price, and all customers or only their own? | The demo shows staff the target price and every customer, but only their own invoices | Same as the demo | 09 | Open | | | | |
 
 ### Go-live
 
-| Q | Question | Why it matters | Default in use | Affects | Status |
-|---|---|---|---|---|---|
-| Q-13 | Is existing stock loaded at go-live, and what data exists for it (IMEI, supplier, cost)? | Determines the import tool and the first-day stock value | Yes, by Excel template, recorded as one "opening stock" purchase per supplier | 12 | Open |
-| Q-14 | Are past sales or the existing customer list imported? | Past sales would need invoice history rules | No past sales. Customer list optional, by CSV | 12 | Open |
-| Q-15 | What invoice prefix and starting number apply at go-live? | Invoice numbers must not clash with paper or earlier invoices | Client supplies; otherwise `BT-01001` as the demo | 12 | Open |
+| Q | Priority | Question | Why it matters | Default in use | Affects | Status | Decision | Decided on | Approved by | Cost or time impact |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Q-13 | Critical | Is existing stock loaded at go-live, and what data exists for it (IMEI, supplier, cost)? | Determines the import tool and the first-day stock value | Yes, by Excel template, recorded as one "opening stock" purchase per supplier | 12 | Open | | | | |
+| Q-14 | Critical | Are past sales or the existing customer list imported? | Past sales would need invoice history rules | No past sales. Customer list optional, by CSV | 12 | Open | | | | |
+| Q-15 | Critical | What invoice prefix and starting number apply at go-live? | Invoice numbers must not clash with paper or earlier invoices | Client supplies; otherwise `BT-01001` as the demo | 12 | Open | | | | |
 
 ### Operation
 
-| Q | Question | Why it matters | Default in use | Affects | Status |
-|---|---|---|---|---|---|
-| Q-16 | How many people use the system, and do they share a computer? | Sets account limits and session timeout | Up to 10 named accounts, no shared logins, 12-hour idle timeout | 04, 09 | Open |
-| Q-18 | Which printers are used: A4 only, or thermal receipt printers too? | A thermal layout is extra work | A4 and PDF only, as the demo | 02, 04 | Open |
-| Q-19 | Must the system work without internet? | Offline operation changes the whole architecture | No. Online only, with a clear "connection lost" state and safe retry | 04, 05 | Open |
-| Q-20 | How much data loss and downtime is acceptable, how long are backups kept, and who is alerted? | Sets backup frequency and hosting cost | Lose at most 15 minutes of data; restore within 4 hours; 30-day backups; alerts to Owner and developer | 04, 11 | Open |
-| Q-21 | Who owns the hosting account and domain, and what is the monthly budget? | Determines hosting choices | Client-owned accounts; one small server plus managed database | 11 | Open |
-| Q-22 | Is the interface English only? | Bangla would need translation of every screen and invoice | English only, as the demo | 02, 04 | Open |
+| Q | Priority | Question | Why it matters | Default in use | Affects | Status | Decision | Decided on | Approved by | Cost or time impact |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Q-16 | High | How many people use the system, and do they share a computer? | Sets account limits and session timeout | Up to 10 named accounts, no shared logins, 12-hour idle timeout | 04, 09 | Open | | | | |
+| Q-18 | High | Which printers are used: A4 only, or thermal receipt printers too? | A thermal layout is extra work | A4 and PDF only, as the demo | 02, 04 | Open | | | | |
+| Q-19 | High | Must the system work without internet? | Offline operation changes the whole architecture | No. Online only, with a clear "connection lost" state and safe retry | 04, 05 | Open | | | | |
+| Q-20 | High | How much data loss and downtime is acceptable, how long are backups kept, and who is alerted? | Sets backup frequency and hosting cost | Lose at most 15 minutes of data; restore within 4 hours; 30-day backups; alerts to Owner and developer | 04, 11 | Open | | | | |
+| Q-21 | High | Who owns the hosting account and domain, and what is the monthly budget? | Determines hosting choices | Client-owned accounts; one small server plus managed database | 11 | Open | | | | |
+| Q-22 | Normal | Is the interface English only? | Bangla would need translation of every screen and invoice | English only, as the demo | 02, 04 | Open | | | | |
 
 ### Raised by the design review of 2026-11-30
 
-| Q | Question | Why it matters | Default in use | Affects | Status |
-|---|---|---|---|---|---|
-| Q-25 | For phones already in stock at go-live, what if the original supplier or the cost is not known? | Opening stock is loaded with each phone's real cost and supplier. A made-up cost would make profit figures wrong for as long as the phone is in stock | Cost is required for every phone (the Owner's best documented figure). Supplier may be left empty; such a phone cannot be returned to a supplier through the system | 03, 06, 12 | Open |
-| Q-26 | When a customer asks for their personal details to be removed, what must happen, and how long must invoices be kept? | Invoices must stay reprintable, so the invoice copy of the customer's details cannot be removed without changing the invoice | The customer record is redacted (address, email and notes cleared, record made inactive). Issued invoices, audit history and existing backups keep their copies | 03, 06, 09 | Open |
-| Q-27 | When a phone is returned, may either of its IMEIs be used to confirm it is the right phone? | Staff may read IMEI 2 from a dual-SIM phone | Yes, either recorded IMEI is accepted, and the system records which one was used | 03, 06, 08 | Open |
-| Q-28 | Can two customers share one mobile number (for example family members)? | The system identifies a customer by mobile number. Allowing sharing changes how a customer is found at the counter | No. One customer per mobile number | 03, 06 | Open |
-| Q-29 | After an internet or system outage, may the Owner enter the sales that were written on paper, with the date they really happened? | Sales are otherwise always dated today, so paper sales from yesterday could not be recorded correctly | Yes. Owner only, up to 7 days back, with the paper invoice number and a reason, recorded in the audit history | 03, 07, 08, 11 | Open |
-| Q-30 | After go-live, who owns the hosting and domain accounts, who receives alerts, who checks backups, who handles incidents, and what are the warranty and support terms? | Without named owners, a failure at night has nobody responsible | Client owns the accounts and pays hosting; the developer receives alerts and handles incidents during an agreed warranty period; terms are written into the contract | 11, 13 | Open |
+| Q | Priority | Question | Why it matters | Default in use | Affects | Status | Decision | Decided on | Approved by | Cost or time impact |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Q-25 | Critical | For phones already in stock at go-live, what if the original supplier or the cost is not known? | Opening stock is loaded with each phone's real cost and supplier. A made-up cost would make profit figures wrong for as long as the phone is in stock | Cost is required for every phone (the Owner's best documented figure). Supplier may be left empty; such a phone cannot be returned to a supplier through the system | 03, 06, 12 | Open | | | | |
+| Q-26 | High | When a customer asks for their personal details to be removed, what must happen, and how long must invoices be kept? | Invoices must stay reprintable, so the invoice copy of the customer's details cannot be removed without changing the invoice | The customer record is redacted (address, email and notes cleared, record made inactive). Issued invoices, audit history and existing backups keep their copies | 03, 06, 09 | Open | | | | |
+| Q-27 | Normal | When a phone is returned, may either of its IMEIs be used to confirm it is the right phone? | Staff may read IMEI 2 from a dual-SIM phone | Yes, either recorded IMEI is accepted, and the system records which one was used | 03, 06, 08 | Open | | | | |
+| Q-28 | High | Can two customers share one mobile number (for example family members)? | The system identifies a customer by mobile number. Allowing sharing changes how a customer is found at the counter | No. One customer per mobile number | 03, 06 | Open | | | | |
+| Q-29 | High | After an internet or system outage, may the Owner enter the sales that were written on paper, with the date they really happened? | Sales are otherwise always dated today, so paper sales from yesterday could not be recorded correctly | Yes. Owner only, up to 7 days back, with the paper invoice number and a reason, recorded in the audit history | 03, 07, 08, 11 | Open | | | | |
+| Q-30 | High | After go-live, who owns the hosting and domain accounts, who receives alerts, who checks backups, who handles incidents, and what are the warranty and support terms? | Without named owners, a failure at night has nobody responsible | Client owns the accounts and pays hosting; the developer receives alerts and handles incidents during an agreed warranty period; terms are written into the contract | 11, 13 | Open | | | | |
 
 ## Part B. Confirmed decisions
 

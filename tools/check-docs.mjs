@@ -31,7 +31,7 @@ for (const f of files) {
       if (
         defined.has(first[1]) &&
         defined.get(first[1]) !== rel &&
-        !/^(15-|adr\/README)/.test(rel)
+        !/^(15-|14a-|reviews\/|adr\/README)/.test(rel)
       ) {
         // The same ID in the first column of two documents is a duplicate definition,
         // except contradiction IDs (C-nn), which other documents list in their own tables.

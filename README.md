@@ -73,6 +73,6 @@ Run `pnpm check` before pushing.
 
 | Item                           | State                                                                                  |
 | ------------------------------ | -------------------------------------------------------------------------------------- |
-| Specification and architecture | Written; 24 client questions open ([docs/14](docs/14-decisions-and-open-questions.md)) |
+| Specification and architecture | Written; 30 client questions open ([docs/14](docs/14-decisions-and-open-questions.md)) |
 | Folder structure and rules     | Done                                                                                   |
 | Application code               | Not started; begins with milestone M0 ([docs/13](docs/13-delivery-plan.md))            |

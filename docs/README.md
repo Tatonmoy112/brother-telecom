@@ -32,15 +32,17 @@ No production code is written until the gates in [13-delivery-plan.md](13-delive
 | 12 | [Data migration and cutover](12-data-migration-cutover.md) | Project lead, client | Draft |
 | 13 | [Delivery plan](13-delivery-plan.md) | Project lead, client | Draft |
 | 14 | [Decisions and open questions](14-decisions-and-open-questions.md) | Client, project lead | Draft |
+| 14a | [Client sign-off sheet](14a-client-sign-off-sheet.md) | Client | To send |
 | 15 | [Traceability matrix](15-traceability-matrix.md) | QA, project lead | Draft |
 | 16 | [Engineering standards](16-engineering-standards.md) | Everyone who writes code | In force |
 | 17 | [Technology stack](17-tech-stack.md) | Engineering, operations | In force |
 | — | [adr/](adr/) | Engineering | Draft |
+| — | [reviews/](reviews/) | Engineering, project lead | Design review of 2026-11-30 and the response to it |
 | — | [legacy/](legacy/) | Reference only | Superseded |
 
 "Draft" means written and internally consistent but not yet reviewed by the client. Every assumption that still needs a client answer is marked inline as `[ASSUMED Q-nn]` and listed in document 14.
 
-Client readers need 01, 02, 12, 13 and 14. Engineers start at 03 and read through 09, and follow 16 when writing code.
+Client readers need 01, 02, 12, 13, 14 and 14a. Engineers start at 03 and read through 09, and follow 16 when writing code.
 
 ## Identifier conventions
 

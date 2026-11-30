@@ -11,18 +11,18 @@ Source: the `Command` union in `src/domain/types.ts` and the cases of `transact(
 | Demo command | Disposition | Business rules | Requirements | Endpoint | Tables | LLD | Tests |
 |---|---|---|---|---|---|---|---|
 | `purchaseEntry`, `purchase` | Kept; Changed: C-11, C-14, C-17 | BR-PUR-01 to 05, 07; BR-INV-01, 02 | FR-PUR-001 to 010 | API-PUR-02 | `purchases`, `purchase_lines`, `devices`, `device_imeis`, `device_events`, `payments`, `payment_allocations` | 08 §2.1 | TC-PUR-01 to 12, 16 |
-| `saleEntry`, `sale` | Kept; Changed: C-03, C-04 | BR-SAL-01 to 10 | FR-SAL-001 to 018 | API-SAL-02, API-SAL-03 | `sales`, `sale_lines`, `devices`, `device_events`, `payments`, `payment_allocations`, `document_counters` | 08 §3.1 to 3.3 | TC-SAL-01 to 15 |
+| `saleEntry`, `sale` | Kept; Changed: C-03, C-04 | BR-SAL-01 to 10 | FR-SAL-001 to 018, FR-SAL-027 to 031 | API-SAL-02, API-SAL-03 | `sales`, `sale_lines`, `devices`, `device_events`, `payments`, `payment_allocations`, `document_counters` | 08 §3.1 to 3.3 | TC-SAL-01 to 15 |
 | `customerReturn` | Kept; Changed: Q-05 | BR-RET-01 to 05, 08 | FR-RET-001 to 005 | API-RET-01 | `customer_returns`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.4 | TC-RET-01 to 07, 09 |
 | Exchange (`sale` with `exchangeReturnId`) | Kept; Changed: C-09 | BR-RET-06 | FR-RET-006 to 009 | API-SAL-03, API-RET-03 | `sales.exchange_of_return_id` | 08 §3.1, 3.3 | TC-RET-08, TC-SAL-19 |
 | `cancelSale` | Kept | BR-RET-07, 08 | FR-RET-010 to 012 | API-RET-02 | `sale_cancellations`, `sale_lines`, `sales`, `devices`, `device_events`, `payments` | 08 §3.5 | TC-SAL-18 to 20 |
 | `supplierReturn` (refund) | Kept; Changed: C-10 | BR-PUR-06 | FR-PUR-013 to 015 | API-PUR-05 | `supplier_returns`, `devices`, `device_events`, `payments` | 08 §2.2 | TC-PUR-13 to 15 |
 | `supplierReturn` (credit) | Deferred | — | SRS §16 | — | `supplier_returns.settlement` reserved | 06 §9 | TC-PAY-03 |
 | `adjust` | Kept; Changed: C-10 | BR-INV-03, 04 | FR-INV-014 to 018 | API-INV-09, API-INV-10 | `stock_adjustments`, `devices`, `device_events` | 08 §4.1 | TC-INV-01 to 04, 11 |
-| `customer` | Kept; Changed: C-01 | BR-SAL-01, BR-GEN-06 | FR-CUS-001 to 004 | API-CUS-01 to 07 | `customers` | 08 §5 | TC-CUS-01 to 06 |
+| `customer` | Kept; Changed: C-01 | BR-SAL-01, BR-GEN-06 | FR-CUS-001 to 007 | API-CUS-01 to 08 | `customers` | 08 §5 | TC-CUS-01 to 07 |
 | `supplier` | Kept; Changed: C-01, C-05 | BR-PUR-01 | FR-SUP-001 to 005 | API-SUP-01 to 09 | `suppliers` | 08 §5 | TC-SUP-01 to 05 |
 | `brand`, `model`, `variant` | Kept; Changed: C-02, C-12 | BR-CAT-01 | FR-CAT-001 to 007 | API-CAT-01 to 10 | `brands`, `models`, `variants` | 08 §5 | TC-CAT-01 to 07 |
 | `settings` | Kept; Changed: C-04, C-12 | BR-SAL-07, 09; BR-INV-06 | FR-SET-001 to 004, FR-SAL-019 | API-SET-01 to 07 | `business_settings`, `document_counters`, `payment_methods`, `attribute_values`, `files` | 08 §5 | TC-SET-01 to 07 |
-| `user` | Changed: real accounts | BR-AUTH-01 to 05 | FR-AUTH-001 to 013 | API-AUTH-01 to 09 | `users`, `user_permissions`, `sessions` | 08 §5, §6 | TC-AUTH-01 to 12 |
+| `user` | Changed: real accounts | BR-AUTH-01 to 05 | FR-AUTH-001 to 013 | API-AUTH-01 to 09 | `users`, `user_permissions`, `sessions` | 08 §5, §6 | TC-AUTH-01 to 14 |
 | `pay` | Deferred | — | SRS §16 | — | `payments`, `payment_allocations` ready | 06 §9 | TC-PAY-03 |
 | `collectCustomer` | Deferred | — | SRS §16 | — | same | 06 §9 | TC-PAY-03 |
 | `amendPurchase` | Deferred | — | SRS §16 | — | — | — | TC-PAY-03 |
@@ -162,12 +162,30 @@ Detailed reuse is in [10-test-strategy.md](10-test-strategy.md).
 | Contradictions C-01 to C-17 referenced by a requirement | All; see SRS **Δ** markers |
 | Requirement groups with at least one endpoint | All except `FR-GEN` (cross-cutting, realised in 08 §1) |
 | Requirement groups with at least one test case | All |
-| Endpoints citing a requirement | 80 of 80 (document 07 §2) |
+| Endpoints citing a requirement | 82 of 82 (document 07 §2) |
+
+## 8a. Design review of 2026-11-30
+
+An external review raised 28 action items. Each is answered in [reviews/2026-11-30-response.md](reviews/2026-11-30-response.md). What it added to this matrix:
+
+| Change | Requirements | Endpoints | Tables | Tests |
+|---|---|---|---|---|
+| Opening stock as its own batch | FR-MIG-004 to 011 | API-MIG-01 to 03 | `import_batches`, `devices.source` | TC-MIG-01 to 08 |
+| Net revenue defined once | SRS §13.2, §13.3 | — | `v_sale_settlement`, R-10 | TC-RET-11 |
+| Three stock value figures | FR-INV-005, FR-RPT-005, FR-DSH-002 | API-INV-05, API-RPT-01, API-DSH-01 | `v_stock_summary` | TC-RPT-03 |
+| One lock order | 06 §7 | — | — | TC-X-13 to 17 |
+| Idempotency reservation | FR-GEN-010 | all idempotent endpoints | `idempotency_keys` | TC-X-18 to 23 |
+| Payment allocation constraints | FR-PAY-002 | — | `payments`, `payment_allocations`, R-09 | TC-PAY-06 |
+| Uniform sign-in failure, HMAC session tokens | FR-AUTH-002, 012 | API-AUTH-01 | `sessions` | TC-AUTH-13, 14 |
+| Customer redaction | FR-CUS-005 to 007 | API-CUS-08 | `customers` | TC-CUS-07 |
+| Exact money input | FR-GEN-001 | — | — | TC-SAL-23 |
+| IMEI index and return check on either IMEI | FR-RET (return fields) | API-INV-02, API-RET-01 | `device_imeis`, `customer_returns` | TC-INV-12, TC-RET-13 |
+| Outage sales | FR-SAL-027 to 031 | API-SAL-03 | `sales` | TC-SAL-24 |
 
 ## 9. Open items
 
 | Item | Blocks | Owner |
 |---|---|---|
-| 24 client questions still on defaults (document 14 Part A) | Final sign-off of 01, 03, 06, 12 | Client |
+| 30 client questions still on defaults (document 14 Part A): 9 Critical, 15 High, 6 Normal | Critical ones block the schema freeze at the end of M0; all block final sign-off of 01, 03, 06, 12 | Client, through the sign-off sheet (14a) |
 | Requirement-level test mapping (each `FR-…-nnn` to specific `TC-` IDs) is at group level in document 10 | Completed during M0 when test files are created | QA |
 | Import screens have no PRD screen IDs yet | PRD update once the import file formats in 12 are agreed (Q-13, Q-14) | Project lead |
