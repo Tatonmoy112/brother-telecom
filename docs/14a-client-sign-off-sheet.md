@@ -174,7 +174,7 @@ We cannot decide these for you. The third column is what we will assume until yo
 
 | No. | Question | Until you answer, we assume | Your answer |
 |---|---|---|---|
-| Q-21 | Who owns the hosting account and domain, and what is the monthly budget? | Client-owned accounts; one small server plus managed database | ________________ |
+| Q-21 | Who owns the hosting account and domain, and what is the monthly budget? | Client-owned accounts; one application server plus a managed database cluster of three (D-20) | ________________ |
 
 ## 5. Three things we ask you to acknowledge
 
