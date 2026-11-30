@@ -85,7 +85,7 @@ TypeScript 7.0 is available but is not used yet: the type-aware lint rules (`typ
 | `@nestjs/testing` | 12.6 | Test modules |
 | Playwright | 1.65 | End-to-end and visual regression tests |
 | `@axe-core/playwright` | 4.14 | Accessibility scan |
-| k6 | external binary, added with the load test in M7 | Load test |
+| k6 | external binary, added with the load test in M7 (Hardening) | Load test |
 
 ## 8. Code quality
 

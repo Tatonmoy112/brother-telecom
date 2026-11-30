@@ -38,9 +38,19 @@ M0 may start once P3 is passed, because it builds no business behaviour. M1 onwa
 | M4 Sales and invoice | New sale with preview and confirm, invoice view, print and PDF, sales history | 3 weeks | M3 | A sale is made and the invoice printed on the shop printer |
 | M5 Returns and adjustments | Customer return, exchange, sale cancellation, supplier return, stock adjustments, stock verification | 3 weeks | M4 | Each reversal is performed and checked against the demo |
 | M6 Reports and dashboard | Six reports, dashboard, CSV and Excel exports, report printing | 2 weeks | M5 | Report figures checked against a known dataset |
-| M7 Hardening and go-live | Load and concurrency tests, security review, import tools, restore drill, UAT, training, cutover | 3 weeks | M6 | UAT sign-off; go or no-go |
+| M7 Hardening | Load and concurrency tests on production-sized data, security review, accessibility and cross-browser passes, import tools, production environment, restore drill, rollback rehearsal | 3 weeks | M6 | Hardening report: every NFR measured |
+| M8 UAT and cutover | Import rehearsal with the client's real files, UAT, fixes, training, cutover evening, first trading days | 2 weeks | M7 | UAT sign-off; go or no-go |
+| Contingency | Not assigned to a milestone. Used for client response delays, UAT findings, import-data problems and defects found late | 4 weeks | — | Reported at each milestone review: weeks used, weeks left |
 
-Total: 20 weeks of development after the documentation gates.
+**Estimate: 22 weeks of work plus 4 weeks of contingency, 26 weeks in all, after the documentation gates.** This is an estimate, not a promised date. It assumes the team in section 5, client answers within 5 working days, and usable import files by the end of M6. The go-live date is fixed only at the M7 review.
+
+### 3.1 First vertical slice
+
+The largest risk is that the pieces work alone but not together. So the first thing proven end to end, thinly, is the path the business depends on:
+
+sign in → create supplier → create product → record purchase → device and IMEI exist → stock shows it → create customer → preview sale → confirm sale → invoice → payment recorded → audit entry → nightly reconciliation passes
+
+Each of M1 to M4 ends with this path working as far as that milestone reaches, through the real web app, API and database on staging, as an automated end-to-end test. By the end of M4 the whole path runs. Screens outside the path may still be rough at that point; the path may not be.
 
 ```mermaid
 gantt
@@ -67,8 +77,10 @@ gantt
   M6 Reports and dashboard              :m6, after m5, 2w
 
   section Go-live
-  M7 Hardening, migration, UAT          :m7, after m6, 3w
-  Go-live                               :milestone, after m7, 0d
+  M7 Hardening                          :m7, after m6, 3w
+  M8 UAT and cutover                    :m8, after m7, 2w
+  Earliest go-live                      :milestone, after m8, 0d
+  Contingency (4 weeks)                 :crit, cont, after m8, 4w
 ```
 
 ## 4. Work breakdown
@@ -134,27 +146,38 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 | Web | Reports screen (Stock Summary, Stock Aging, Purchase, Sales, Gross Profit, Daily Payment Summary) with search, filters, sorting, print, Excel and CSV; Dashboard (period selector, five cards, activity chart, recent lists, low stock, aging stock, quick actions); supplier and customer profile figures |
 | Tests | FR-RPT and FR-DSH requirements; each report total checked against a fixed dataset with sales, returns, cancellations and write-offs; export contents per role; 50,000-row export; reconciliation job detects a planted fault |
 
-### M7 Hardening, migration, UAT and go-live
+### M7 Hardening
 
 | Area | Work |
 |---|---|
 | Quality | Load test on production-sized data against the NFR-PERF and NFR-CAP targets; full concurrency suite; accessibility pass; cross-browser pass; security review against [09-security.md](09-security.md); dependency audit |
 | Migration | Import screens and templates for suppliers, catalog, customers and opening stock with dry run and error report ([12-data-migration-cutover.md](12-data-migration-cutover.md)); rehearsal with the client's real files |
 | Operations | Production environment; backups; alerts tested; restore drill; rollback rehearsal ([11-deployment-operations.md](11-deployment-operations.md)) |
-| Acceptance | UAT in staging by the Owner and one staff member; fixes; training; user guide (one page per workflow) |
-| Go-live | Cutover evening, day-0 support, 14-day warranty period, acceptance meeting |
+
+Exit: every NFR in document 04 has a measured result; the restore drill met the recovery time; the rollback was rehearsed; no open Critical or High defect.
+
+### M8 UAT and cutover
+
+| Area | Work |
+|---|---|
+| Rehearsal | Full import of the client's real files on staging, reconciled and signed (document 12 §7) |
+| Acceptance | UAT in staging by the Owner and one staff member against every scenario in document 10 §6; fixes; retest |
+| Readiness | Training; user guide (one page per workflow); paper outage book and procedure rehearsed (document 11 §11); support and ownership terms signed (§8.1) |
+| Go-live | Cutover evening, day-0 support, 14 days of close support, acceptance meeting |
+
+Exit: UAT signed; cutover checklist complete; every open question in document 14 answered or its default accepted in writing.
 
 ## 5. Team
 
 | Role | Responsibility | Allocation |
 |---|---|---|
 | Project lead / business analyst | Client contact, scope, question log, reviews, UAT, cutover | Part time throughout |
-| Tech lead / solution architect | Architecture, ADRs, code review, database design, release approval | Part time; full time in M0 and M7 |
+| Tech lead / solution architect | Architecture, ADRs, code review, database design, release approval | Part time; full time in M0, M7 and M8 |
 | Backend engineer | `apps/api`, `packages/domain`, migrations, integration tests | Full time |
 | Frontend engineer | `apps/web`, `packages/contracts`, end-to-end and layout tests | Full time |
-| QA engineer | Test cases from the traceability matrix, exploratory testing, UAT support | Half time from M2; full time in M7 |
-| DevOps | Environments, pipeline, backups, monitoring | Tech lead's time in M0 and M7; on call otherwise |
-| Client: Owner | Answers questions, reviews each milestone, supplies data, UAT, go or no-go | About 2 hours per milestone; 2 days in M7 |
+| QA engineer | Reviews acceptance criteria, API contracts and database rules before they are built; writes the financial, concurrency and import test cases from documents 03 and 10; exploratory testing; UAT support | Quarter time in M0 and M1; half time from M2; full time in M7 and M8 |
+| DevOps | Environments, pipeline, backups, monitoring | Tech lead's time in M0, M7 and M8; on call otherwise |
+| Client: Owner | Answers questions, reviews each milestone, supplies data, UAT, go or no-go | About 2 hours per milestone; 3 days in M8 |
 
 One person may hold more than one role. The durations assume at least one full-time backend and one full-time frontend engineer.
 
@@ -209,8 +232,23 @@ The risk list is reviewed at every milestone review.
 ### 8.1 Warranty and support
 
 - 14 days of close support after go-live, with a daily check of backups and the reconciliation job in the first week.
-- Defects against the signed requirements are fixed without charge for an agreed warranty period (to be set in the contract).
+- Defects against the signed requirements are fixed without charge for an agreed warranty period.
 - Change requests are estimated separately.
+
+The software is not finished when the deployment succeeds. These points are agreed in writing before the M8 go or no-go `[ASSUMED Q-30]`:
+
+| Point | To agree | Default until agreed |
+|---|---|---|
+| Hosting and domain accounts | Whose name they are in | The client's |
+| Running costs | Who pays hosting, database, storage, domain and monitoring | The client |
+| Alerts | Who receives them, at what hours | Developer and Owner; shop hours |
+| Backups | Who checks the nightly report and runs the quarterly restore drill | Developer during warranty; then per the maintenance agreement |
+| Backup encryption key | Who holds copies | Client and developer, each offline |
+| Critical incident | Who responds, how fast (system down, wrong money or stock figures) | Developer; response within 2 working hours in shop hours |
+| Other defects | Response and fix times by severity (document 10 §9) | High: next working day. Medium and Low: next release |
+| Warranty period | Length, and what it covers | To be set in the contract |
+| After warranty | Monthly maintenance agreement or pay per incident; who applies security updates | To be set in the contract |
+| Change requests | How they are raised, estimated and charged | Written request; separate estimate; client approval before work |
 
 ### 8.2 Roadmap for deferred features
 
