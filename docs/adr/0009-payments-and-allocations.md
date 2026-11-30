@@ -71,3 +71,11 @@ After the client's update (commit `b3c3323`) everything is paid in full immediat
 - ADR-0002, ADR-0003, ADR-0012
 - Documents 06 (tables and views), 08, 13 (post-v1 roadmap)
 - FR-PAY, FR-SAL, FR-PUR and FR-RET requirements; Q-03, Q-07
+
+## Amendment, 2026-11-30: allocation integrity
+
+A design review found that the statement "in v1 every payment has exactly one allocation for its full amount" was not enforced by the schema: a payment could have had several allocations, or one pointing at another party's document, and reconciliation would only have caught a wrong sum.
+
+The v1 schema now enforces it (document 06 §4.8): one allocation per payment, amount and kind tied to the payment by a composite foreign key, the target column tied to the kind by a CHECK, and the party checked by a deferred constraint trigger. Reconciliation assertion R-09 repeats the party and kind checks nightly.
+
+Consequence for the deferred features: introducing part payments needs a migration that relaxes two of these constraints (document 06 §9). That is intended. A constraint that is right for v1 is not left out because a later version will loosen it.

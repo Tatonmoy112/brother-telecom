@@ -52,7 +52,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 | Method | Steps |
 |---|---|
-| `record(tx, {kind, party, method, amountMinor, paidOn, reference, details, target})` | Validates the method is enabled (`cash` always is); normalises `details` (dropped when method is cash or amount is 0); `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount |
+| `record(tx, {kind, party, method, amountMinor, paidOn, reference, details, target})` | Validates the method is enabled (`cash` always is); normalises `details` (dropped when method is cash or amount is 0); `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount, copying the payment's kind. Before inserting it checks that the kind is allowed for the target and that the party equals the target document's party; the database repeats both checks (document 06 §4.8) |
 | `collectedForSale(tx, saleId)` | Σ receipts allocated to the sale − Σ refunds allocated to its returns and cancellation |
 
 ### 1.5 Error mapping

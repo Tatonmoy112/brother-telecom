@@ -288,6 +288,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 
 | ID | Objective | Level | Verifies |
 |---|---|---|---|
+| TC-PAY-06 | The database rejects: a second allocation for a payment; an allocation whose amount or kind differs from its payment; a customer payment allocated to a purchase; a payment allocated to another customer's sale; a payment committed with no allocation | I | FR-PAY |
 | TC-PAY-01 | Each sale, purchase, refund and supplier refund creates one payment of the right kind and direction, allocated in full to its document | I | FR-PAY |
 | TC-PAY-02 | Bank and wallet details are optional on sales and refunds; when supplied they are validated and masked on the invoice (C-03) | U, I | FR-PAY |
 | TC-PAY-03 | No endpoint exists for a standalone supplier payment, customer collection or purchase amendment | I | FR-PAY |

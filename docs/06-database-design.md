@@ -447,7 +447,7 @@ Indexes: `(sold_on)`; `(sold_by, sold_on)`; `(customer_id)`; `(status)`.
 | details | jsonb | yes | bank or wallet details (SRS §10.2) |
 | notes | text | no | default `''` |
 
-Constraints: `CHECK (num_nonnulls(customer_id, supplier_id) = 1)`; `CHECK` that `kind` and `direction` agree (`sale_receipt` and `supplier_refund` are `in`; the other two are `out`); `CHECK` that customer kinds carry `customer_id` and supplier kinds carry `supplier_id`.
+Constraints: `UNIQUE (id, kind, amount_minor)` (the target of the allocation foreign key below); `CHECK (num_nonnulls(customer_id, supplier_id) = 1)`; `CHECK` that `kind` and `direction` agree (`sale_receipt` and `supplier_refund` are `in`; the other two are `out`); `CHECK` that customer kinds carry `customer_id` and supplier kinds carry `supplier_id`.
 
 Indexes: `(paid_on, method)`; `(customer_id)`; `(supplier_id)`.
 
@@ -455,7 +455,8 @@ Indexes: `(paid_on, method)`; `(customer_id)`; `(supplier_id)`.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| payment_id | uuid | no | FK payments |
+| payment_id | uuid | no | **UQ** in v1: one allocation per payment |
+| payment_kind | text | no | Copy of the payment's kind |
 | sale_id | uuid | yes | FK sales |
 | purchase_id | uuid | yes | FK purchases |
 | customer_return_id | uuid | yes | FK customer_returns |
@@ -463,7 +464,19 @@ Indexes: `(paid_on, method)`; `(customer_id)`; `(supplier_id)`.
 | sale_cancellation_id | uuid | yes | FK sale_cancellations(sale_id) |
 | amount_minor | bigint | no | `CHECK (> 0)` |
 
-`CHECK (num_nonnulls(sale_id, purchase_id, customer_return_id, supplier_return_id, sale_cancellation_id) = 1)`. An index on each target column. In v1 every payment has exactly one allocation for its full amount; the table exists so part payments can be introduced later.
+In v1 every payment has exactly one allocation, for its full amount, to one document of the right kind belonging to the same party. The table exists so part payments can be introduced later (§9). The database enforces each part of that statement:
+
+| Rule | Mechanism |
+|---|---|
+| One allocation per payment | `UNIQUE (payment_id)` |
+| Allocation amount equals payment amount, and the kind copy is correct | Composite foreign key `(payment_id, payment_kind, amount_minor)` → `payments (id, kind, amount_minor)` |
+| Exactly one target | `CHECK (num_nonnulls(sale_id, purchase_id, customer_return_id, supplier_return_id, sale_cancellation_id) = 1)` |
+| The target matches the kind | `CHECK` : `sale_receipt` → `sale_id`; `purchase_payment` → `purchase_id`; `supplier_refund` → `supplier_return_id`; `customer_refund` → `customer_return_id` or `sale_cancellation_id` |
+| The payment's party is the target document's party | Deferred constraint trigger `payment_allocations_party_check`: the payment's `customer_id` must equal the customer of the sale (directly, or through the return or cancellation); the payment's `supplier_id` must equal the supplier of the purchase or supplier return. Checked at commit |
+| Every payment has an allocation | Deferred constraint trigger on `payments`: at commit, a payment without an allocation is rejected |
+| Payment and allocation are saved together | Both are written by `Payments.record` in the caller's transaction (document 08 §1.4) |
+
+An index on each target column.
 
 ### 4.9 System
 
@@ -570,7 +583,8 @@ Reconciliation assertions (run nightly, alert on any failure):
 |---|---|
 | R-01 | For every purchase, Σ `purchase_lines.rate_minor` = `subtotal_minor`, and Σ device cost = `total_minor`. For every imported opening-stock batch, Σ device cost = `total_cost_minor` and device count = `success_count` |
 | R-02 | For every sale, Σ `sale_lines.price_minor` = `subtotal_minor` and Σ `sale_lines.discount_minor` = `discount_minor` |
-| R-03 | For every payment, Σ allocations = `amount_minor` |
+| R-03 | For every payment, Σ allocations = `amount_minor`, and there is exactly one allocation |
+| R-09 | For every allocation, the payment's party equals the target document's party, and the payment's kind is one allowed for that target |
 | R-04 | For every sale and purchase, `due = 0` (v1) |
 | R-05 | Every device with status `sold` has exactly one open sale line; every other device has none |
 | R-06 | Sale status agrees with its lines and cancellation |
@@ -621,6 +635,8 @@ Rules that follow from it:
 | Database roles | `bt_migrator` (owns schema), `bt_app` (DML only; no UPDATE/DELETE on `audit_log`), `bt_readonly` (support) |
 
 ## 9. How deferred features fit later
+
+Part payments, collections and advances need two of the v1 payment constraints relaxed by migration: `UNIQUE (payment_id)` on `payment_allocations` is dropped, and the composite foreign key is replaced by one on `(payment_id, payment_kind)` plus assertion R-03 on the sum. The kind-to-target CHECK and the party trigger stay as they are.
 
 | Feature | What changes |
 |---|---|
