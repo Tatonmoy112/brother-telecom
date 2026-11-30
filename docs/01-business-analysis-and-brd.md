@@ -256,7 +256,7 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 |---|---|
 | BR-RPT-01 | Sales, units and gross profit are reported net of returns and cancellations, on the date each event happened |
 | BR-RPT-02 | Gross profit is selling value minus the cost of the phones sold, before any expenses |
-| BR-RPT-03 | Stock value is the total cost of In Stock phones |
+| BR-RPT-03 | Stock is valued at cost in three named figures: **available stock value** (In Stock phones, which can be sold), **quarantined stock value** (phones held for inspection, which cannot be sold yet) and **total held inventory value** (the two together). A figure is never labelled just "stock value" |
 | BR-RPT-04 | Written-off phones and supplier refunds below cost are reported as stock losses `[ASSUMED Q-04]` |
 | BR-RPT-05 | Every report can be filtered by date and printed or exported |
 

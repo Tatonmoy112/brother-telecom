@@ -300,7 +300,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 |---|---|---|---|
 | TC-RPT-01 | Stock Summary and Stock Aging totals equal the sum of device costs for the filtered set; age bands follow settings | I | FR-RPT |
 | TC-RPT-02 | Sales and Gross Profit: sale, return and cancellation rows appear on their own dates; totals equal revenue minus cost | I | FR-RPT |
-| TC-RPT-03 | Reports reconcile: sales total equals receipts minus customer refunds; purchase total equals supplier payments minus supplier refunds; stock value equals purchases minus cost of sold, returned and written-off devices | I | FR-RPT |
+| TC-RPT-03 | Reports reconcile: sales total equals receipts minus customer refunds; purchase total equals supplier payments minus supplier refunds; total held inventory value equals purchases plus opening stock minus the cost of devices that are Sold, Returned to Supplier or Written Off; available and quarantined value add up to it | I | FR-RPT |
 | TC-RPT-04 | Payment summary shows per-day and per-method totals; a cancellation row shows the refund method (C-15, C-16) | I | FR-RPT |
 | TC-RPT-05 | Every filter (dates, product, supplier, method, status) and search narrows rows and totals together | I | FR-RPT |
 | TC-RPT-06 | CSV and Excel contain every filtered row, exact amounts, and escape formula characters; CSV opens correctly in Excel | I | FR-RPT |
@@ -372,7 +372,7 @@ Run by the client on staging with their own stock file. Each scenario passes whe
 | U-11 | Write-off | Write off a damaged phone, giving a reason | The phone leaves sellable stock and its cost appears as a stock loss in the Gross Profit report |
 | U-12 | Staff restrictions | Sign in as staff | Staff can sell and manage customers, see only their own invoices, and cannot see cost, supplier, profit, Dashboard, Reports or Settings. Returns and cancellations are not offered |
 | U-13 | Staff with purchase permission | Sign in as staff allowed to enter purchases | They can enter a purchase using existing suppliers and products but cannot create new ones |
-| U-14 | Reports reconcile | After the scenarios above, open each report for today | Sales total equals money received minus refunds. Gross profit equals sales minus cost. Stock value equals the sum of In Stock phones. The Dashboard shows the same figures |
+| U-14 | Reports reconcile | After the scenarios above, open each report for today | Sales total equals money received minus refunds. Gross profit equals sales minus cost. Available stock value equals the cost of In Stock phones; the returned phone shows under quarantined stock value until released. The Dashboard shows the same figures |
 | U-15 | Stock check | Scan the IMEIs of the phones on the shelf into Stock verification | Missing and unexpected phones are listed. Stock is unchanged |
 | U-16 | Audit | Open Audit history | Every action above is listed with who did it, when, and the reason given |
 | U-17 | Backup restore | The developer restores last night's backup to a separate copy | The copy opens with the same stock, invoices and totals |

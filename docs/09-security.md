@@ -147,7 +147,7 @@ Y = allowed, — = not allowed (the API answers 403; the web app hides the contr
 | Suppliers | Pick an existing active supplier in purchase entry (name, mobile, address only) | Y | — | Y | `purchase.create` |
 | Products | View models, brands, variants | Y | — | Y | `purchase.create` or `catalog.manage` |
 | Products | Create, edit, deactivate brand, model, variant | Y | — | — | `catalog.manage` |
-| Products | See stock value on a model | Y | — | — | `cost.view` |
+| Products | See available stock value on a model | Y | — | — | `cost.view` |
 | Inventory | Stock overview, All devices, device page, IMEI search | Y | Y | Y | `sales.create` |
 | Inventory | Export device list | Y | Y (no supplier or cost columns) | Y (same) | `sales.create`; columns by `cost.view` |
 | Inventory | Stock verification, adjustment history | Y | — | — | `inventory.adjust` |

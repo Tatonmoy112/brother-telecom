@@ -89,7 +89,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 | ID | Story | Acceptance criteria |
 |---|---|---|
 | UC-08 | As the Owner, I maintain brands, models and variants | Names are unique within their parent; items are deactivated, never deleted; a model can have an image |
-| UC-09 | As the Owner, I see a model's stock position | Model detail shows available units, stock value, units sold and its variants |
+| UC-09 | As the Owner, I see a model's stock position | Model detail shows available units, available stock value, units sold and its variants |
 | UC-10 | As staff with purchase entry, I look up the catalog | Read-only; no cost or stock value |
 
 *Change from demo:* the model image is uploaded instead of typed as a URL. The free-text "Additional attributes" field and custom attribute names are removed `[ASSUMED Q-12]`.
@@ -161,7 +161,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 
 | ID | Story | Acceptance criteria |
 |---|---|---|
-| UC-36 | As the Owner, I see today's position at a glance | Period selector (Today, Last 7 days, Last 30 days); cards for sales, units sold, gross profit, available inventory and stock cost value; quick actions; 7-day sales vs purchases chart; recent suppliers, sales and purchases; low-stock models; aging stock |
+| UC-36 | As the Owner, I see today's position at a glance | Period selector (Today, Last 7 days, Last 30 days); cards for sales, units sold, gross profit, available inventory, available stock value and quarantined stock value; quick actions; 7-day sales vs purchases chart; recent suppliers, sales and purchases; low-stock models; aging stock |
 
 *Change from demo:* the chart follows the selected period; low-stock lists only active models.
 

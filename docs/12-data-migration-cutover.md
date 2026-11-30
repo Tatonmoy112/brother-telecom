@@ -158,7 +158,7 @@ The dry run ends with a summary the Owner signs off before import:
 - Phones per supplier and total cost per supplier, with "no supplier" as its own line
 - Phones per brand and model
 - New suppliers, brands, models and variants that will be created
-- Total phones and total stock cost value
+- Total phones and total cost (which becomes the available stock value)
 
 ## 5. Users, settings and invoice numbering
 
@@ -236,7 +236,7 @@ All checks must pass before sign-off. Counts come from the Stock Summary report 
 |---|---|
 | Devices In Stock | Equals valid rows in the file and the physical count |
 | `device_imeis` rows | Equals the number of IMEI 1 values plus IMEI 2 values in the file |
-| Total stock cost value (Stock Summary) | Equals the sum of `cost` in the file and the batch's recorded total, to the poisha |
+| Available stock value (Stock Summary) | Equals the sum of `cost` in the file and the batch's recorded total, to the poisha |
 | Total target price | Equals the sum of `target_price` in the file |
 | Opening-stock batch | One per file; its device count and total cost equal the file |
 | Acquisition dates | Oldest and newest date in Stock Aging match the file |

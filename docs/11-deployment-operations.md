@@ -136,7 +136,7 @@ Use point-in-time recovery when the fault time is known and within 7 days. Other
 2. Record the last time data is known to be good.
 3. **Point-in-time:** create a new database instance restored to that time. **From dump:** create an empty instance, download and decrypt the dump, restore it with `pg_restore`.
 4. Run the integrity check (the nightly reconciliation job) against the restored database. It must pass.
-5. Compare with the Owner: last invoice number, count of devices In Stock, and total stock cost value.
+5. Compare with the Owner: last invoice number, count of devices In Stock, and available stock value.
 6. Point `DATABASE_URL` at the restored instance and restart `api` and the worker.
 7. Run the smoke tests. Remove maintenance mode.
 8. List the transactions entered after the recovery point (from paper invoices or the Owner's memory) and re-enter them. Check the next invoice number with the Owner before the first new sale.

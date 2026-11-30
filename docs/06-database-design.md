@@ -544,7 +544,7 @@ Dry runs and failed runs are kept for investigation and do not block a later cor
 | `v_sale_settlement` | Per sale: `total, collected, refunded, fees_retained, net_revenue, cost, gross_profit, due`. `net_revenue` is defined as the sum of the sale's rows in `v_financial_events` (SRS §13.2), never by a second formula | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
 | `v_purchase_settlement` | Per purchase: `total, paid, refunded, due` | `purchases`, `payment_allocations`, `supplier_returns` |
 | `v_supplier_ledger`, `v_customer_ledger` | Dated debit and credit rows per party with running balance | documents and `payments` |
-| `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase or opening-stock batch), IMEI 1, age, cost, target price | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
+| `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase or opening-stock batch), IMEI 1, age, status, cost, target price. Status is always selected so that available and quarantined value are summed separately (SRS §13.4) | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
 
 `method` in `v_financial_events` is the method of the receipt for a sale row and the method of the refund for return and cancellation rows.
 

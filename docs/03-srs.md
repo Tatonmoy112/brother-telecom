@@ -129,7 +129,7 @@ stateDiagram-v2
 | FR-CAT-002 | Create and edit models (`MODEL_EXISTS`) |
 | FR-CAT-003 | Create and edit variants. The combination model + ROM + RAM + colour + region must be unique (`VARIANT_EXISTS`) |
 | FR-CAT-004 | Products screen: tabs Product models (card grid: image, status, brand, variant count, available count), Brands, Variants; search; brand filter; "Show inactive" |
-| FR-CAT-005 | Model detail: Available units; Current stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ** (the demo counted devices currently Sold); variant table |
+| FR-CAT-005 | Model detail: Available units; Available stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ** (the demo counted devices currently Sold); variant table |
 | FR-CAT-006 | An inactive brand, model or variant cannot be used on a new purchase. Existing stock of an inactive variant can still be sold |
 | FR-CAT-007 | Suggestion lists for ROM, RAM, colour and region come from settings plus values already used on variants. Typing a value not on the list is allowed |
 
@@ -202,9 +202,9 @@ Phone rows (one per physical device, at least one):
 
 | ID | Requirement |
 |---|---|
-| FR-INV-005 | Inventory header cards: Available devices (In Stock count); Available stock cost (`cost.view`) or Available models (others); Quarantined devices |
+| FR-INV-005 | Inventory header cards: Available devices (In Stock count); Available stock value (`cost.view`) or Available models (others); Quarantined devices, with Quarantined stock value beneath the count for users with `cost.view` |
 | FR-INV-006 | All devices tab: columns Target price, Device / product, IMEI / ID, Supplier and Acquisition cost (`cost.view`), Received / age, Status, action Sell (In Stock) or Details |
-| FR-INV-007 | Stock overview tab: one row per model with matching units, suppliers (`cost.view`), variants, stock value (`cost.view`), badge Low stock / Available, link to that model's devices |
+| FR-INV-007 | Stock overview tab: one row per model with matching units, suppliers (`cost.view`), variants, available stock value (`cost.view`), badge Low stock / Available, link to that model's devices |
 | FR-INV-008 | Filters for both tabs: search (model, IMEI, device code); Status (default In Stock); Supplier (`cost.view`); Brand; Region; ROM; Colour; received date range. CSV export of the filtered list |
 | FR-INV-009 | Model stock screen: the device table for one model with an added Variant filter, plus Supplier breakdown (`cost.view`) and Variant breakdown; clicking a breakdown row filters the table |
 | FR-INV-010 | Device details: device code, IMEI 1, IMEI 2, brand, model, ROM / RAM, colour / region, model code, condition, warranty, target price, received date and age; with `cost.view` also supplier, the purchase or opening-stock batch it came from, acquisition cost and internal notes; timeline of events; linked sales (selling price; gross profit with `cost.view`) |
@@ -503,7 +503,9 @@ A device may be written off and recovered any number of times. Each write-off ad
 
 | Figure | Formula |
 |---|---|
-| Stock value | Σ cost of In Stock devices |
+| Available stock value | Σ cost of In Stock devices |
+| Quarantined stock value | Σ cost of Quarantined devices |
+| Total held inventory value | Available stock value + Quarantined stock value |
 | Age band | With boundaries `a < b < c`: `0–a`, `a+1–b`, `b+1–c`, `c+1+` days |
 
 ## 14. Reports and dashboard (`RPT`, `DSH`)
@@ -519,8 +521,8 @@ All reports need `reports.view`. Common features:
 
 | ID | Report | Rows | Columns | Filters | Headline |
 |---|---|---|---|---|---|
-| FR-RPT-005 | Stock Summary | In Stock and Quarantined devices | Model / variant, Supplier, Source (purchase or opening-stock batch number), IMEI, Acquired, Age (days), Status, Acquisition cost, Target price | Acquired date, product, supplier, status | Σ acquisition cost |
-| FR-RPT-006 | Stock Aging | In Stock devices | As above with Age band in place of Status | Acquired date, product, supplier | Σ acquisition cost |
+| FR-RPT-005 | Stock Summary | In Stock and Quarantined devices | Model / variant, Supplier, Source (purchase or opening-stock batch number), IMEI, Acquired, Age (days), Status, Acquisition cost, Target price | Acquired date, product, supplier, status | Three figures for the filtered rows: Available stock value, Quarantined stock value, Total held inventory value |
+| FR-RPT-006 | Stock Aging | In Stock devices | As above with Age band in place of Status | Acquired date, product, supplier | Available stock value of the filtered rows |
 | FR-RPT-007 | Purchase Report | Purchases | Purchase, Date, Supplier, Units, Total, Paid, Refunds | Date, supplier, product | Σ Total |
 | FR-RPT-008 | Sales Report | Financial events (§13.3) | Event date, Invoice, Customer, Product, IMEI, Event, Method **Δ C-16**, Net revenue, Below target flag `[ASSUMED Q-06]` | Date, product, supplier, method | Σ net revenue |
 | FR-RPT-009 | Gross Profit | Financial events | Event date, Invoice, Product, IMEI, Event, Net sales, Cost, Gross profit | Date, product, supplier, method | Σ gross profit; second card "Stock losses" for the period **Δ C-10** |
@@ -533,7 +535,7 @@ Dashboard (`reports.view`):
 | ID | Requirement |
 |---|---|
 | FR-DSH-001 | Period selector: Today, Last 7 days, Last 30 days. Start date = today − (days − 1) |
-| FR-DSH-002 | Cards for the period, from financial events: Sales (Σ revenue, "Net of linked refunds"), Units sold (Σ units), Gross profit (Σ revenue − cost, "Before expenses"). Current position cards: Available inventory (In Stock count), Stock cost value |
+| FR-DSH-002 | Cards for the period, from financial events: Sales (Σ revenue, "Net of linked refunds"), Units sold (Σ units), Gross profit (Σ revenue − cost, "Before expenses"). Current position cards: Available inventory (In Stock count), Available stock value, and Quarantined stock value (shown only when greater than zero, labelled "Held for inspection") |
 | FR-DSH-003 | Quick actions: New purchase, New sale, Payment history, Find IMEI |
 | FR-DSH-004 | Business activity chart: daily net sales revenue against daily purchase totals. **Δ** It covers the selected period (the demo always showed 7 days); "Today" shows the last 7 days |
 | FR-DSH-005 | Recent suppliers (last 4 created, with purchase count); Recent sales and Recent purchases within the period |
