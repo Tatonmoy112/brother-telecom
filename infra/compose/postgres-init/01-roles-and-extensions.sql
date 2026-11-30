@@ -17,9 +17,20 @@ ALTER SCHEMA public OWNER TO bt_migrator;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO bt_app, bt_readonly;
 
--- Extensions need a superuser, so they are created here and not by a migration.
+-- Extensions are created here, once per database, and not by a migration (docs/11, section 3.1).
 CREATE EXTENSION IF NOT EXISTS citext;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Session settings of the application role (docs/06-database-design.md, section 7.1).
+-- A migration sets the same values, so production gets them without this file; they are repeated
+-- here so a local or CI database behaves like production from the first connection.
+ALTER ROLE bt_app SET lock_timeout = '5s';
+ALTER ROLE bt_app SET statement_timeout = '15s';
+ALTER ROLE bt_app SET idle_in_transaction_session_timeout = '15s';
+ALTER ROLE bt_app SET transaction_timeout = '60s';
+ALTER ROLE bt_app SET timezone = 'UTC';
+ALTER ROLE bt_migrator SET lock_timeout = '5s';
+ALTER ROLE bt_migrator SET timezone = 'UTC';
 
 -- No default privileges are set on purpose. Every grant to bt_app is written out in a migration,
 -- table by table and column by column, as listed in docs/06-database-design.md section 8.1,

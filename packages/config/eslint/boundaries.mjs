@@ -5,7 +5,7 @@
 const apiModuleGraph = {
   sales: ["inventory", "payments", "parties", "catalog", "settings"],
   purchasing: ["inventory", "payments", "parties", "catalog"],
-  imports: ["purchasing", "parties", "catalog", "files"],
+  imports: ["inventory", "parties", "catalog", "files"],
   inventory: ["catalog"],
   payments: [],
   parties: [],
