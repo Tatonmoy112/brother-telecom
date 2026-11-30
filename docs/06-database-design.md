@@ -28,7 +28,7 @@ PostgreSQL 16 or later. Extensions: `citext`, `pg_trgm`.
 | Text uniqueness | Functional unique index on `lower(btrim(col))` |
 | Mobile numbers | Stored normalised; `CHECK (phone ~ '^01[3-9][0-9]{8}$')` |
 
-Display-code prefixes: `SUP-` supplier, `CUS-` customer, `DEV-` device, `PUR-` purchase, `PAY-` payment, `RET-` customer return, `SR-` supplier return, `ADJ-` adjustment, `VER-` verification. Invoices use the configured prefix (default `BT`).
+Display-code prefixes: `SUP-` supplier, `CUS-` customer, `DEV-` device, `PUR-` purchase, `PAY-` payment, `RET-` customer return, `SR-` supplier return, `ADJ-` adjustment, `VER-` verification, `OPN-` opening-stock batch. Invoices use the configured prefix (default `BT`).
 
 ## 3. Entity-relationship diagrams
 
@@ -47,6 +47,7 @@ erDiagram
     devices ||--o{ stock_adjustments : adjusted_by
     devices ||--o| supplier_returns : returned_by
     stock_verifications ||--o{ stock_verification_scans : contains
+    import_batches ||--o{ devices : "opening stock"
     files ||--o{ models : image
 ```
 
@@ -148,7 +149,7 @@ PK `(user_id, permission)`. Owners hold no rows; role `owner` implies every perm
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| key | text | no | PK: `invoice`, `purchase`, `payment`, `customer_return`, `supplier_return`, `adjustment`, `device`, `supplier`, `customer`, `verification` |
+| key | text | no | PK: `invoice`, `purchase`, `payment`, `customer_return`, `supplier_return`, `adjustment`, `device`, `supplier`, `customer`, `verification`, `opening_batch` |
 | prefix | text | no | `CHECK (prefix ~ '^[A-Za-z0-9-]+$')` |
 | next_value | bigint | no | `CHECK (> 0)` |
 | pad_width | int | no | digits to pad to; 5 for `invoice`, 6 for others |
@@ -236,11 +237,13 @@ UQ `(model_id, lower(storage), lower(ram), lower(color), lower(region))`.
 |---|---|---|---|
 | code | text | no | UQ, `DEV-…` |
 | variant_id | uuid | no | FK variants |
-| supplier_id | uuid | no | FK suppliers (copied from the purchase for fast filtering; never changes) |
-| purchase_id | uuid | no | FK purchases |
+| source | text | no | `purchase`, `opening_stock` |
+| supplier_id | uuid | yes | FK suppliers. Copied from the purchase for fast filtering; never changes. May be null only for opening stock whose supplier is unknown `[ASSUMED Q-25]` |
+| purchase_id | uuid | yes | FK purchases; set when `source = 'purchase'` |
+| opening_batch_id | uuid | yes | FK import_batches; set when `source = 'opening_stock'` |
 | cost_minor | bigint | no | `CHECK (> 0)` |
 | target_price_minor | bigint | no | `CHECK (> 0)` |
-| acquired_on | date | no | |
+| acquired_on | date | no | When the shop obtained the device. For a purchase: the purchase date. For opening stock: the date in the file, which may be long before the import |
 | status | text | no | `in_stock`, `sold`, `quarantined`, `written_off`, `returned_to_supplier` |
 | condition | text | no | default `new`; CHECK in (`new`) for v1 |
 | serial | text | yes | reserved |
@@ -248,7 +251,9 @@ UQ `(model_id, lower(storage), lower(ram), lower(color), lower(region))`.
 | last_event_on | date | no | date of the latest device event; used by the date-order rule |
 | version | int | no | incremented on every status change |
 
-Indexes: `(status, variant_id)`; `(supplier_id, status)`; `(acquired_on) where status = 'in_stock'`; `(purchase_id)`.
+Constraints: `CHECK ((source = 'purchase' and purchase_id is not null and opening_batch_id is null and supplier_id is not null) or (source = 'opening_stock' and opening_batch_id is not null and purchase_id is null))`.
+
+Indexes: `(status, variant_id)`; `(supplier_id, status)`; `(acquired_on) where status = 'in_stock'`; `(purchase_id)`; `(opening_batch_id)`.
 
 **TBL-device_imeis**
 
@@ -266,10 +271,10 @@ PK `(device_id, slot)`. Trigram index on `imei` for partial search. Rows are nev
 |---|---|---|---|
 | device_id | uuid | no | FK devices |
 | event_on | date | no | business date |
-| type | text | no | `purchased`, `sold`, `sale_cancelled`, `customer_return`, `quarantined`, `released`, `written_off`, `recovered`, `returned_to_supplier` |
-| from_status | text | yes | null for `purchased` |
+| type | text | no | `purchased`, `opening_stock`, `sold`, `sale_cancelled`, `customer_return`, `quarantined`, `released`, `written_off`, `recovered`, `returned_to_supplier` |
+| from_status | text | yes | null for `purchased` and `opening_stock` |
 | to_status | text | no | |
-| ref_type | text | no | `purchase`, `sale`, `customer_return`, `supplier_return`, `adjustment`, `sale_cancellation` |
+| ref_type | text | no | `purchase`, `import_batch`, `sale`, `customer_return`, `supplier_return`, `adjustment`, `sale_cancellation` |
 | ref_id | uuid | no | |
 | notes | text | no | default `''` |
 
@@ -327,7 +332,6 @@ UQ `(verification_id, imei)`. Missing devices are stored at close as rows with `
 | discount_minor | bigint | no | default 0; `CHECK (= 0)` in v1 |
 | incidental_minor | bigint | no | default 0; `CHECK (= 0)` in v1 |
 | total_minor | bigint | no | `CHECK (total_minor = subtotal_minor − discount_minor + incidental_minor)` |
-| is_opening_stock | boolean | no | default false; set by the import |
 
 Index `(purchased_on)`, `(supplier_id, purchased_on)`.
 
@@ -348,8 +352,8 @@ Index `(purchased_on)`, `(supplier_id, purchased_on)`.
 |---|---|---|---|
 | return_no | text | no | UQ, `SR-…` |
 | device_id | uuid | no | FK devices; **UQ** (a device goes back once) |
-| purchase_id | uuid | no | FK purchases |
-| supplier_id | uuid | no | FK suppliers |
+| purchase_id | uuid | yes | FK purchases; null when the device came from opening stock |
+| supplier_id | uuid | no | FK suppliers; a device without a supplier cannot be returned |
 | returned_on | date | no | |
 | amount_minor | bigint | no | `CHECK (> 0)` |
 | cost_minor | bigint | no | device cost at return; `CHECK (amount_minor <= cost_minor)` |
@@ -507,12 +511,29 @@ Files are immutable; replacing a logo creates a new row, so old invoices keep th
 
 **TBL-import_batches**
 
+One row per import attempt that reached validation. For `opening_stock` it is also the batch the imported devices belong to.
+
 | Column | Type | Null | Notes |
 |---|---|---|---|
+| batch_no | text | no | UQ, `OPN-…` for opening stock, `IMP-…` for the others |
 | kind | text | no | `suppliers`, `catalog`, `customers`, `opening_stock` |
-| file_name | text | no | |
-| row_count | int | no | |
+| file_name | text | no | As uploaded; display only |
+| file_sha256 | bytea | no | Fingerprint of the file content |
 | file_id | uuid | yes | FK files (stored copy of the upload) |
+| error_report_file_id | uuid | yes | FK files (the generated error report, when there were errors) |
+| status | text | no | `validated` (dry run passed), `imported`, `failed` |
+| started_at | timestamptz | no | |
+| completed_at | timestamptz | yes | |
+| row_count | int | no | Data rows read |
+| success_count | int | no | Rows saved (0 unless `imported`) |
+| error_count | int | no | |
+| warning_count | int | no | |
+| counted_on | date | yes | Opening stock only: the stock-count date |
+| total_cost_minor | bigint | yes | Opening stock only: sum of device costs in the batch |
+
+**Partial unique index** `import_batches_imported_file_uq` on `(kind, file_sha256) where status = 'imported'`: the same file cannot be imported twice.
+
+Dry runs and failed runs are kept for investigation and do not block a later corrected import.
 
 ## 5. Views
 
@@ -523,7 +544,7 @@ Files are immutable; replacing a logo creates a new row, so old invoices keep th
 | `v_sale_settlement` | Per sale: `total, collected, refunded, net_revenue, cost, gross_profit, due` | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
 | `v_purchase_settlement` | Per purchase: `total, paid, refunded, due` | `purchases`, `payment_allocations`, `supplier_returns` |
 | `v_supplier_ledger`, `v_customer_ledger` | Dated debit and credit rows per party with running balance | documents and `payments` |
-| `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, IMEI 1, age, cost, target price | `devices`, `device_imeis`, catalog tables |
+| `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase or opening-stock batch), IMEI 1, age, cost, target price | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
 
 `method` in `v_financial_events` is the method of the receipt for a sale row and the method of the refund for return and cancellation rows.
 
@@ -547,7 +568,7 @@ Reconciliation assertions (run nightly, alert on any failure):
 
 | ID | Assertion |
 |---|---|
-| R-01 | For every purchase, Σ `purchase_lines.rate_minor` = `subtotal_minor`, and Σ device cost = `total_minor` |
+| R-01 | For every purchase, Σ `purchase_lines.rate_minor` = `subtotal_minor`, and Σ device cost = `total_minor`. For every imported opening-stock batch, Σ device cost = `total_cost_minor` and device count = `success_count` |
 | R-02 | For every sale, Σ `sale_lines.price_minor` = `subtotal_minor` and Σ `sale_lines.discount_minor` = `discount_minor` |
 | R-03 | For every payment, Σ allocations = `amount_minor` |
 | R-04 | For every sale and purchase, `due = 0` (v1) |
@@ -614,6 +635,7 @@ Isolation level: `READ COMMITTED` with explicit row locks. Every command runs in
 | Purchase lines with quantity and device list | One line per device | Matches the confirmed form |
 | Cancellation embedded in the sale | `sale_cancellations` | Own date, reason and refund link |
 | Logo base64 copied into every sale | `logo_file_id` reference to an immutable file | Size |
+| Existing stock was never loaded (the demo started empty) | Opening-stock batch (`import_batches` + `devices.source`) with no purchase and no payment | Stock that the shop already owns is not a new purchase and was not paid for on go-live day |
 | `processed[]` grows forever | `idempotency_keys` with 30-day purge | Bounded |
 | Dates only | Business date plus timestamp | Ordering and audit |
 | Audit: action, reference, reason, actor | Adds entity, before/after, request, IP; immutable | Accountability |

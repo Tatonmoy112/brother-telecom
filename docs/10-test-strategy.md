@@ -321,6 +321,19 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-AUD-04 | Audit history is searchable, exportable and Owner only | I, E | FR-AUD |
 | TC-AUD-05 | Login, failed login, sign-out and password reset are audited | I | FR-AUD, FR-AUTH |
 
+### MIG: data import and opening stock
+
+| ID | Objective | Level | Verifies |
+|---|---|---|---|
+| TC-MIG-01 | Dry run reports every row error with its row number and saves nothing except the batch record | I | FR-MIG |
+| TC-MIG-02 | Opening-stock import creates devices In Stock with cost, target price and each row's own acquisition date; no purchase and no payment exists afterwards | I | FR-MIG |
+| TC-MIG-03 | A row without a cost is rejected; a row without a supplier is accepted with a warning and that device cannot be returned to a supplier | I | FR-MIG, FR-PUR |
+| TC-MIG-04 | Importing the same file again is refused as a duplicate and creates nothing | I | FR-MIG |
+| TC-MIG-05 | Two simultaneous imports of the same file give one success | C | FR-MIG |
+| TC-MIG-06 | A file of 5,000 rows imports in one transaction within the time limit; 5,001 rows or more than 5 MB is refused | I | FR-MIG, NFR-CAP |
+| TC-MIG-07 | A failure on the last row leaves no device, IMEI or event behind and records the batch as failed | I | FR-MIG |
+| TC-MIG-08 | Malformed, oversized or compressed-bomb spreadsheets are refused without exhausting memory | I | FR-MIG, NFR-SEC |
+
 ### Cross-cutting
 
 | ID | Objective | Level | Verifies |
@@ -361,7 +374,7 @@ Run by the client on staging with their own stock file. Each scenario passes whe
 | U-15 | Stock check | Scan the IMEIs of the phones on the shelf into Stock verification | Missing and unexpected phones are listed. Stock is unchanged |
 | U-16 | Audit | Open Audit history | Every action above is listed with who did it, when, and the reason given |
 | U-17 | Backup restore | The developer restores last night's backup to a separate copy | The copy opens with the same stock, invoices and totals |
-| U-18 | Opening stock | Load the client's opening stock file | Phone count and stock value match the client's own figures |
+| U-18 | Opening stock | Load the client's opening stock file | Phone count and stock value match the client's own figures. Stock ages reflect the real purchase dates. The Payment Summary and Purchase Report show nothing for the import |
 
 ## 7. Environments
 

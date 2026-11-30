@@ -95,7 +95,7 @@ Source: `src/app/[...slug]/page.tsx` and `src/features/`. Screen IDs are defined
 | Top-bar IMEI search | SCR-GEN-01 | Kept | UC-15 | FR-INV-013 | API-INV-02 | TC-INV-07 |
 | Access denied, not found, error | SCR-GEN-02 | Kept; connection-lost state new | — | FR-AUTH-010 | — | TC-AUTH-10, TC-X-08 |
 | Manage tabs | — | Kept | UC-41 | — | — | TC-X-05 |
-| — | Import screens | New | — | FR-MIG-001 to 005 | API-MIG-01, 02 | TC-X-11 and UAT |
+| — | Import screens | New | — | FR-MIG-001 to 011 | API-MIG-01 to 03 | TC-MIG-01 to 08 |
 
 ## 4. Demo reports and exports
 

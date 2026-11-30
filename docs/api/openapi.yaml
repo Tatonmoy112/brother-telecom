@@ -1719,11 +1719,11 @@ paths:
         schema: { type: string }
     post:
       operationId: api_mig_01
-      summary: "Import a file (multipart). kind is suppliers, catalog, customers, opening-stock"
+      summary: "Import a file (multipart). kind is suppliers, catalog, customers, opening-stock. Opening stock also takes the form field countedOn"
       tags: ["Import"]
       x-api-id: API-MIG-01
       x-permission: "owner"
-      x-requirements: "FR-MIG-001 to 005"
+      x-requirements: "FR-MIG-001 to 009"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - name: dryRun
@@ -1749,11 +1749,11 @@ paths:
   "/imports":
     get:
       operationId: api_mig_02
-      summary: "Import history"
+      summary: "Import history with status and counts"
       tags: ["Import"]
       x-api-id: API-MIG-02
       x-permission: "owner"
-      x-requirements: "FR-MIG-005"
+      x-requirements: "FR-MIG-010"
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -1765,6 +1765,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ListResponse" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/imports/{id}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: api_mig_03
+      summary: "One batch: summary, counts, link to its error report"
+      tags: ["Import"]
+      x-api-id: API-MIG-03
+      x-permission: "owner"
+      x-requirements: "FR-MIG-010"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
 components:

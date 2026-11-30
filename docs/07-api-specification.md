@@ -103,7 +103,7 @@ Responses contain only the fields the caller is permitted to see. Fields marked 
 
 ### 1.6 Limits
 
-Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Upload 2 MB.
+Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image upload 2 MB. Import file 5 MB and 5,000 data rows.
 
 ## 2. Endpoint catalogue
 
@@ -236,8 +236,9 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Upload
 | API-AUD-01 | `GET /audit` | Audit history; filters `from`, `to`, `action`, `actorId` | `settings.manage` | | FR-AUD-004 |
 | API-AUD-02 | `GET /audit/{id}` | One entry with before and after | `settings.manage` | | FR-AUD-004 |
 | API-AUD-03 | `GET /audit/export` | CSV | `settings.manage` | | FR-AUD-004 |
-| API-MIG-01 | `POST /imports/{kind}?dryRun=true\|false` | Import a file (multipart). `kind` is `suppliers`, `catalog`, `customers`, `opening-stock` | owner | ✔ | FR-MIG-001 to 005 |
-| API-MIG-02 | `GET /imports` | Import history | owner | | FR-MIG-005 |
+| API-MIG-01 | `POST /imports/{kind}?dryRun=true\|false` | Import a file (multipart). `kind` is `suppliers`, `catalog`, `customers`, `opening-stock`. Opening stock also takes the form field `countedOn` | owner | ✔ | FR-MIG-001 to 009 |
+| API-MIG-02 | `GET /imports` | Import history with status and counts | owner | | FR-MIG-010 |
+| API-MIG-03 | `GET /imports/{id}` | One batch: summary, counts, link to its error report | owner | | FR-MIG-010 |
 
 ### 2.11 Operations (outside `/api/v1`)
 

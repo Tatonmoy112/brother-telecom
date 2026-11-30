@@ -44,7 +44,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 |---|---|
 | `lockDevices(tx, ids)` | `SELECT … FROM devices WHERE id = ANY($1) ORDER BY id FOR UPDATE`. Fails with `NOT_FOUND` if any is missing |
 | `transition(tx, device, trigger, on, ref)` | `to = nextDeviceStatus(device.status, trigger)`; `UPDATE devices SET status = to, last_event_on = on, version = version + 1`; insert `device_events` row |
-| `createDevices(tx, rows)` | Insert `devices` (status `in_stock`), `device_imeis`, `device_events` (`purchased`). A unique violation on `device_imeis.imei` is rethrown as `IMEI_EXISTS` with the line's path |
+| `createDevices(tx, source, rows)` | Bulk insert `devices` (status `in_stock`, `source` and its parent ID, `acquired_on` per row), `device_imeis`, `device_events` (`purchased` or `opening_stock`). Rows are inserted in chunks of 500. A unique violation on `device_imeis.imei` is rethrown as `IMEI_EXISTS` with the line's path |
 
 ### 1.4 Payment primitives
 
@@ -117,7 +117,7 @@ Replaces demo case `supplierReturn`.
 | Step | Detail | Errors |
 |---|---|---|
 | 0 | Guard: `inventory.adjust` | `FORBIDDEN` |
-| 1 | `Inventory.lockDevices([id])`; load its purchase and supplier | `NOT_FOUND` |
+| 1 | `Inventory.lockDevices([id])`; load its supplier and, if it has one, its purchase. A device with no supplier is refused | `NOT_FOUND`, `SUPPLIER_UNKNOWN` |
 | 2 | Status must be `in_stock` or `quarantined` | `INVALID_DEVICE_STATE` |
 | 3 | `assertDateAllowed(returnedOn, …, device.last_event_on)`; reason not blank; `0 < amount ≤ device.cost_minor` | `DATE_*`, `REFUND_EXCEEDS_COST` |
 | 4 | `Numbering.next('supplier_return')`; insert `supplier_returns` (`cost_minor` = device cost, settlement `refund`) | |
@@ -347,8 +347,28 @@ Exports stream rows from a cursor through the CSV writer or `exceljs` streaming 
 | 2 | Validate each row with the same schema and domain functions as the matching screen; collect all errors |
 | 3 | Dry run: return the error report and counts; write nothing |
 | 4 | Real run with errors: `IMPORT_INVALID` with the report; write nothing |
-| 5 | Real run without errors, in one transaction: suppliers, catalog and customers through the master-data services; opening stock grouped by supplier and passed to `PurchasingService.create` with `is_opening_stock = true` and bill number `OPENING-<date>` |
-| 6 | Store the file, insert `import_batches`, audit `import.<kind>` |
+| 5 | Real run without errors, in one transaction: suppliers, catalog and customers through the master-data services. Opening stock follows §8.1 |
+| 6 | Store the file, set the batch `imported` with its counts, audit `import.<kind>` with file name, fingerprint and counts |
+
+Before step 1 the upload is checked: size ≤ 5 MB (`IMPORT_TOO_LARGE`); the SHA-256 of the content is computed; if an `imported` batch of the same kind has that fingerprint the request is refused (`IMPORT_DUPLICATE`). XLSX files are read with a streaming parser limited to the first sheet, 5,000 data rows, 20 columns, 1,000 characters per cell and 50 MB of decompressed content; a file beyond any limit is refused without being loaded into memory.
+
+A dry run inserts an `import_batches` row with status `validated` or `failed` in its own short transaction, so the history shows every attempt. A failed real run rolls back all business rows and then records the batch as `failed` in a separate transaction.
+
+### 8.1 Opening stock — `ImportsService.importOpeningStock`
+
+Opening stock does **not** call `PurchasingService.create`. It creates no purchase, no purchase line and no payment.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 1 | Validate every row with the domain functions: IMEI format and Luhn, no IMEI repeated in the file, cost ≥ 1 (required), target price ≥ 1, `acquired_on ≤ counted_on ≤ today` | Row errors in the report |
+| 2 | Resolve each distinct supplier (optional per row) and each distinct variant through `Parties` and `Catalog`, memoised; new ones are created and audited | `SUPPLIER_INACTIVE`, `CATALOG_INACTIVE`, `VARIANT_AMBIGUOUS` |
+| 3 | Check all IMEIs against `device_imeis` in one query (`WHERE imei = ANY($1)`), so existing ones are reported with their row numbers before any insert | `IMEI_EXISTS` per row |
+| 4 | `Numbering.next('opening_batch')`; insert the `import_batches` row (`counted_on`, `file_sha256`) | `IMPORT_DUPLICATE` (partial unique index) |
+| 5 | Reserve device codes with one counter update (`next_value = next_value + n`) | |
+| 6 | `Inventory.createDevices(tx, {source: 'opening_stock', openingBatchId}, rows)` with `cost_minor`, `target_price_minor`, `acquired_on` and `last_event_on` from each row; event type `opening_stock`, event date = `acquired_on` | `IMEI_EXISTS` (unique index, if another transaction inserted meanwhile) |
+| 7 | Set `total_cost_minor`, `success_count`, `status = 'imported'`; audit `import.opening_stock` | |
+
+At 5,000 rows this is about 10,000 device and IMEI inserts in 20 chunked statements, which fits one transaction comfortably. The reconciliation in document 12 §7 compares the batch totals with the file.
 
 ## 9. Scheduled jobs (worker)
 

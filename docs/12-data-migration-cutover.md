@@ -29,7 +29,9 @@ Imports are run by the developer with the Owner, from an Owner-only import scree
 - Mobile numbers are normalised before checking: spaces and `( ) + . -` removed, a leading `880` replaced with `0`. A valid number matches `01[3-9]` followed by 8 digits.
 - Money is entered in taka with at most 2 decimals and stored as whole poisha.
 - Dates are `DD/MM/YYYY` or Excel dates, and may not be in the future.
-- Running the same file twice does not create duplicates: the second run reports every row as already present.
+- Running the same file twice does not create duplicates. Master-data files report every row as already present. An opening-stock file that was already imported is refused outright, because the system remembers the fingerprint of every imported file.
+- Limits: 5 MB and 5,000 data rows per file. A larger stock is split into several files; each is imported and reconciled on its own.
+- Every attempt, including dry runs and failures, is kept in the import history with its status, counts and error report.
 
 ## 3. Master data load
 
@@ -78,21 +80,23 @@ Loaded into `customers`. Rows without a valid mobile or an address are reported 
 
 ### 4.1 How it is recorded
 
-Stock on hand is entered as **one "opening stock" purchase per supplier**, so every phone has a supplier, a cost and a normal purchase history from the first day.
+Stock the shop already owns is loaded as an **opening-stock batch**. It is not a purchase: the shop did not buy these phones on go-live day and did not pay for them on that day, so the system records neither a purchase nor a payment.
 
 | Record | Value |
 |---|---|
-| `purchases` | One per supplier in the file. Bill number `OPENING-<go-live date>`. Purchase date = the stock-count date. Marked as an opening-stock purchase in its notes |
-| `purchase_lines` | One per phone, with the purchase rate and target price |
-| `devices`, `device_imeis` | One device per row, status In Stock, acquired on the purchase date, cost = purchase rate |
-| `device_events` | "Purchased / Received" for each device |
-| `payments`, `payment_allocations` | One Cash supplier payment per purchase for the full total, so the purchase is paid in full like any other |
-| `audit_log` | One entry for the import and one per purchase |
+| `import_batches` | One per file: batch number `OPN-…`, stock-count date, file fingerprint, row counts, total cost |
+| `devices`, `device_imeis` | One device per row: status In Stock, source "opening stock", linked to the batch, with its cost, target price, **its own acquisition date** and, when known, its supplier |
+| `device_events` | "Opening stock" for each device, dated on its acquisition date |
+| `purchases`, `purchase_lines`, `payments` | **None** |
+| `audit_log` | One entry for the import, plus one for each supplier or catalog item it created |
 
 Consequences the client should know:
 
-- Opening-stock purchases appear in the Purchase report and the Daily Payment Summary on the stock-count date, as Cash paid. They are identifiable by the `OPENING-` bill number and can be filtered out by date.
-- Stock age is counted from the acquisition date in the file. If the real purchase date of a phone is known, enter it so the Stock Aging report is meaningful; otherwise the stock-count date is used.
+- The Daily Payment Summary and the Purchase Report show only real purchases and real money. Opening stock appears in neither.
+- Stock value, Stock Summary and Stock Aging include opening stock from the first day, marked with its batch number.
+- Stock age is counted from the acquisition date in the file. Enter the real date a phone was bought so the Stock Aging report is meaningful; if it is left empty the stock-count date is used.
+- A phone loaded without a supplier cannot later be returned to a supplier through the system `[ASSUMED Q-25]`.
+- The cost of every phone must be given. The system does not estimate or invent a cost; a row without one is rejected `[ASSUMED Q-25]`.
 
 ### 4.2 Excel template
 
@@ -100,7 +104,7 @@ One sheet, `Stock`, one row per physical phone.
 
 | Column | Required | Rule |
 |---|---|---|
-| `supplier_name` | Yes | Must match a loaded supplier, ignoring case |
+| `supplier_name` | No `[ASSUMED Q-25]` | When given, must match a loaded supplier, ignoring case, or be accompanied by mobile and address. Leave empty only when the supplier is truly unknown |
 | `supplier_mobile` | Only for a new supplier | If the supplier is not yet loaded, mobile and address must be given and the supplier is created |
 | `supplier_address` | Only for a new supplier | |
 | `brand` | Yes | Created if new |
@@ -111,9 +115,9 @@ One sheet, `Stock`, one row per physical phone.
 | `region` | No | Needed only to tell apart variants that differ by region |
 | `imei_1` | Yes | Exactly 15 digits, valid Luhn check digit, entered as text |
 | `imei_2` | No `[ASSUMED Q-09]` | Same rule; must differ from `imei_1` |
-| `purchase_rate` | Yes | Greater than 0 |
+| `cost` | Yes | What the shop paid for this phone. Greater than 0, at most 2 decimals |
 | `target_price` | Yes | Greater than 0 |
-| `acquired_on` | No | Real purchase date; defaults to the stock-count date; not in the future |
+| `acquired_on` | No | The date the shop obtained this phone. May be any date up to the stock-count date. Defaults to the stock-count date |
 
 The template formats the IMEI columns as text so spreadsheets do not turn them into rounded numbers. The import rejects an IMEI that arrives in scientific notation.
 
@@ -130,15 +134,19 @@ Errors (block the import):
 | Supplier not found and no mobile or address given | The supplier name |
 | New supplier's mobile invalid or already used by another supplier | The mobile |
 | Supplier, brand, model or variant exists but is inactive | Which record |
-| Purchase rate or target price not a positive amount | The value found |
-| Date invalid or in the future | The value found |
+| Cost missing, or cost or target price not a positive amount with at most 2 decimals | The value found |
+| Acquisition date invalid, in the future, or after the stock-count date | The value found |
+| File larger than 5 MB or more than 5,000 rows | The limit |
+| File already imported | The earlier batch number and date |
 
 Warnings (shown, do not block):
 
 | Check | Why |
 |---|---|
-| Target price below purchase rate | Likely a typing error |
-| Purchase rate more than 5 times, or less than a fifth of, the median for the same variant | Likely a missing or extra digit |
+| Target price below cost | Likely a typing error |
+| Cost more than 5 times, or less than a fifth of, the median for the same variant | Likely a missing or extra digit |
+| Supplier left empty | The phone cannot be returned to a supplier later |
+| Acquisition date left empty | Stock age will count from the stock-count date |
 | A new brand, model or variant will be created | So misspellings are noticed before they become catalog entries |
 | Model name differs from an existing one only by spacing or punctuation | Possible duplicate |
 
@@ -147,7 +155,7 @@ Warnings (shown, do not block):
 The dry run ends with a summary the Owner signs off before import:
 
 - Rows read, rows valid, errors, warnings
-- Phones per supplier and total cost per supplier
+- Phones per supplier and total cost per supplier, with "no supplier" as its own line
 - Phones per brand and model
 - New suppliers, brands, models and variants that will be created
 - Total phones and total stock cost value
@@ -228,10 +236,11 @@ All checks must pass before sign-off. Counts come from the Stock Summary report 
 |---|---|
 | Devices In Stock | Equals valid rows in the file and the physical count |
 | `device_imeis` rows | Equals the number of IMEI 1 values plus IMEI 2 values in the file |
-| Total stock cost value (Stock Summary) | Equals the sum of `purchase_rate` in the file, to the poisha |
+| Total stock cost value (Stock Summary) | Equals the sum of `cost` in the file and the batch's recorded total, to the poisha |
 | Total target price | Equals the sum of `target_price` in the file |
-| Opening-stock purchases | One per supplier in the file; each total equals that supplier's rows |
-| Supplier payments | One per opening-stock purchase, Cash, equal to the purchase total |
+| Opening-stock batch | One per file; its device count and total cost equal the file |
+| Acquisition dates | Oldest and newest date in Stock Aging match the file |
+| Purchases and payments | None were created: the Purchase Report and Daily Payment Summary are empty |
 | Phones per model | Matches the dry-run summary |
 | Suppliers, brands, models, variants created | Match the dry-run summary |
 | Customers loaded | Equals valid rows in the customer file |
@@ -251,7 +260,7 @@ The signed record lists each figure, who checked it and when. It is kept with th
 | Day 0, system unusable | Fault that cannot be fixed within 1 hour | Switch to paper invoices. When the system is back, enter the paper sales the same day so the sale date is correct. Sales cannot be backdated |
 | Days 1–14, serious fault | Wrong totals, lost data, or repeated outages | Decide with the client: fix forward, or stop using the system. If stopped, export the Sales, Purchase and Stock Summary reports to Excel so no trading record is lost, and trade on paper until a new date is set |
 
-A phone imported by mistake, or with a wrong cost, is corrected after go-live by a stock adjustment or supplier return, in the same way as any purchase error `[ASSUMED Q-24]`. Before the first sale it is simpler to restore the snapshot and import a corrected file.
+A phone imported by mistake, or with a wrong cost, is corrected after go-live by a stock adjustment (write-off), or by a supplier return when it has a supplier `[ASSUMED Q-24]`. Before the first sale it is simpler to restore the snapshot and import a corrected file.
 
 ## 9. Responsibilities
 

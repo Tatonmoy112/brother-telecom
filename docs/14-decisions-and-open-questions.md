@@ -52,6 +52,17 @@ Status values: **Open** (default in use), **Answered**, **Default accepted**.
 | Q-21 | Who owns the hosting account and domain, and what is the monthly budget? | Determines hosting choices | Client-owned accounts; one small server plus managed database | 11 | Open |
 | Q-22 | Is the interface English only? | Bangla would need translation of every screen and invoice | English only, as the demo | 02, 04 | Open |
 
+### Raised by the design review of 2026-11-30
+
+| Q | Question | Why it matters | Default in use | Affects | Status |
+|---|---|---|---|---|---|
+| Q-25 | For phones already in stock at go-live, what if the original supplier or the cost is not known? | Opening stock is loaded with each phone's real cost and supplier. A made-up cost would make profit figures wrong for as long as the phone is in stock | Cost is required for every phone (the Owner's best documented figure). Supplier may be left empty; such a phone cannot be returned to a supplier through the system | 03, 06, 12 | Open |
+| Q-26 | When a customer asks for their personal details to be removed, what must happen, and how long must invoices be kept? | Invoices must stay reprintable, so the invoice copy of the customer's details cannot be removed without changing the invoice | The customer record is redacted (address, email and notes cleared, record made inactive). Issued invoices, audit history and existing backups keep their copies | 03, 06, 09 | Open |
+| Q-27 | When a phone is returned, may either of its IMEIs be used to confirm it is the right phone? | Staff may read IMEI 2 from a dual-SIM phone | Yes, either recorded IMEI is accepted, and the system records which one was used | 03, 06, 08 | Open |
+| Q-28 | Can two customers share one mobile number (for example family members)? | The system identifies a customer by mobile number. Allowing sharing changes how a customer is found at the counter | No. One customer per mobile number | 03, 06 | Open |
+| Q-29 | After an internet or system outage, may the Owner enter the sales that were written on paper, with the date they really happened? | Sales are otherwise always dated today, so paper sales from yesterday could not be recorded correctly | Yes. Owner only, up to 7 days back, with the paper invoice number and a reason, recorded in the audit history | 03, 07, 08, 11 | Open |
+| Q-30 | After go-live, who owns the hosting and domain accounts, who receives alerts, who checks backups, who handles incidents, and what are the warranty and support terms? | Without named owners, a failure at night has nobody responsible | Client owns the accounts and pays hosting; the developer receives alerts and handles incidents during an agreed warranty period; terms are written into the contract | 11, 13 | Open |
+
 ## Part B. Confirmed decisions
 
 | # | Decision | Source | Date |

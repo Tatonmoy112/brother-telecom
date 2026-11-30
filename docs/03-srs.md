@@ -28,7 +28,7 @@ This document specifies exactly what the system must do. It is the home of every
 | FR-GEN-013 | Every transaction is all-or-nothing: if any rule fails, nothing is saved |
 | FR-GEN-014 | Every record stores who created it and the exact time |
 | FR-GEN-015 | Lists are paged and sortable on the server. Default page size 25 |
-| FR-GEN-016 | **Δ C-06** Every document and master record has a human-readable code with its own prefix: `SUP-`, `CUS-`, `DEV-`, `PUR-`, `PAY-`, `RET-`, `SR-`, `ADJ-`, `VER-`. Invoices use the configured prefix. A device code can never be mistaken for an invoice number |
+| FR-GEN-016 | **Δ C-06** Every document and master record has a human-readable code with its own prefix: `SUP-`, `CUS-`, `DEV-`, `PUR-`, `PAY-`, `RET-`, `SR-`, `ADJ-`, `VER-`, `OPN-`. Invoices use the configured prefix. A device code can never be mistaken for an invoice number |
 
 ## 3. Access (`AUTH`)
 
@@ -63,7 +63,7 @@ User fields:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> InStock: Purchase
+    [*] --> InStock: Purchase or opening-stock import
     InStock --> Sold: Sale
     Sold --> InStock: Sale cancelled
     Sold --> Quarantined: Customer return
@@ -194,7 +194,7 @@ Phone rows (one per physical device, at least one):
 
 | ID | Requirement |
 |---|---|
-| FR-PUR-013 | A user with `inventory.adjust` can return a device that is In Stock or Quarantined to its original supplier |
+| FR-PUR-013 | A user with `inventory.adjust` can return a device that is In Stock or Quarantined to its original supplier. A device loaded as opening stock without a supplier cannot be returned to a supplier (`SUPPLIER_UNKNOWN`) |
 | FR-PUR-014 | On save: a supplier return with an `SR-` number (settlement Refund); a supplier refund payment allocated to it; device status Returned to Supplier; a "Returned to supplier" event |
 | FR-PUR-015 | **Δ C-10** If the refund is less than the device cost, the difference is recorded as a stock loss on the return date `[ASSUMED Q-04]` |
 
@@ -207,7 +207,7 @@ Phone rows (one per physical device, at least one):
 | FR-INV-007 | Stock overview tab: one row per model with matching units, suppliers (`cost.view`), variants, stock value (`cost.view`), badge Low stock / Available, link to that model's devices |
 | FR-INV-008 | Filters for both tabs: search (model, IMEI, device code); Status (default In Stock); Supplier (`cost.view`); Brand; Region; ROM; Colour; received date range. CSV export of the filtered list |
 | FR-INV-009 | Model stock screen: the device table for one model with an added Variant filter, plus Supplier breakdown (`cost.view`) and Variant breakdown; clicking a breakdown row filters the table |
-| FR-INV-010 | Device details: device code, IMEI 1, IMEI 2, brand, model, ROM / RAM, colour / region, model code, condition, warranty, target price, received date and age; with `cost.view` also supplier, purchase, acquisition cost and internal notes; timeline of events; linked sales (selling price; gross profit with `cost.view`) |
+| FR-INV-010 | Device details: device code, IMEI 1, IMEI 2, brand, model, ROM / RAM, colour / region, model code, condition, warranty, target price, received date and age; with `cost.view` also supplier, the purchase or opening-stock batch it came from, acquisition cost and internal notes; timeline of events; linked sales (selling price; gross profit with `cost.view`) |
 | FR-INV-011 | Age in days = today − acquired date |
 | FR-INV-012 | A model is low stock when its count of In Stock devices ≤ the low-stock threshold |
 | FR-INV-013 | Global IMEI search: from 3 typed digits, match any part of IMEI 1 or IMEI 2 across all statuses the user may see; up to 7 results; selecting one opens device details |
@@ -429,8 +429,14 @@ Used at go-live and afterwards for bulk loading. The file formats and the cutove
 | FR-MIG-001 | The Owner can import suppliers, catalog (brand, model, variant) and customers from CSV, and opening stock from an Excel template |
 | FR-MIG-002 | Every import has a dry run that applies all the rules of the matching screen (FR-SUP, FR-CAT, FR-CUS, FR-PUR) and returns a row-by-row error report without saving anything |
 | FR-MIG-003 | A real import is all-or-nothing per file: if any row fails, nothing is saved (`IMPORT_INVALID`) |
-| FR-MIG-004 | Opening stock is saved as one purchase per supplier with bill number `OPENING-<date>`, following every purchase rule including IMEI uniqueness |
-| FR-MIG-005 | Each import is audited with the file name, row count and user |
+| FR-MIG-004 | Opening stock is recorded as an **opening-stock batch**, not as a purchase. It creates devices that are In Stock with their cost, target price and original acquisition date. It creates no purchase and **no payment**, so reports of money paid are unaffected |
+| FR-MIG-005 | Each import is audited with the file name, file fingerprint, row count and user |
+| FR-MIG-006 | Each opening-stock row carries: brand, model, ROM, RAM, colour, optional region, IMEI 1, optional IMEI 2, acquisition cost (required, > 0), target price (required, > 0), acquisition date (optional; defaults to the stock-count date; may be earlier than it; not in the future) and supplier (optional `[ASSUMED Q-25]`). Every IMEI rule of FR-PUR-004 applies |
+| FR-MIG-007 | The system never invents a cost. A row without a cost is an error |
+| FR-MIG-008 | A file is identified by the fingerprint (SHA-256) of its content. A file that was already imported successfully is refused (`IMPORT_DUPLICATE`), so repeating an import cannot create stock twice |
+| FR-MIG-009 | Limits: file size 5 MB; 5,000 data rows per file. A larger stock is loaded as several files. Each file is saved in one transaction |
+| FR-MIG-010 | Each import batch records its status (validated, imported, failed), start and end time, and counts of rows saved, errors and warnings. The error report of a failed run can be downloaded again |
+| FR-MIG-011 | Opening-stock devices appear in stock reports with source "Opening stock" and their batch number. They do not appear in the Purchase Report or the Daily Payment Summary |
 
 ## 13. Calculations
 
@@ -494,7 +500,7 @@ All reports need `reports.view`. Common features:
 
 | ID | Report | Rows | Columns | Filters | Headline |
 |---|---|---|---|---|---|
-| FR-RPT-005 | Stock Summary | In Stock and Quarantined devices | Model / variant, Supplier, IMEI, Acquired, Age (days), Status, Acquisition cost, Target price | Acquired date, product, supplier, status | Σ acquisition cost |
+| FR-RPT-005 | Stock Summary | In Stock and Quarantined devices | Model / variant, Supplier, Source (purchase or opening-stock batch number), IMEI, Acquired, Age (days), Status, Acquisition cost, Target price | Acquired date, product, supplier, status | Σ acquisition cost |
 | FR-RPT-006 | Stock Aging | In Stock devices | As above with Age band in place of Status | Acquired date, product, supplier | Σ acquisition cost |
 | FR-RPT-007 | Purchase Report | Purchases | Purchase, Date, Supplier, Units, Total, Paid, Refunds | Date, supplier, product | Σ Total |
 | FR-RPT-008 | Sales Report | Financial events (§13.3) | Event date, Invoice, Customer, Product, IMEI, Event, Method **Δ C-16**, Net revenue, Below target flag `[ASSUMED Q-06]` | Date, product, supplier, method | Σ net revenue |
@@ -561,6 +567,9 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `INVOICE_NUMBER_IN_USE` | 409 | Invoice number already exists. Choose a higher number. |
 | `SETTINGS_INVALID` | 422 | (field-level messages, e.g. "Use a valid stock threshold and three increasing age boundaries.") |
 | `IMPORT_INVALID` | 422 | The file has errors. Download the error report, correct the rows and try again. |
+| `IMPORT_DUPLICATE` | 409 | This file has already been imported. |
+| `IMPORT_TOO_LARGE` | 413 | The file is too large. Split it into files of at most 5,000 rows. |
+| `SUPPLIER_UNKNOWN` | 409 | This device has no recorded supplier and cannot be returned to one. |
 | `ACCOUNT_LOCKED` | 423 | This account is temporarily locked. Try again later or ask the owner. |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | Choose a new password to continue. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | This request cannot be processed. Reload the page and try again. |
