@@ -1177,6 +1177,35 @@ paths:
               schema: { $ref: "#/components/schemas/Resource" }
         default:
           $ref: "#/components/responses/Problem"
+  "/variants/{id}/target-price":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_cat_11
+      summary: "Set one target price for every unsold phone of the variant; returns the number changed"
+      tags: ["Catalog"]
+      x-api-id: API-CAT-11
+      x-permission: "inventory.adjust"
+      x-step-up: true
+      x-requirements: "FR-INV-028 to 030"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TargetPriceRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
   "/devices":
     get:
       operationId: api_inv_01
@@ -1510,6 +1539,64 @@ paths:
               schema: { $ref: "#/components/schemas/ListResponse" }
         default:
           $ref: "#/components/responses/Problem"
+  "/devices/{id}/corrections":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_inv_17
+      summary: "Correct the IMEI, IMEI 2 or variant of a phone that has never been sold"
+      tags: ["Inventory"]
+      x-api-id: API-INV-17
+      x-permission: "inventory.adjust"
+      x-step-up: true
+      x-requirements: "FR-INV-023 to 026"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceCorrectionRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/devices/{id}/target-price":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_inv_18
+      summary: "Change the target price of one unsold phone"
+      tags: ["Inventory"]
+      x-api-id: API-INV-18
+      x-permission: "inventory.adjust"
+      x-step-up: true
+      x-requirements: "FR-INV-027, 029, 030"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TargetPriceRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
   "/purchases":
     get:
       operationId: api_pur_01
@@ -1612,6 +1699,64 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/SupplierReturnRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/purchases/{id}/void":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_pur_06
+      summary: "Void a purchase on the day it was entered; body { \"reason\" }"
+      tags: ["Purchases"]
+      x-api-id: API-PUR-06
+      x-permission: "inventory.adjust"
+      x-step-up: true
+      x-requirements: "FR-PUR-021 to 023"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoidRequest" }
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
+  "/supplier-returns/{id}/void":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_pur_07
+      summary: "Void a supplier return on the day it was entered; body { \"reason\" }"
+      tags: ["Purchases"]
+      x-api-id: API-PUR-07
+      x-permission: "inventory.adjust"
+      x-step-up: true
+      x-requirements: "FR-PUR-024, 025"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoidRequest" }
       responses:
         "201":
           description: Success
@@ -1898,7 +2043,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/VoidReturnRequest" }
+            schema: { $ref: "#/components/schemas/VoidRequest" }
       responses:
         "201":
           description: Success
@@ -2553,12 +2698,29 @@ components:
             customerPaysMinor: { $ref: "#/components/schemas/Money" }
             shopPaysMinor: { $ref: "#/components/schemas/Money" }
         invoice: { $ref: "#/components/schemas/InvoiceDocument" }
-    VoidReturnRequest:
+    VoidRequest:
+      description: Same-day void of a customer return, a purchase or a supplier return.
       type: object
       additionalProperties: false
       required: [reason]
       properties:
         reason: { type: string, minLength: 1, maxLength: 300 }
+    DeviceCorrectionRequest:
+      description: At least one of imei1, imei2 and variantId must differ from the stored value. imei2 null removes the second IMEI.
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        imei1: { type: string, pattern: "^[0-9]{15}$" }
+        imei2: { type: [string, "null"], pattern: "^[0-9]{15}$" }
+        variantId: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+    TargetPriceRequest:
+      type: object
+      additionalProperties: false
+      required: [targetPriceMinor]
+      properties:
+        targetPriceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
     CancelSaleRequest:
       type: object
       additionalProperties: false

@@ -102,6 +102,9 @@ While turning the demo into a real system we changed these things. Most make the
 | C-31 | The Owner signs in with a password and a 6-digit code from a phone app, is signed out after 30 minutes without use, and is asked for the password again before refunds, stock changes, exports and settings |
 | C-32 | The invoice preview is marked "not a receipt" and cannot be printed. Only a saved sale gives a printable invoice |
 | C-34 | If a return was entered wrongly (for example the wrong amount), the Owner can undo it the same day and enter it again. After that day it cannot be undone |
+| C-35 | If a purchase or a return to a supplier was entered wrongly (for example a wrong price), the Owner can undo it the same day and enter it again |
+| C-36 | If a phone's IMEI or model was typed wrongly, the Owner can correct it as long as the phone has not been sold |
+| C-37 | The Owner can change the target price of phones in stock when prices change. Phones already sold are not affected |
 
 **New in reports**
 

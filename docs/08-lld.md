@@ -92,6 +92,7 @@ Unique constraints and their error codes. The names are those of document 06 and
 | `sale_lines_open_device_uq` | `DEVICE_NOT_AVAILABLE` |
 | `sales_approval_uq` | `APPROVAL_INVALID` |
 | `sales_exchange_of_return_uq` | `LINE_NOT_RETURNABLE` |
+| `supplier_returns_device_uq` | `INVALID_DEVICE_STATE` |
 | `customer_returns_sale_line_uq` | `LINE_NOT_RETURNABLE` |
 | `import_batches_imported_file_uq` | `IMPORT_DUPLICATE` |
 | `users_login_uq` | `LOGIN_EXISTS` |
@@ -156,12 +157,45 @@ Replaces demo case `supplierReturn`.
 | 1 | `Inventory.lockDevices([id])`; load its supplier and, if it has one, its purchase. A device with no supplier is refused | `NOT_FOUND`, `SUPPLIER_UNKNOWN` |
 | 2 | Status must be `in_stock` or `quarantined` | `INVALID_DEVICE_STATE` |
 | 3 | `assertDateAllowed(returnedOn, …, device.last_event_on)`; reason not blank; `0 < amount ≤ device.cost_minor` | `DATE_*`, `REFUND_EXCEEDS_COST` |
-| 4 | `Numbering.next('supplier_return')`; insert `supplier_returns` (`cost_minor` = device cost, settlement `refund`) | |
+| 4 | `Numbering.next('supplier_return')`; insert `supplier_returns` (`cost_minor` = device cost, settlement `refund`, `from_status` = the device's status now) | |
 | 5 | `Inventory.transition(device, 'supplier_return', returnedOn, ref)` | |
 | 6 | `Payments.record({kind: 'supplier_refund', party: supplier, amount, paidOn: returnedOn, target: supplierReturn})` | |
 | 7 | Audit `supplier_return.create` with reason | |
 
 The stock loss (FR-PUR-015) needs no extra write: `supplier_returns.loss_minor` is a generated column read by `v_stock_losses`.
+
+### 2.3 `PurchasingService.void` — API-PUR-06
+
+New in production (C-35). Undoes a purchase on the day it was entered, so a wrong cost, supplier or phone list can be corrected by entering the purchase again.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 0 | Guard: `inventory.adjust`, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
+| 1 | Lock the `purchases` row (the command's one existing row). Not voided; the business date of its `created_at` in Asia/Dhaka equals today | `NOT_FOUND`, `PURCHASE_NOT_VOIDABLE` |
+| 2 | `Inventory.lockDevices(all devices of the purchase)`. Each must be `in_stock` with `version = 1`: nothing has happened to it since it was received | `PURCHASE_NOT_VOIDABLE` (naming the phones) |
+| 3 | Reason not blank | `VALIDATION_FAILED` |
+| 4 | `UPDATE purchases SET voided_at = now(), voided_by, void_reason WHERE id = $1 AND voided_at IS NULL`; one row required | |
+| 5 | For each device: `Inventory.transition(device, 'purchase_voided', purchased_on, ref)` → `voided`; `UPDATE device_imeis SET released_at = now() WHERE device_id = ANY($1) AND released_at IS NULL` | |
+| 6 | `Payments.record({kind: 'purchase_payment_reversal', party: supplier, amount: total, paidOn: purchased_on, target: purchase})` | |
+| 7 | Audit `purchase.void` with the reason and `after: {purchaseNo, total, deviceCount}` | |
+
+A supplier or catalog item created inline with the purchase stays; it is master data and may be deactivated separately.
+
+### 2.4 `PurchasingService.voidReturn` — API-PUR-07
+
+New in production (C-35). Undoes a supplier return on the day it was entered.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 0 | Guard: `inventory.adjust`, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
+| 1 | Read the return to learn its device; `Inventory.lockDevices([device])`; read the return again. It must not be voided, must have been entered today, and the device must be `returned_to_supplier` with this return's event as its latest | `NOT_FOUND`, `SUPPLIER_RETURN_NOT_VOIDABLE` |
+| 2 | Reason not blank | `VALIDATION_FAILED` |
+| 3 | `UPDATE supplier_returns SET voided_at = now(), … WHERE id = $1 AND voided_at IS NULL`; one row required | `SUPPLIER_RETURN_NOT_VOIDABLE` |
+| 4 | `Inventory.transition(device, 'supplier_return_voided', returned_on, ref)` → the return's `from_status` | |
+| 5 | `Payments.record({kind: 'supplier_refund_reversal', party: supplier, amount: the refund, paidOn: returned_on, target: supplierReturn})` | |
+| 6 | Audit `supplier_return.void` with the reason | |
+
+The stock loss of a return below cost needs no write: `v_stock_losses` leaves out voided returns. `returnDevice` (§2.2) stores the device's status before the return in `supplier_returns.from_status`.
 
 ## 3. Sales
 
@@ -332,7 +366,7 @@ New in production (C-34). Undoes a return on the day it was entered, so that a m
 | 5 | `UPDATE customer_returns SET voided_at = now(), voided_by, void_reason WHERE id = $1 AND voided_at IS NULL`; one row required | `RETURN_NOT_VOIDABLE` |
 | 6 | Reopen the sale line (`closed_at` and `closed_reason` to null); `setStatus(original sale, saleStatusAfter(lines))` | |
 | 7 | `Inventory.transition(returned device, 'return_voided', return.returned_on, ref)` → `sold`. The event carries the return's own date, so the phone's latest date does not move forward and the return can be entered again with the right date | |
-| 8 | If Cash was refunded on the return: `Payments.record({kind: 'refund_reversal', party: customer, amount: that refund, paidOn: the refund's date, target: customerReturn})`. The refund and its reversal fall on the same day, so that day's Cash total is what it was before the mistake | |
+| 8 | If Cash was refunded on the return: `Payments.record({kind: 'customer_refund_reversal', party: customer, amount: that refund, paidOn: the refund's date, target: customerReturn})`. The refund and its reversal fall on the same day, so that day's Cash total is what it was before the mistake | |
 | 9 | Exchange only, the replacement sale is withdrawn: insert `sale_cancellations` for it (`cancelled_on` = today, reason "Exchange voided: " + the reason, `refunded_minor` = the Cash received on it); close its lines as `cancelled`; status `cancelled`; each replacement device `Inventory.transition(device, 'sale_cancelled', today, ref)` → `in_stock`; if Cash was received, `Payments.record({kind: 'customer_refund', amount: that Cash, paidOn: today, target: cancellation})` | |
 | 10 | Audit `customer_return.void` with the reason and `after: {returnNo, invoiceNo, value, refundReversed, replacementInvoiceNo}` | |
 
@@ -360,8 +394,8 @@ Replaces demo case `adjust`.
 | Method | Steps |
 |---|---|
 | `start` | Insert `stock_verifications` with a `VER-` number |
-| `setScans(id, imeis)` | Lock the `stock_verifications` row (`FOR UPDATE`); it must still be open. Split and de-duplicate input; delete and re-insert the session's scan rows: for each IMEI look up `device_imeis`; result `matched` if the device is `in_stock`, `unexpected` if it exists in another status (store that status), `not_registered` otherwise. Return counts (matched counts distinct devices, so a phone scanned by both IMEIs counts once), the missing list (in-stock devices with no matched scan) and the unexpected list |
-| `close(id)` | Lock the row; it must still be open. Store the missing devices as rows with result `missing`; fill the four counts; set `closed_at`; audit `verification.close`. A closed session is read-only |
+| `setScans(id, imeis)` | Lock the `stock_verifications` row (`FOR UPDATE`); it must still be open. Split and de-duplicate input (at most 20,000 IMEIs); delete and re-insert the session's scan rows: for each IMEI look up `device_imeis`; result `matched` if the device is `in_stock`, `unexpected` if it exists in another status (store that status), `not_registered` otherwise. A device with any event created after the session's `started_at` is `changed` instead, whatever its status: it was sold, bought, returned or adjusted during the count, so it is neither missing nor unexpected. Return counts (matched counts distinct devices, so a phone scanned by both IMEIs counts once), the missing list (in-stock devices with no matched scan) and the unexpected list |
+| `close(id)` | Lock the row; it must still be open. Store the missing devices as rows with result `missing` (In Stock devices with no matched scan and no event since the start); fill the five counts; set `closed_at`; audit `verification.close`. A closed session is read-only |
 
 No method touches `devices`.
 
@@ -375,6 +409,33 @@ No method touches `devices`.
 | IMEI search (API-INV-02) | A full 15-digit input uses `WHERE imei = $1` (unique index). A shorter input uses `WHERE imei LIKE '%' \|\| $1 \|\| '%' LIMIT 7` (trigram GIN index). Both are joined to device and variant and match either slot. Input must be 3–15 digits. Hidden statuses excluded for users without `cost.view` |
 | Sellable options (API-INV-08) | `SELECT DISTINCT <next level>` over in-stock devices matching the chosen levels, excluding the IDs in `exclude`. At the last level returns `deviceId`, IMEI 1 and target price |
 | Stock overview (API-INV-06) | `GROUP BY model` over devices matching the filters; `low` flag from `count(*) filter (where status = 'in_stock') <= low_stock_threshold` |
+
+### 4.4 `InventoryService.correct` — API-INV-17
+
+New in production (C-36). Corrects what was recorded about a phone that has never been sold.
+
+| Step | Detail | Errors |
+|---|---|---|
+| 0 | Guard: `inventory.adjust`, step-up. Idempotency | `FORBIDDEN`, `STEP_UP_REQUIRED` |
+| 1 | `lockDevices([id])`. Status `in_stock` or `quarantined`; no `sale_lines` row exists for the device, open or closed | `NOT_FOUND`, `DEVICE_NOT_CORRECTABLE` |
+| 2 | At least one of `imei1`, `imei2`, `variantId` differs from the stored value; reason not blank. Each new IMEI passes `isValidImei`; the two IMEIs differ; IMEI 1 cannot be removed, IMEI 2 can (`null`) | `VALIDATION_FAILED`, `IMEI_INVALID` |
+| 3 | New variant, if given: it, its model and its brand are active | `CATALOG_INACTIVE` |
+| 4 | For each changed slot: release the row in force (`UPDATE device_imeis SET released_at = now() WHERE device_id = $1 AND slot = $2 AND released_at IS NULL`), then insert the new row | `IMEI_EXISTS` (unique index) |
+| 5 | `UPDATE devices SET variant_id = …, version = version + 1 RETURNING version`; insert a `device_events` row of type `corrected` (status unchanged, `event_on` = the device's `last_event_on`, `ref_type` `correction`) | |
+| 6 | Audit `device.correct` with the reason, `before` and `after` limited to the changed fields | |
+
+Cost, supplier, target price at purchase and acquired date are not touched. Every lookup by IMEI in this document reads rows in force (`released_at IS NULL`), so the old number no longer finds the phone and may be recorded on another one.
+
+### 4.5 Target price — API-INV-18, API-CAT-11
+
+New in production (C-37).
+
+| Method | Steps |
+|---|---|
+| `setTargetPrice(deviceId, price)` | Guard `inventory.adjust`, step-up, idempotency. `lockDevices([id])`; status `in_stock` or `quarantined` (`INVALID_DEVICE_STATE`); price ≥ 1; `UPDATE devices SET target_price_minor` (no status event, no version change); audit `device.target_price` with old and new price |
+| `setVariantTargetPrice(variantId, price)` | Same guards. Select the IDs of the variant's devices that are `in_stock` or `quarantined`; `lockDevices` on them in ID order; re-check status under the lock and skip any that has just been sold; one `UPDATE` for the rest; one audit entry `variant.target_price` with the new price, the count and, per device, the old price. Returns the number changed. At most 2,000 devices in one command |
+
+A sale stores the target price it read under its own device lock (§3.1 step 7), so a price change that commits after a sale never alters that sale's below-target flag or price-limit check.
 
 ## 5. Master data
 
@@ -394,7 +455,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | `Parties.saveSupplier` | Name, mobile, address required |
 | `Parties.saveCustomer` | Name, mobile, address required; email format; changing `isActive` needs role Owner. Saving a redacted customer with an address clears `redacted_at` and `redaction_reason` (Owner only) |
 | `Parties.redactCustomer` | Owner only; reason required. One `UPDATE` with the usual `version` condition: address `''`, email null, notes `''`, `is_active = false`, `redacted_at = now()`, `redaction_reason = $reason`, `version = version + 1`, `updated_at`, `updated_by`. Audit `customer.redact` with `after: {fields: ['address', 'email', 'notes'], reason}` and no `before` values |
-| `Catalog.saveBrand / saveModel / saveVariant` | ROM, RAM, colour required for a variant |
+| `Catalog.saveBrand / saveModel / saveVariant` | ROM, RAM, colour required for a variant. Changing a variant's ROM, RAM, colour or region when any device references it needs step-up; the read endpoint returns the number of unsold and sold devices so the dialog can state what the edit will rename |
 | `Settings.updateBusiness` | `logoFileId` must reference an image file |
 | `Settings.updateInvoicing` | Prefix pattern (upper-case letters, digits, hyphen; at most 10); staff price limit 0 to 100; `nextInvoiceNumber`: lock the `invoice` counter row, then check `SELECT max(invoice_seq) FROM sales WHERE invoice_prefix = $newPrefix` (unique index) is below the new next number; otherwise `INVOICE_NUMBER_IN_USE`. The audit entry `settings.invoicing` records the old and new prefix and number; it marks the start of a new run for R-08 |
 | `Settings.updateInventory` | Threshold ≥ 0; three increasing positive boundaries; suggestion lists replaced as a whole (delete and insert in the same transaction) |
@@ -456,7 +517,7 @@ Each report is one SQL statement for the page and one for the totals, both built
 | Report | Source | Notes |
 |---|---|---|
 | Stock Summary, Stock Aging | `v_stock_summary` | Age = `$today − acquired_on`, where `$today` is the business date passed in from `Clock`; the band is computed in SQL from the three `business_settings.aging_days_*` columns |
-| Purchase Report | `purchases` + `v_purchase_settlement` | Product filter: `EXISTS` on `purchase_lines` |
+| Purchase Report | `purchases` + `v_purchase_settlement` | Product filter: `EXISTS` on the purchase's devices (the variant is held on the device). Voided purchases are listed, marked, with total 0 |
 | Sales Report, Gross Profit | `v_financial_events` joined to sale, customer, variant, model | Below-target flag: `kind = 'sale' AND amount < target_price snapshot`. Stock losses card: `SUM(loss_minor)` from `v_stock_losses` for the date range |
 | Daily Payment Summary | `payments` | Second query: `GROUP BY paid_on, direction` for the totals block |
 | Dashboard | `v_financial_events`, `devices`, `purchases`, `suppliers` | One endpoint running its queries one after another in one `Db.snapshot` (a connection runs one statement at a time) |

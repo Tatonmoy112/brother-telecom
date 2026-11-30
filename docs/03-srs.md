@@ -89,12 +89,16 @@ stateDiagram-v2
     WrittenOff --> Quarantined: Recover
     InStock --> ReturnedToSupplier: Supplier return
     Quarantined --> ReturnedToSupplier: Supplier return
+    ReturnedToSupplier --> InStock: Supplier return voided the same day
+    ReturnedToSupplier --> Quarantined: Supplier return voided the same day
+    InStock --> Voided: Purchase voided the same day
     ReturnedToSupplier --> [*]
+    Voided --> [*]
 ```
 
 | ID | Requirement |
 |---|---|
-| FR-INV-001 | A device is in exactly one of: `In Stock`, `Sold`, `Quarantined`, `Written Off`, `Returned to Supplier` |
+| FR-INV-001 | A device is in exactly one of: `In Stock`, `Sold`, `Quarantined`, `Written Off`, `Returned to Supplier`, `Voided`. Voided means the purchase the phone came from was voided on the day it was entered (§7.4): the phone counts in no figure and is shown only to the Owner |
 | FR-INV-002 | Only the transitions in the diagram are allowed. Any other is refused (`INVALID_DEVICE_STATE`) |
 | FR-INV-003 | Every transition adds a device event: date, type, the document that caused it, from-status, to-status, user |
 | FR-INV-004 | The same device may be sold more than once over time (sold, returned, released, sold again). Each sale line keeps its own snapshot |
@@ -146,6 +150,7 @@ stateDiagram-v2
 | FR-CAT-004 | Products screen: tabs Product models (card grid: image, status, brand, variant count, available count), Brands, Variants; search; brand filter; "Show inactive" |
 | FR-CAT-005 | Model detail: Available units; Available stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ C-18** (the demo counted devices currently Sold); variant table |
 | FR-CAT-006 | An inactive brand, model or variant cannot be used on a new purchase. Existing stock of an inactive variant can still be sold |
+| FR-CAT-008 | Changing the ROM, RAM, colour or region of a variant that already has phones renames every one of them, sold or not, in lists and future reports (printed invoices keep what they showed). The edit therefore needs step-up, and the dialog states how many unsold and sold phones it affects. To move one wrongly recorded phone to another variant, use the correction of §8.3 instead |
 | FR-CAT-007 | Suggestion lists for ROM, RAM, colour and region come from settings plus values already used on variants. Typing a value not on the list is allowed |
 
 ## 7. Purchases (`PUR`)
@@ -188,7 +193,7 @@ Phone rows (one per physical device, at least one):
 | FR-PUR-007 | The purchase is paid in full in Cash at entry: one supplier payment equal to the total, dated the purchase date, allocated to this purchase |
 | FR-PUR-008 | On save, in one transaction: any new supplier and catalog items; the purchase with a `PUR-` number; one purchase line and one device per row (status In Stock, condition New, acquired = purchase date); a "Purchased / Received" device event per device; the supplier payment; audit entries |
 | FR-PUR-009 | The form shows a running summary: phone count, "Paid in Cash", purchase total. After saving, the user is taken to the purchase detail |
-| FR-PUR-010 | A posted purchase cannot be edited or deleted |
+| FR-PUR-010 | A posted purchase cannot be edited or deleted. **Δ C-35** It can be voided as a whole on the day it was entered (§7.4), and the details of a phone on it can be corrected (§8.3) |
 | FR-PUR-016 | **Δ C-27** The New purchase page has a "Scan IMEI" field above the phone boxes, focused when the page opens. Each IMEI scanned (or typed and confirmed with Enter) opens a new "Phone N" box, as "Add phone" does, with that IMEI stored in the box's IMEI field. Focus then returns to the scan field |
 | FR-PUR-017 | At the moment of scanning the IMEI is checked: 15 digits and a valid check digit (`IMEI_INVALID`); not already in another box of this purchase; not already recorded in the system (`IMEI_EXISTS`, checked on the server at once). A failed scan opens no box and shows the reason beside the scan field. All checks run again when the purchase is saved |
 | FR-PUR-018 | A box opened by a scan has Brand, Model, ROM, RAM, Colour, Purchase rate and Target price empty. Each box after the first has a "Same as phone above" button that copies those seven values from the previous box. Nothing is copied unless the button is pressed |
@@ -215,6 +220,22 @@ Phone rows (one per physical device, at least one):
 | FR-PUR-013 | A user with `inventory.adjust` can return a device that is In Stock or Quarantined to its original supplier. A device loaded as opening stock without a supplier cannot be returned to a supplier (`SUPPLIER_UNKNOWN`) |
 | FR-PUR-014 | On save: a supplier return with an `SR-` number (settlement Refund); a supplier refund payment allocated to it; device status Returned to Supplier; a "Returned to supplier" event |
 | FR-PUR-015 | **Δ C-10** If the refund is less than the device cost, the difference is recorded as a stock loss on the return date |
+
+### 7.4 Voiding a purchase or a supplier return
+
+**Δ C-35.** A purchase or a supplier return entered by mistake can be undone on the same day and entered again. This is the only way to correct a wrong purchase rate, supplier or bill.
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| Reason | text 1–300 | Yes | |
+
+| ID | Requirement |
+|---|---|
+| FR-PUR-021 | A user with `inventory.adjust` can void a purchase, after step-up, only when: it was entered today; it is not already voided; and every phone on it is still In Stock with nothing recorded on it since it was received. Otherwise `PURCHASE_NOT_VOIDABLE`, naming the phones that prevent it |
+| FR-PUR-022 | On void of a purchase, in one transaction: the purchase is marked voided with the reason, the user and the time; every phone on it → Voided with a "Purchase voided" event; its IMEIs become free; the Cash payment is cancelled by a reversal entry of the same amount and date |
+| FR-PUR-023 | A voided purchase and its phones count in no stock figure, report total or supplier total. The purchase stays in purchase history and the audit history marked "Voided", for users with `cost.view`. The same bill number and the same IMEIs can be entered again |
+| FR-PUR-024 | A user with `inventory.adjust` can void a supplier return, after step-up, only when it was entered today, is not already voided, and nothing has been recorded on the phone since (`SUPPLIER_RETURN_NOT_VOIDABLE`) |
+| FR-PUR-025 | On void of a supplier return: the return is marked voided; the phone goes back to the status it had before the return (In Stock or Quarantined) with a "Supplier return voided" event; the refund is cancelled by a reversal entry of the same amount and date; any stock loss recorded for it is withdrawn |
 
 ## 8. Inventory (`INV`)
 
@@ -251,10 +272,39 @@ Phone rows (one per physical device, at least one):
 
 | ID | Requirement |
 |---|---|
-| FR-INV-019 | A user with `inventory.adjust` can start a verification and enter IMEIs by scanning or pasting (separated by spaces, new lines, commas or semicolons) |
-| FR-INV-020 | The screen shows: Expected (In Stock devices), Matched, Missing (expected but not scanned) and Unexpected (scanned but not In Stock, with their actual status or "Not registered") |
+| FR-INV-019 | A user with `inventory.adjust` can start a verification and enter IMEIs by scanning or pasting (separated by spaces, new lines, commas or semicolons), at most 20,000 in one session |
+| FR-INV-020 | The screen shows: Expected (In Stock devices), Matched, Missing (expected but not scanned) and Unexpected (scanned but not In Stock, with their actual status or "Not registered"), and **Changed during the count**: phones that were sold, bought, returned or adjusted after the count started. These are listed with what happened and are never shown as missing or unexpected, so a count taken while the shop is open gives no false alarms |
 | FR-INV-021 | **Δ C-22** The session can be saved with its scans and results, reopened and printed |
 | FR-INV-022 | Verification never changes device status |
+
+### 8.3 Correcting a phone's details
+
+**Δ C-36.** What was typed about a phone at purchase can be corrected while the phone has never been sold.
+
+| Field | Type | Required | Rule |
+|---|---|---|---|
+| IMEI | 15 digits, typed or scanned | No | FR-PUR-004 |
+| IMEI 2 | 15 digits, or empty to remove it | No | FR-PUR-004 |
+| Brand → Model → ROM → RAM → Colour → Region | pick | No | An existing active variant |
+| Reason | text 1–300 | Yes | |
+
+| ID | Requirement |
+|---|---|
+| FR-INV-023 | A user with `inventory.adjust` can correct, after step-up and with a reason, the IMEI, the IMEI 2 and the variant of a phone that is In Stock or Quarantined and has never been on a sale. A phone that has been sold at any time keeps what its invoice shows (`DEVICE_NOT_CORRECTABLE`) |
+| FR-INV-024 | A corrected IMEI follows every rule of FR-PUR-004. The old number is kept in the phone's history and becomes free to be recorded on another phone |
+| FR-INV-025 | Purchase rate, cost, supplier and acquired date cannot be corrected this way. They are corrected by voiding the purchase on the day it was entered (§7.4) |
+| FR-INV-026 | Each correction adds a "Details corrected" entry to the phone's timeline and an audit entry with the old and new values and the reason |
+
+### 8.4 Changing a target price
+
+**Δ C-37.** Phone prices fall over time. The target price set at purchase can be changed for phones not yet sold.
+
+| ID | Requirement |
+|---|---|
+| FR-INV-027 | A user with `inventory.adjust` can change, after step-up, the target price (> 0) of one phone that is In Stock or Quarantined |
+| FR-INV-028 | The same user can set one new target price for every In Stock and Quarantined phone of a variant in one action (at most 2,000 phones). The screen shows how many phones will change and their current prices before confirmation |
+| FR-INV-029 | A sold phone is not affected: each sale keeps the target price in force when it was confirmed, for the below-target flag and for the staff price limit (FR-SAL-033). The purchase detail keeps the target price entered at purchase |
+| FR-INV-030 | Every change is in the audit history with the old and new price, appears on the phone's timeline, and is listed in the Owner review list (FR-DSH-008) |
 
 ## 9. Customers (`CUS`)
 
@@ -574,6 +624,8 @@ Stock loss events (reported separately from gross profit):
 
 A device may be written off and recovered any number of times. Each write-off adds a loss equal to its cost and each recover subtracts the same amount, so the net stock loss of a device is its cost while it is Written Off and zero otherwise.
 
+A voided purchase or supplier return (§7.4) counts in none of the figures of this section: not in stock value, not in purchase totals, not in stock losses.
+
 ### 13.4 Stock figures
 
 | Figure | Formula |
@@ -680,6 +732,9 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `IMPORT_DUPLICATE` | 409 | This file has already been imported. |
 | `IMPORT_TOO_LARGE` | 413 | The file is too large. Split it into files of at most 5,000 rows. |
 | `SUPPLIER_UNKNOWN` | 409 | This device has no recorded supplier and cannot be returned to one. |
+| `PURCHASE_NOT_VOIDABLE` | 409 | This purchase can no longer be undone. A purchase can be voided only on the day it was entered and while all its phones are untouched in stock. |
+| `SUPPLIER_RETURN_NOT_VOIDABLE` | 409 | This supplier return can no longer be undone. It can be voided only on the day it was entered. |
+| `DEVICE_NOT_CORRECTABLE` | 409 | Only a phone that is in the shop and has never been sold can be corrected. |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | Choose a new password to continue. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | This request cannot be processed. Reload the page and try again. |
 | `IF_MATCH_REQUIRED` | 428 | This request cannot be processed. Reload the page and try again. |

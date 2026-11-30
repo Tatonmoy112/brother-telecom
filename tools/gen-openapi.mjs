@@ -53,7 +53,12 @@ const bodies = {
   "API-RET-02": "CancelSaleRequest",
   "API-RET-03": "ExchangeRequest",
   "API-RET-04": "ExchangeRequest",
-  "API-RET-05": "VoidReturnRequest",
+  "API-RET-05": "VoidRequest",
+  "API-PUR-06": "VoidRequest",
+  "API-PUR-07": "VoidRequest",
+  "API-INV-17": "DeviceCorrectionRequest",
+  "API-INV-18": "TargetPriceRequest",
+  "API-CAT-11": "TargetPriceRequest",
 };
 const responses = {
   "API-AUTH-01": "CurrentUser",

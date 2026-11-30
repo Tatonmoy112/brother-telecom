@@ -44,7 +44,7 @@ No gate has been signed yet. With one developer (decision D-13) the same person 
 | M8 UAT and cutover | Import rehearsal with the client's real files, UAT, fixes, training, cutover evening, first trading days | 2 to 3 weeks | M7 | UAT sign-off; go or no-go |
 | Contingency | Not assigned to a milestone. Used for client response delays, UAT findings, import-data problems and defects found late | 6 weeks | — | Reported at each milestone review: weeks used, weeks left |
 
-**Planning range: 30 to 40 weeks of work plus 6 weeks of contingency, for one developer working with AI assistance (decision D-13).** This is a range for planning, not an estimate anyone has validated and not a promised date.
+**Planning range: 30 to 40 weeks of work plus 6 weeks of contingency, for one developer working with AI assistance (decision D-13).** This is a range for planning, not an estimate anyone has validated and not a promised date. The edge-case review of 2026-11-30 added commands that were not in the demo (same-day void of a return, a purchase and a supplier return; correction of a phone; target-price changes), about three weeks of work in M3 to M5; they are inside the range's upper half, not on top of the contingency, and the re-baseline after M1 counts them.
 
 - An earlier version of this plan gave 22 weeks for two full-time engineers. That figure is withdrawn: the team is one person.
 - Nobody has yet measured how fast one developer with AI assistance builds to these standards. The range is the two-engineer plan re-sequenced into a single stream, with an allowance for one person doing backend, frontend, tests and operations in turn.

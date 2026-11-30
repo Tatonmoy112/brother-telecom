@@ -419,12 +419,29 @@ components:
             customerPaysMinor: { $ref: "#/components/schemas/Money" }
             shopPaysMinor: { $ref: "#/components/schemas/Money" }
         invoice: { $ref: "#/components/schemas/InvoiceDocument" }
-    VoidReturnRequest:
+    VoidRequest:
+      description: Same-day void of a customer return, a purchase or a supplier return.
       type: object
       additionalProperties: false
       required: [reason]
       properties:
         reason: { type: string, minLength: 1, maxLength: 300 }
+    DeviceCorrectionRequest:
+      description: At least one of imei1, imei2 and variantId must differ from the stored value. imei2 null removes the second IMEI.
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        imei1: { type: string, pattern: "^[0-9]{15}$" }
+        imei2: { type: [string, "null"], pattern: "^[0-9]{15}$" }
+        variantId: { type: string, format: uuid }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+    TargetPriceRequest:
+      type: object
+      additionalProperties: false
+      required: [targetPriceMinor]
+      properties:
+        targetPriceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
     CancelSaleRequest:
       type: object
       additionalProperties: false

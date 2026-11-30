@@ -241,6 +241,11 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-PUR-20 | "Same as phone above" copies the seven values and nothing else; a scan into a box's own IMEI field fills it and opens no box | E | FR-PUR |
 | TC-PUR-21 | The IMEI-check endpoint returns only valid and available, is refused without purchase permission, and is rate limited | I | FR-PUR, NFR-SEC |
 | TC-PUR-22 | Staff with purchase entry list and open only purchases they entered; another user's purchase is 404; they have no purchase export | I | FR-PUR, NFR-SEC |
+| TC-PUR-23 | Void of a three-phone purchase on the same day: phones Voided, IMEIs free, payment and reversal on the same date, purchase total and stock value as before the purchase; the same bill number and IMEIs are then entered again and saved | I, E | FR-PUR |
+| TC-PUR-24 | Purchase void refused (`PURCHASE_NOT_VOIDABLE`): the next day (clock injected); after one phone was sold, quarantined or corrected; when already voided; by staff; without step-up | I | FR-PUR, FR-AUTH |
+| TC-PUR-25 | Void of a supplier return below cost: phone back to its former status (In Stock and Quarantined both tested), refund reversed, stock loss withdrawn; the phone can be returned again | I | FR-PUR, FR-RPT |
+| TC-PUR-26 | Void of a purchase and a sale of one of its phones at the same moment: exactly one succeeds; no deadlock | C | FR-PUR, FR-SAL |
+| TC-PUR-27 | Reconciliation R-17 fails when a voided purchase has a phone that is not Voided, an IMEI that is not released, or a payment without its reversal | I | FR-PUR |
 | TC-PUR-14 | A device Returned to Supplier accepts no further action | I | FR-PUR, FR-INV |
 | TC-PUR-15 | A supplier refund below cost is reported as a stock loss (C-10) | I | FR-PUR, FR-RPT |
 | TC-PUR-16 | Two parallel purchases containing the same IMEI: exactly one succeeds | C | FR-PUR |
@@ -258,6 +263,12 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-INV-06 | Inventory filters (status, supplier, brand, region, ROM, colour, received dates) and search return the right devices; paging is stable | I | FR-INV |
 | TC-INV-12 | On 100,000 devices: 3-digit, 8-digit and 15-digit searches, for IMEIs in slot 1 and slot 2, each complete within the search target. The test asserts the time, not which index the planner chose | I | FR-INV, NFR-PERF |
 | TC-INV-13 | Scanning a full IMEI in the top-bar search opens that phone; staff scanning a phone in a hidden status get "not found" | E | FR-INV |
+| TC-INV-14 | Correction of IMEI, IMEI 2 and variant on an unsold phone: the old IMEI no longer finds the phone and can be recorded on another; the timeline and audit show old and new values; a purchase's report totals are unchanged | I, E | FR-INV |
+| TC-INV-15 | Correction refused (`DEVICE_NOT_CORRECTABLE`) for a phone that is Sold, or was sold and returned, or is Written Off; a corrected IMEI that already exists is `IMEI_EXISTS`; staff are refused | I | FR-INV, FR-AUTH |
+| TC-INV-16 | Target price of one phone and of a whole variant: only In Stock and Quarantined phones change; a phone sold earlier keeps its sale's target price and below-target flag; the staff price limit uses the new price | I | FR-INV, FR-SAL |
+| TC-INV-17 | Variant-wide price change and a sale of one of those phones at the same moment: both complete, the sale is consistent with the price it read, no deadlock | C | FR-INV, FR-SAL |
+| TC-INV-18 | Stock count during trading: a phone scanned and then sold, and a phone bought after the count started, are both "Changed during the count", not missing or unexpected; 20,001 scans are refused | I | FR-INV |
+| TC-INV-19 | A Voided phone is absent from every stock list, count, report and search for every role except the Owner's purchase history; a variant edit that renames phones needs step-up and reports the count | I | FR-INV, FR-CAT |
 | TC-INV-07 | Global IMEI search matches three or more digits in either slot, any status, at most seven results | I, E | FR-INV |
 | TC-INV-08 | Stock verification reports matched, missing and unexpected IMEIs and never changes stock; the session is saved | I, E | FR-INV |
 | TC-INV-09 | Low-stock list uses the threshold and omits inactive models (C-13); aging uses the configured boundaries | I | FR-INV, FR-DSH |

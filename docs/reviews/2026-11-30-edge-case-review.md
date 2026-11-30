@@ -9,7 +9,7 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 | Stage | Area | Status |
 |---|---|---|
 | 1 | Sales, returns, exchange, cancellation, payments | Applied |
-| 2 | Purchases, stock actions, stock verification, catalog and party records | Not started |
+| 2 | Purchases, stock actions, stock verification, catalog and party records | Applied |
 | 3 | Sign-in, second factor, step-up, approvals, permissions | Not started |
 | 4 | Imports, opening stock, cutover day, outage trading, restore | Not started |
 | 5 | Database behaviour under failure | Not started |
@@ -52,3 +52,39 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 | Outage sale on a phone written off and recovered since | Accepted, dated with the latest event, paper date kept |
 
 **Checked and sound.** No pair of commands can sell a phone twice or return a line twice. Refund limits hold after any sequence of exchanges, including an exchange of an exchanged phone (nothing is due on any of the three sales). Cancellation and return of the same sale cannot both succeed. An approval cannot be reused or moved to another sale. Invoice numbers stay gapless through every failure path. The discount split never exceeds a line's price.
+
+## Stage 2: purchases, stock actions, stock verification, catalog and party records
+
+**Scenarios walked.** A mistyped IMEI, cost, supplier and model after a purchase is saved; a supplier return entered by mistake; a model whose price has fallen; a phone bought with one IMEI recorded; a stock count while the shop is open; editing and deactivating catalog and party records that are in use; a 200-phone purchase; two purchases at once.
+
+**Result.** 3 High, 4 Medium, 2 Low. The three High findings share one cause: the design had no way to correct anything about a phone once its purchase was saved.
+
+| ID | Severity | Type | Finding | Fix | Where |
+|---|---|---|---|---|---|
+| E2-01 | High | GAP | A saved purchase could never be corrected. A mistyped IMEI meant the phone could not be found by scanning and its customer return would be refused; the phone could not be entered again because the number was taken | The Owner can void a purchase on the day it was entered, and can correct the IMEI, IMEI 2 or variant of a phone that has never been sold (decision D-30, differences C-35, C-36) | 03 §4, §7.4, §8.3; 06 §4.5, §4.6, §4.8, §7, §8.1, R-17; 07 API-PUR-06, API-INV-17; 08 §2.3, §4.4; 09; TC-PUR-23, 24, 26, 27; TC-INV-14, 15 |
+| E2-02 | High | GAP | A supplier return entered by mistake was permanent and recorded a Cash refund that never happened | Same-day void by the Owner (D-30, C-35) | 03 §7.4; 06 §4.6; 07 API-PUR-07; 08 §2.4; TC-PUR-25 |
+| E2-03 | High | GAP | Target price was fixed at purchase. As prices fall, more and more ordinary staff sales would have needed the Owner's approval | The Owner can change the target price of one unsold phone or of all unsold phones of a variant (D-31, C-37) | 03 §8.4; 06 §4.5, §8.1; 07 API-INV-18, API-CAT-11; 08 §4.5; TC-INV-16, 17 |
+| E2-04 | Medium | DEFECT | Because IMEI rows are never deleted, a voided purchase would have kept its IMEIs taken | IMEI rows carry `released_at`; uniqueness covers rows in force only | 06 §4.5 |
+| E2-05 | Medium | GAP | A stock count while trading gave false alarms: a phone scanned and then sold showed as unexpected, a phone bought during the count as missing | Phones with any event after the count started are listed as "Changed during the count" | 03 FR-INV-020; 06 §4.5; 08 §4.2; TC-INV-18 |
+| E2-06 | Medium | GAP | Editing a variant silently renamed every phone under it, sold or not | Step-up, and the dialog states how many phones are affected | 03 FR-CAT-008; 08 §5; TC-INV-19 |
+| E2-07 | Medium | GAP | The scanned list of a verification had no size limit | 20,000 per session | 03 FR-INV-019; 06 §4.5; 08 §4.2 |
+| E2-08 | Low | GAP | A second IMEI could not be added later, so a return verified by it would fail | Covered by the correction of E2-01 | 03 §8.3 |
+| E2-09 | Low | GAP | Duplicate catalog entries cannot be merged | Not built. The variant correction moves phones to the right entry and the duplicate is deactivated | 03 §8.3 |
+
+Also changed: `purchase_lines.variant_id` is removed (it was a copy that a correction would have made wrong), and the three reversal payment kinds are named alike (`customer_refund_reversal`, `purchase_payment_reversal`, `supplier_refund_reversal`).
+
+**Walked again after the fixes.**
+
+| Scenario | Result |
+|---|---|
+| Three-phone purchase of 300 voided the same day, then entered again | Purchase total counts as 0; payment 300 and reversal 300 on the purchase date; phones Voided; IMEIs released; second entry accepted with the same bill number and IMEIs; due 0 on both |
+| Void attempted the next day, or after one phone was sold or quarantined | Refused: not entered today, or a phone's version is no longer 1 |
+| Supplier return of a 100 phone for 80, voided | Refund 80 and reversal 80; loss of 20 withdrawn; phone back to its former status; purchase due 0 |
+| IMEI corrected on an unsold phone | Old row released, new row in force; a scan of the old number finds nothing; the old number can be recorded on another phone |
+| Correction attempted on a phone that was sold and returned | Refused: a sale line exists for it |
+| Variant price changed while one of its phones is being sold | Both lock that phone. Sale first: it keeps the old target price and the phone, now Sold, is skipped by the change. Change first: the sale reads the new price |
+| Stock count started at 10:00, phone scanned at 10:05 and sold at 10:30, count closed at 11:00 | Listed as changed during the count; missing and unexpected counts unaffected |
+
+**Not changed, for the owner to raise with the client if wanted.** A phone whose IMEI fails the check digit cannot be recorded at all (the demo behaves the same). Two customers who share one mobile number cannot both exist. A supplier swapping a faulty phone for another is recorded as a return plus a new purchase.
+
+**Checked and sound.** Two purchases with the same IMEI at once: exactly one succeeds. A purchase that fails on its last line saves nothing, including records created inline. Deactivating a supplier, brand, model or variant never blocks selling stock that already exists. Stock actions and supplier returns on the same phone at once cannot both succeed out of order.

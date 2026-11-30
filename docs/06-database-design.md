@@ -56,10 +56,10 @@ Every table belongs to one class. The class fixes its standard columns and the s
 | `user_backup_codes` | Housekeeping | `(user_id, code_hash)` | |
 | `sessions`, `login_attempts`, `login_challenges`, `idempotency_keys`, `job_runs` | Housekeeping | `id`; `idempotency_keys`: `(user_id, key)` | No `created_by` |
 | `security_events` | Append-only, purged at 90 days | `id` | |
-| `devices`, `purchases`, `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `import_batches`, `files`, `stock_verifications` | Document | `id` | Columns that may change are listed in §8.1 |
+| `devices`, `purchases`, `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `supplier_returns`, `import_batches`, `files`, `stock_verifications` | Document | `id` | Columns that may change are listed in §8.1 |
 | `stock_verification_scans` | Housekeeping while its session is open | `id` | |
-| `device_imeis` | Append-only | `(device_id, slot)` | |
-| `device_events`, `purchase_lines`, `stock_adjustments`, `supplier_returns`, `payments`, `payment_allocations`, `audit_log` | Append-only | `id` | |
+| `device_imeis` | Document | `id` | Only `released_at` changes |
+| `device_events`, `purchase_lines`, `stock_adjustments`, `payments`, `payment_allocations`, `audit_log` | Append-only | `id` | |
 | `sale_cancellations` | Append-only | `sale_id` | |
 
 ## 3. Entity-relationship diagrams
@@ -359,7 +359,7 @@ The four attribute columns are stored trimmed: `CHECK (col = btrim(col))` on eac
 | cost_minor | bigint | no | `CHECK (> 0)` |
 | target_price_minor | bigint | no | `CHECK (> 0)` |
 | acquired_on | date | no | When the shop obtained the device. For a purchase: the purchase date. For opening stock: the date in the file, which may be long before the import |
-| status | text | no | `in_stock`, `sold`, `quarantined`, `written_off`, `returned_to_supplier` |
+| status | text | no | `in_stock`, `sold`, `quarantined`, `written_off`, `returned_to_supplier`, `voided`. `voided` is final and means the purchase the phone came from was voided on the day it was entered; such a phone is counted nowhere and is seen only by the Owner |
 | condition | text | no | default `new`; CHECK in (`new`) for v1 |
 | serial | text | yes | reserved |
 | notes | text | no | default `''` |
@@ -374,15 +374,18 @@ Constraints:
 
 Indexes: `(status, variant_id)`; `(variant_id)`; `(supplier_id, status)`; `(acquired_on) where status = 'in_stock'`; `(purchase_id)`; `(opening_batch_id)`; trigram on `code`.
 
+Three columns of a device can change after it is received, each only through its own Owner command (SRS §8.3, §8.4): `status` (always with an event), `variant_id` and `target_price_minor`. `cost_minor`, `supplier_id` and `acquired_on` never change; a wrong cost or supplier is corrected by voiding the purchase on the day it was entered (SRS §7.4).
+
 **TBL-device_imeis**
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | device_id | uuid | no | FK devices |
 | slot | smallint | no | `CHECK (slot in (1, 2))` |
-| imei | text | no | UQ `device_imeis_imei_uq`; `CHECK (imei ~ '^[0-9]{15}$')`. `text`, not `char(15)`: fixed-width character types compare and index awkwardly and give no benefit here |
+| imei | text | no | Partial UQ `device_imeis_imei_uq` on `(imei) where released_at is null`; `CHECK (imei ~ '^[0-9]{15}$')`. `text`, not `char(15)`: fixed-width character types compare and index awkwardly and give no benefit here |
+| released_at | timestamptz | yes | Set when the row stops being the phone's IMEI: its purchase was voided, or the Owner corrected a mistyped IMEI (SRS §7.4, §8.3). A released number is free to be recorded again |
 
-PK `(device_id, slot)`. Partial search uses a trigram index: `CREATE INDEX device_imeis_imei_trgm_idx ON device_imeis USING gin (imei gin_trgm_ops)`. The unique B-tree index serves exact 15-digit lookups. The test on a production-sized data set (document 10, TC-INV-12) asserts the response time of both searches, not the plan the planner picked. Rows are never deleted, which is what makes an IMEI unique across both slots and all history. The Luhn check is done in the domain layer. Every device has a slot-1 row; the database cannot state that as a constraint, so reconciliation R-15 asserts it.
+PK `id`. Partial unique `device_imeis_device_slot_uq` on `(device_id, slot) where released_at is null`: a phone has at most one IMEI in force per slot. Every lookup by IMEI reads rows in force only. Partial search uses a trigram index: `CREATE INDEX device_imeis_imei_trgm_idx ON device_imeis USING gin (imei gin_trgm_ops)`. The unique B-tree index serves exact 15-digit lookups. The test on a production-sized data set (document 10, TC-INV-12) asserts the response time of both searches, not the plan the planner picked. Rows are never deleted. An IMEI is unique across both slots among the rows in force; a released row stays as history of what was once recorded. The Luhn check is done in the domain layer. Every device has a slot-1 row; the database cannot state that as a constraint, so reconciliation R-15 asserts it.
 
 **TBL-device_events**
 
@@ -394,7 +397,7 @@ PK `(device_id, slot)`. Partial search uses a trigram index: `CREATE INDEX devic
 | type | text | no | see the table below |
 | from_status | text | yes | null for `purchased` and `opening_stock` |
 | to_status | text | no | |
-| ref_type | text | no | `purchase`, `import_batch`, `sale`, `customer_return`, `supplier_return`, `adjustment`, `sale_cancellation` |
+| ref_type | text | no | `purchase`, `import_batch`, `sale`, `customer_return`, `supplier_return`, `adjustment`, `sale_cancellation`, `correction` (the audit entry of a device correction) |
 | ref_id | uuid | no | |
 | notes | text | no | default `''` |
 
@@ -412,6 +415,9 @@ PK `(device_id, slot)`. Partial search uses a trigram index: `CREATE INDEX devic
 | `recovered` | `written_off` | `quarantined` |
 | `returned_to_supplier` | `in_stock` or `quarantined` | `returned_to_supplier` |
 | `return_voided` | `quarantined` or `in_stock` | `sold` |
+| `purchase_voided` | `in_stock` | `voided` |
+| `supplier_return_voided` | `returned_to_supplier` | `in_stock` or `quarantined` |
+| `corrected` | `in_stock` or `quarantined` | the same status (a correction of IMEI or variant changes no status but takes the next `device_version`, so it has its place in the phone's history) |
 
 Indexes: `(ref_type, ref_id)`; `(event_on)`. The unique index on `(device_id, device_version)` serves the device timeline.
 
@@ -439,7 +445,7 @@ Indexes: `(device_id)`; `(adjusted_on)`.
 | verification_no | text | no | UQ, `VER-…` |
 | started_at | timestamptz | no | |
 | closed_at | timestamptz | yes | |
-| expected_count, matched_count, missing_count, unexpected_count | int | yes | Null while open. `CHECK ((closed_at is null) = (expected_count is null))`, and the four are null or not null together. `matched_count` counts distinct devices, so a phone scanned by both of its IMEIs counts once |
+| expected_count, matched_count, missing_count, unexpected_count, changed_count | int | yes | Null while open. `CHECK ((closed_at is null) = (expected_count is null))`, and the five are null or not null together. `changed_count` is the number of phones that had any event after `started_at`: they are reported as changed during the count, not as missing or unexpected. `matched_count` counts distinct devices, so a phone scanned by both of its IMEIs counts once |
 | notes | text | no | default `''` |
 
 **TBL-stock_verification_scans**
@@ -449,10 +455,10 @@ Indexes: `(device_id)`; `(adjusted_on)`.
 | verification_id | uuid | no | FK stock_verifications |
 | imei | text | no | as scanned; for a `missing` row, the device's IMEI 1 |
 | device_id | uuid | yes | FK devices; null only for `not_registered` |
-| result | text | no | `matched`, `unexpected`, `not_registered`, `missing` (written at close for every In Stock device with no matched scan) |
+| result | text | no | `matched`, `unexpected`, `not_registered`, `changed` (the phone had an event after the count started), `missing` (written at close for every In Stock device with no matched scan and no event since the start) |
 | device_status | text | yes | status at scan time |
 
-UQ `(verification_id, imei)`. Index `(device_id)`. Scans may be written only while the session is open: both `setScans` and `close` lock the `stock_verifications` row first (§7).
+UQ `(verification_id, imei)`. Index `(device_id)`. A session holds at most 20,000 scans. Scans may be written only while the session is open: both `setScans` and `close` lock the `stock_verifications` row first (§7).
 
 ### 4.6 Purchasing
 
@@ -463,12 +469,15 @@ UQ `(verification_id, imei)`. Index `(device_id)`. Scans may be written only whi
 | purchase_no | text | no | UQ, `PUR-…` |
 | supplier_id | uuid | no | FK suppliers |
 | purchased_on | date | no | |
-| bill_no | text | no | UQ `purchases_supplier_bill_uq` on `(supplier_id, lower(btrim(bill_no)))` |
+| bill_no | text | no | Partial UQ `purchases_supplier_bill_uq` on `(supplier_id, lower(btrim(bill_no))) where voided_at is null`, so a voided purchase can be entered again with its bill number |
 | notes | text | no | default `''` |
 | subtotal_minor | bigint | no | `CHECK (> 0)` |
 | discount_minor | bigint | no | default 0; `CHECK (= 0)` in v1 |
 | incidental_minor | bigint | no | default 0; `CHECK (= 0)` in v1 |
 | total_minor | bigint | no | `CHECK (total_minor = subtotal_minor − discount_minor + incidental_minor)` |
+| voided_at | timestamptz | yes | Set when the Owner voids the purchase on the day it was entered (SRS §7.4), by `UPDATE … WHERE voided_at IS NULL` |
+| voided_by | uuid | yes | FK users |
+| void_reason | text | yes | `CHECK` : the three void columns are null together or set together, and the reason is not blank |
 
 `UNIQUE (id, supplier_id)`: the target of `devices_purchase_supplier_fk` and `supplier_returns_purchase_supplier_fk`.
 
@@ -480,21 +489,20 @@ Indexes: `(purchased_on)`; `(supplier_id, purchased_on)`; `(created_by, purchase
 |---|---|---|---|
 | purchase_id | uuid | no | FK purchases |
 | line_no | int | no | UQ `(purchase_id, line_no)` |
-| variant_id | uuid | no | FK variants |
 | device_id | uuid | no | UQ `purchase_lines_device_uq` |
 | rate_minor | bigint | no | `CHECK (> 0)` |
 | target_price_minor | bigint | no | `CHECK (> 0)` |
 
 `purchase_lines_device_purchase_fk`: `(device_id, purchase_id)` → `devices (id, purchase_id)`. A line can only point at a device of the same purchase. Because the line references the device, a purchase is saved in this order: purchase, devices, then lines (document 08 §2.1).
 
-Index `(variant_id)` for the product filter of the Purchase Report.
+The line carries no variant. The phone's own `devices.variant_id` is the only copy, because the Owner may correct it (SRS §8.3); the Purchase Report's product filter joins through the device. `rate_minor` and `target_price_minor` are the values at purchase and never change, whatever the phone's target price becomes later.
 
 **TBL-supplier_returns**
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | return_no | text | no | UQ, `SR-…` |
-| device_id | uuid | no | FK devices; UQ (a device goes back once) |
+| device_id | uuid | no | FK devices; partial UQ `supplier_returns_device_uq` on `(device_id) where voided_at is null`: a device has at most one supplier return in force |
 | purchase_id | uuid | yes | FK purchases; null when the device came from opening stock |
 | supplier_id | uuid | no | FK suppliers; a device without a supplier cannot be returned |
 | returned_on | date | no | |
@@ -503,6 +511,8 @@ Index `(variant_id)` for the product filter of the Purchase Report.
 | loss_minor | bigint | no | generated, stored: `cost_minor − amount_minor` |
 | settlement | text | no | `CHECK (settlement = 'refund')` in v1 |
 | reason | text | no | not blank |
+| from_status | text | no | `in_stock` or `quarantined`: the phone's status before the return, which a void restores |
+| voided_at, voided_by, void_reason | | yes | As on `purchases`: set together when the Owner voids the return on the day it was entered |
 
 `supplier_returns_purchase_supplier_fk`: `(purchase_id, supplier_id)` → `purchases (id, supplier_id)`.
 
@@ -624,14 +634,14 @@ Index `(cancelled_on)`.
 | payment_no | text | no | UQ, `PAY-…` |
 | paid_on | date | no | |
 | direction | text | no | `in`, `out` |
-| kind | text | no | `sale_receipt`, `customer_refund`, `purchase_payment`, `supplier_refund`, `refund_reversal` (the entry that cancels the refund of a voided return; it is not a new receipt of money for a sale) |
+| kind | text | no | `sale_receipt`, `customer_refund`, `purchase_payment`, `supplier_refund`, and three reversal kinds, each cancelling one payment of a voided document and carrying the same amount and date: `customer_refund_reversal` (voided customer return), `purchase_payment_reversal` (voided purchase), `supplier_refund_reversal` (voided supplier return). A reversal is not new business: reports show it beside the payment it cancels, marked voided |
 | customer_id | uuid | yes | FK customers |
 | supplier_id | uuid | yes | FK suppliers |
 | method | text | no | default `'cash'`; `CHECK (method = 'cash')`. Every payment is Cash (C-23). The column is kept so another method can be allowed later by changing this one constraint |
 | amount_minor | bigint | no | `CHECK (> 0)` |
 | notes | text | no | default `''` |
 
-Constraints: `UNIQUE (id, kind, amount_minor)` (the target of the allocation foreign key below); `CHECK (num_nonnulls(customer_id, supplier_id) = 1)`; `CHECK` that `kind` and `direction` agree (`sale_receipt`, `supplier_refund` and `refund_reversal` are `in`; the other two are `out`); `CHECK` that customer kinds carry `customer_id` and supplier kinds carry `supplier_id`.
+Constraints: `UNIQUE (id, kind, amount_minor)` (the target of the allocation foreign key below); `CHECK (num_nonnulls(customer_id, supplier_id) = 1)`; `CHECK` that `kind` and `direction` agree (`in`: `sale_receipt`, `supplier_refund`, `customer_refund_reversal`, `purchase_payment_reversal`; `out`: `customer_refund`, `purchase_payment`, `supplier_refund_reversal`); `CHECK` that customer kinds carry `customer_id` and supplier kinds carry `supplier_id`.
 
 Indexes: `(paid_on, direction)`; `(customer_id, paid_on)`; `(supplier_id, paid_on)`.
 
@@ -655,7 +665,7 @@ In v1 every payment has exactly one allocation, for its full amount, to one docu
 | One allocation per payment | `UNIQUE (payment_id)` |
 | Allocation amount equals payment amount, and the kind copy is correct | Composite foreign key `(payment_id, payment_kind, amount_minor)` → `payments (id, kind, amount_minor)` |
 | Exactly one target | `CHECK (num_nonnulls(sale_id, purchase_id, customer_return_id, supplier_return_id, sale_cancellation_id) = 1)` |
-| The target matches the kind | `CHECK` : `sale_receipt` → `sale_id`; `purchase_payment` → `purchase_id`; `supplier_refund` → `supplier_return_id`; `customer_refund` → `customer_return_id` or `sale_cancellation_id`; `refund_reversal` → `customer_return_id` |
+| The target matches the kind | `CHECK` : `sale_receipt` → `sale_id`; `purchase_payment` → `purchase_id`; `supplier_refund` → `supplier_return_id`; `customer_refund` → `customer_return_id` or `sale_cancellation_id`; `customer_refund_reversal` → `customer_return_id`; `purchase_payment_reversal` → `purchase_id`; `supplier_refund_reversal` → `supplier_return_id` |
 | The payment's party is the target document's party | Deferred constraint trigger `payment_allocations_party_check`: the payment's `customer_id` must equal the customer of the sale (directly, or through the return or cancellation); the payment's `supplier_id` must equal the supplier of the purchase or supplier return. Checked at commit |
 | Every payment has an allocation | Deferred constraint trigger `payments_allocated_check` on `payments`: at commit, a payment without an allocation is rejected |
 | Payment and allocation are saved together | Both are written by `Payments.record` in the caller's transaction (document 08 §1.4) |
@@ -775,7 +785,7 @@ Index `(job, started_at)`. A failed reconciliation or digest run appears in the 
 | View | Purpose | Built from |
 |---|---|---|
 | `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` that are not voided (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
-| `v_stock_losses` | `event_on, kind, device_id, loss_minor` | `stock_adjustments where loss_minor <> 0`; `supplier_returns where loss_minor > 0` |
+| `v_stock_losses` | `event_on, kind, device_id, loss_minor` | `stock_adjustments where loss_minor <> 0`; `supplier_returns` that are not voided, `where loss_minor > 0` |
 | `v_sale_settlement` | Per sale: `total, cash_received, exchange_credit_in, cash_refunded, exchange_credit_out, collected, fees_retained, net_revenue, cost, gross_profit, due` (formulas below) | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
 | `v_purchase_settlement` | Per purchase: `total, paid, returned, refunded, due` (formulas below) | `purchases`, `payment_allocations`, `supplier_returns` |
 | `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase number or opening-stock number), IMEI 1, `acquired_on`, status, cost, target price. Status is always selected so that available and quarantined value are summed separately (SRS §13.4). The view has **no age column**: age is `$today − acquired_on`, computed by the report query from the business date the clock module supplies, because the database session runs in UTC and would be a day behind until 06:00 in Dhaka | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
@@ -786,7 +796,7 @@ Index `(job, started_at)`. A failed reconciliation or digest run appears in the 
 |---|---|
 | `cash_received` | Σ `sale_receipt` payments allocated to this sale |
 | `exchange_credit_in` | this sale's `exchange_credit_minor` (non-zero only on a replacement sale), counted only while the return it came from is not voided |
-| `cash_refunded` | Σ `customer_refund` payments allocated to this sale's returns or to its cancellation − Σ `refund_reversal` payments allocated to its returns |
+| `cash_refunded` | Σ `customer_refund` payments allocated to this sale's returns or to its cancellation − Σ `customer_refund_reversal` payments allocated to its returns |
 | `exchange_credit_out` | Σ `exchange_credit_minor` of the replacement sales whose `exchange_of_return_id` is one of this sale's returns that is not voided: the part of this sale's money that was carried over to another sale instead of being paid back |
 | `collected` | `cash_received + exchange_credit_in − cash_refunded − exchange_credit_out` |
 | `net_revenue` | the sum of the sale's rows in `v_financial_events` (SRS §13.2), never a second formula |
@@ -794,7 +804,7 @@ Index `(job, started_at)`. A failed reconciliation or digest run appears in the 
 
 Worked check: a sale of 100 is returned at a value of 90 against a replacement sale of 120. Original sale: net revenue 10, collected 100 − 0 − 90 = 10, due 0. Replacement sale: net revenue 120, collected 30 + 90 = 120, due 0.
 
-**Purchase settlement.** `paid` = Σ `purchase_payment` allocated to the purchase; `returned` = Σ `supplier_returns.amount_minor` of its devices; `refunded` = Σ `supplier_refund` allocated to those returns; `due = total − returned − (paid − refunded)`.
+**Purchase settlement.** `total` = `total_minor`, or 0 for a voided purchase; `paid` = Σ `purchase_payment` allocated to the purchase − Σ `purchase_payment_reversal`; `returned` = Σ `amount_minor` of its supplier returns that are not voided; `refunded` = Σ `supplier_refund` allocated to its returns − Σ `supplier_refund_reversal`; `due = total − returned − (paid − refunded)`. A voided purchase therefore has total 0, paid 0 and due 0, and a voided supplier return changes nothing.
 
 In v1, `due` in both settlement views is always zero. The nightly reconciliation job asserts this (R-04).
 
@@ -818,7 +828,7 @@ Reconciliation assertions. The nightly job runs **every assertion in this table*
 
 | ID | Assertion |
 |---|---|
-| R-01 | For every purchase, Σ `purchase_lines.rate_minor` = `subtotal_minor`, and Σ device cost = `total_minor`. For every imported opening-stock batch, Σ device cost = `total_cost_minor` and device count = `success_count` |
+| R-01 | For every purchase that is not voided, Σ `purchase_lines.rate_minor` = `subtotal_minor`, and Σ device cost = `total_minor`. For every imported opening-stock batch, Σ device cost = `total_cost_minor` and device count = `success_count` |
 | R-02 | For every sale, Σ `sale_lines.price_minor` = `subtotal_minor` and Σ `sale_lines.discount_minor` = `discount_minor` |
 | R-03 | For every payment, Σ allocations = `amount_minor`, and there is exactly one allocation |
 | R-04 | For every sale and purchase, `due = 0` (v1) |
@@ -832,8 +842,9 @@ Reconciliation assertions. The nightly job runs **every assertion in this table*
 | R-12 | For each day checked, the count and SHA-256 of that day's `audit_log` rows equal the digest first stored in the backup bucket for that day. Run off the server, monthly (document 11 §5.4), not by the nightly job |
 | R-13 | For every sale with `staff_limit_percent` not null: each line with `amount_minor × 100 < target_price_minor × (100 − staff_limit_percent)` means the sale has an `approval_id`. Every approval with `used_at` set is referenced by exactly one sale |
 | R-14 | `document_counters.next_value` is greater than the highest `invoice_seq` under the current prefix |
-| R-15 | Every device has a `device_imeis` row with `slot = 1` |
+| R-15 | Every device that is not voided has a `device_imeis` row in force with `slot = 1` |
 | R-16 | For every voided return: the refunds paid on it equal the reversals recorded on it; if it has a replacement sale, that sale is cancelled; and its sale line is either open or covered by a later return that is not voided |
+| R-17 | For every voided purchase: every device on it has status `voided`, every IMEI row of those devices is released, and its payments equal its reversals. For every voided supplier return: its refunds equal its reversals. No device has status `voided` unless its purchase is voided, and no IMEI row is released unless its device is voided or a correction event exists for it |
 
 ## 7. Locking, isolation and concurrency
 
@@ -844,7 +855,7 @@ Isolation level for commands: `READ COMMITTED` with explicit row locks. Every co
 | Step | Lock | How |
 |---|---|---|
 | 0 | The request's idempotency key | Insert into `idempotency_keys` (§4.9). First statement of the transaction |
-| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange, a cancellation or the void of a return (the void of an exchange also locks the replacement sale: both rows in one statement, ordered by ID); the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR UPDATE`. For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
+| 1 | The existing row the command changes, if any. Exactly one of: the `sale_approvals` row of a sale that carries an approval; the original `sales` row for a return, an exchange, a cancellation or the void of a return (the void of an exchange also locks the replacement sale: both rows in one statement, ordered by ID); the `purchases` row for the void of a purchase; the `stock_verifications` row for scans and close; the active Owner rows of `users` for a change that could remove the last Owner | `SELECT … FOR UPDATE`. For the Owner rows: `SELECT … WHERE role = 'owner' AND is_active ORDER BY id FOR NO KEY UPDATE`, so the lock does not wait behind every transaction that merely references a user |
 | 2 | Every device involved | `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, in one statement |
 | 3 | The invoice counter | `UPDATE document_counters … RETURNING`. Taken after all other locks so it is held for the shortest time |
 
@@ -861,7 +872,9 @@ Rules that follow from it:
 | Risk | Protection |
 |---|---|
 | Two users sell the same phone | Row lock on the device, status re-checked after the lock; the status `UPDATE` also carries `AND status = $from` and must change one row; partial unique index on open sale lines as a backstop |
-| Two purchases with the same IMEI | Unique index on `device_imeis.imei`; the violation is reported as `IMEI_EXISTS` |
+| Two purchases with the same IMEI | Partial unique index on `device_imeis.imei` (rows in force); the violation is reported as `IMEI_EXISTS` |
+| A target price is changed for a whole variant while one of those phones is being sold | The price change locks the phones it changes (step 2), in ID order like a sale. Whichever commits first wins; the sale stores the price it read under its own lock |
+| A phone is corrected, or its purchase or supplier return voided, while it is being sold or adjusted | All lock the device; the later command re-checks status and history after the lock and is refused |
 | Duplicate or skipped invoice numbers | Counter row updated inside the sale transaction; a rollback also rolls back the counter, so no gaps; `(invoice_prefix, invoice_seq)` unique |
 | Double submit / network retry | `idempotency_keys` row reserved as the first statement of the transaction; a concurrent duplicate waits on it and then replays the stored response |
 | Two users edit the same master record | `version` compared in the `UPDATE … WHERE id = $1 AND version = $2`; zero rows updated means `STALE_VERSION` |
@@ -920,17 +933,19 @@ Rules:
 | Every table and view, and the migration journal | `SELECT` |
 | Every sequence in §4.2 | `USAGE` |
 | `audit_log` | `INSERT` only |
-| `payments`, `payment_allocations`, `device_imeis`, `device_events`, `purchases`, `purchase_lines`, `supplier_returns`, `sale_cancellations`, `stock_adjustments` | `INSERT` only |
+| `payments`, `payment_allocations`, `device_events`, `purchase_lines`, `sale_cancellations`, `stock_adjustments` | `INSERT` only |
+| `device_imeis` | `INSERT`; `UPDATE (released_at)` |
+| `purchases`, `supplier_returns` | `INSERT`; `UPDATE (voided_at, voided_by, void_reason)` |
 | `customer_returns` | `INSERT`; `UPDATE (voided_at, voided_by, void_reason)` |
 | `security_events` | `INSERT`, `DELETE` (the 90-day purge) |
 | `sales` | `INSERT`; `UPDATE (status, version)` |
 | `sale_lines` | `INSERT`; `UPDATE (closed_at, closed_reason)` |
-| `devices` | `INSERT`; `UPDATE (status, last_event_on, version)` |
+| `devices` | `INSERT`; `UPDATE (status, last_event_on, version, variant_id, target_price_minor)` |
 | `sale_approvals` | `INSERT`; `UPDATE (used_at)`; `DELETE` (expired and unused only, by the purge) |
 | `document_counters` | `UPDATE (prefix, next_value)` |
 | `import_batches` | `INSERT`; `UPDATE (status, completed_at, success_count, error_count, warning_count, total_cost_minor, opening_no, file_id, error_report_file_id)` |
 | `files` | `INSERT`; `UPDATE (deleted_at)` |
-| `stock_verifications` | `INSERT`; `UPDATE (closed_at, expected_count, matched_count, missing_count, unexpected_count, notes)` |
+| `stock_verifications` | `INSERT`; `UPDATE (closed_at, expected_count, matched_count, missing_count, unexpected_count, changed_count, notes)` |
 | Master data: `users`, `business_settings`, `suppliers`, `customers`, `brands`, `models`, `variants` | `INSERT`, `UPDATE` (`business_settings`: `UPDATE` only) |
 | `user_permissions`, `user_totp`, `user_backup_codes`, `attribute_values`, `stock_verification_scans` | `INSERT`, `UPDATE`, `DELETE` |
 | Housekeeping: `sessions`, `login_challenges`, `idempotency_keys`, `job_runs` | `INSERT`, `UPDATE`, `DELETE` |
@@ -973,7 +988,8 @@ Part payments, collections and advances need two of the v1 payment constraints r
 | Purchase lines with quantity and device list | One line per device | Matches the confirmed form |
 | Cancellation embedded in the sale | `sale_cancellations` | Own date, reason and refund link |
 | Exchange = a full refund payment plus a separately paid sale | One command; `sales.exchange_credit_minor` and Cash only for the difference | The cash report must show the money that really moved (C-24) |
-| A return is final | The Owner can void a return on the day it was entered (`customer_returns.voided_at`, payment kind `refund_reversal`) | A mistyped return value must be correctable (C-34) |
+| A return is final | The Owner can void a return on the day it was entered (`customer_returns.voided_at`, payment kind `customer_refund_reversal`) | A mistyped return value must be correctable (C-34) |
+| A posted purchase or supplier return can never be corrected; a target price is fixed for ever | Same-day void of a purchase or a supplier return; correction of an unsold phone's IMEI or variant; target price changeable for unsold phones | Typing mistakes and falling prices are part of running a shop (C-35 to C-37) |
 | A returned phone is always Quarantined | `customer_returns.condition` and `restocked`; a phone in good condition may return to In Stock | The Owner inspects before accepting (C-25) |
 | Logo base64 copied into every sale | `logo_file_id` reference to an immutable file | Size |
 | Existing stock was never loaded (the demo started empty) | Opening-stock batch (`import_batches` + `devices.source`) with no purchase and no payment | Stock that the shop already owns is not a new purchase and was not paid for on go-live day |

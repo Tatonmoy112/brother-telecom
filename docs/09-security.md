@@ -115,7 +115,7 @@ Some actions need the password again even inside a valid session, because a sess
 |---|---|
 | How | `POST /auth/step-up` with the current password sets `sessions.stepped_up_at` |
 | Valid for | 10 minutes |
-| Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import; customer redaction; ending other sessions; regenerating backup codes |
+| Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return, void of a purchase or supplier return, device correction, target-price change, editing a variant that has phones; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import; customer redaction; ending other sessions; regenerating backup codes |
 | When missing | `403 STEP_UP_REQUIRED`; the web app asks for the password and repeats the request with the same idempotency key |
 | Not required for | Sales, purchases, customer edits, reading anything |
 
@@ -184,7 +184,7 @@ Permissions are a fixed list defined in code and stored per user in `user_permis
 | `sales.create` | Create a sale; create and edit customers; view inventory with the staff view; view own sales and invoices; read the brand, model and variant names needed by the sale form |
 | `purchase.create` | Enter a purchase using existing suppliers and existing variants; view **own** purchase history; view the product catalog |
 | `catalog.manage` | Create and edit brands, models and variants; create and edit suppliers, including inline during a purchase; upload product images |
-| `inventory.adjust` | Quarantine, release, write off, recover; stock verification; adjustment history; supplier returns |
+| `inventory.adjust` | Quarantine, release, write off, recover; stock verification; adjustment history; supplier returns; same-day void of a purchase or supplier return; correcting a phone's details; changing target prices |
 | `sales.refund` | Customer return, exchange, sale cancellation, same-day void of a return; approve a below-limit sale |
 | `cost.view` | See acquisition cost, supplier, purchase link, internal notes, profit, stock value, payments; see all sales and all purchases, not only own; see every device status; export sales, customers, suppliers and purchases |
 | `reports.view` | Dashboard, the Owner review list and all reports with their exports |
@@ -226,6 +226,7 @@ Y = allowed, — = not allowed (the API answers 403; the web app hides the contr
 | Inventory | Stock verification, adjustment history | Y | — | — | `inventory.adjust` |
 | Inventory | Quarantine, release, write off, recover ⚿ | Y | — | — | `inventory.adjust` |
 | Inventory | Return device to supplier ⚿ | Y | — | — | `inventory.adjust` |
+| Inventory | Void a purchase or a supplier return the same day; correct a phone's IMEI or variant; change target prices ⚿ | Y | — | — | `inventory.adjust` |
 | Purchases | History and detail | All | — | **Own only**, no per-device cost of others, no payments list | `purchase.create`; row rule 3.4; fields by `cost.view` |
 | Purchases | New purchase with existing supplier and variants | Y | — | Y | `purchase.create` |
 | Purchases | New purchase creating supplier, brand, model or variant inline | Y | — | — | `catalog.manage` |
@@ -267,7 +268,7 @@ Fields marked "hidden" are **absent from the API response**, not merely unrender
 | Device timeline events | All | Events without supplier or purchase references | Same as staff |
 | Device linked sales | All, with gross profit | Own sales only, no profit | Same as staff |
 | Device statuses In Stock, Sold, Quarantined | Shown | Shown | Shown |
-| Device statuses Returned to Supplier, Written Off | Shown | Never listed; direct lookup and scan return "not found" (see note 2) | Same as staff |
+| Device statuses Returned to Supplier, Written Off, Voided | Shown | Never listed; direct lookup and scan return "not found" (see note 2) | Same as staff |
 | Inventory stock value, supplier breakdown, supplier filter | Shown | Hidden | Hidden |
 | Purchases entered by the user: totals, bill number, supplier name, rates | Shown | No access | Shown (note 1) |
 | Purchases entered by others | Shown | No access | **Hidden entirely** (SEC-02) |

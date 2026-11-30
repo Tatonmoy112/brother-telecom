@@ -194,6 +194,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-CAT-08 | `GET /variants` | List; filters `modelId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
 | API-CAT-09 | `POST /variants` | Create | `catalog.manage` | ✔ | FR-CAT-003 |
 | API-CAT-10 | `PATCH /variants/{id}` | Edit | `catalog.manage` | | FR-CAT-003 |
+| API-CAT-11 | `POST /variants/{id}/target-price` | Set one target price for every unsold phone of the variant ⚿; returns the number changed | `inventory.adjust` | ✔ | FR-INV-028 to 030 |
 
 ### 2.6 Inventory (`INV`)
 
@@ -215,6 +216,8 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-INV-14 | `PUT /stock-verifications/{id}/scans` | Replace the scanned IMEI list; returns the comparison | `inventory.adjust` | | FR-INV-019, 020 |
 | API-INV-15 | `POST /stock-verifications/{id}/close` | Close and store the result | `inventory.adjust` | | FR-INV-021 |
 | API-INV-16 | `GET /devices/imei-check?imei=` | For the purchase scan field: is this IMEI well-formed and not yet recorded? Returns `{ "valid", "available" }` and nothing else | `purchase.create` | | FR-PUR-017 |
+| API-INV-17 | `POST /devices/{id}/corrections` | Correct the IMEI, IMEI 2 or variant of a phone that has never been sold ⚿ | `inventory.adjust` | ✔ | FR-INV-023 to 026 |
+| API-INV-18 | `POST /devices/{id}/target-price` | Change the target price of one unsold phone ⚿ | `inventory.adjust` | ✔ | FR-INV-027, 029, 030 |
 
 ### 2.7 Purchases (`PUR`)
 
@@ -225,6 +228,8 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-PUR-03 | `GET /purchases/{id}` | Detail (payments ◆). Without `cost.view`: own purchases only, otherwise 404 | `purchase.create` | | FR-PUR-012 |
 | API-PUR-04 | `GET /purchases/export` | CSV ⚿ | `cost.view` | | FR-PUR-011 |
 | API-PUR-05 | `POST /devices/{id}/supplier-return` | Return to supplier ⚿ | `inventory.adjust` | ✔ | FR-PUR-013 to 015 |
+| API-PUR-06 | `POST /purchases/{id}/void` | Void a purchase on the day it was entered ⚿; body `{ "reason" }` | `inventory.adjust` | ✔ | FR-PUR-021 to 023 |
+| API-PUR-07 | `POST /supplier-returns/{id}/void` | Void a supplier return on the day it was entered ⚿; body `{ "reason" }` | `inventory.adjust` | ✔ | FR-PUR-024, 025 |
 
 ### 2.8 Sales (`SAL`)
 
