@@ -283,6 +283,7 @@ Every run is recorded in `job_runs`. No job ever deletes business records or `au
 | Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_seq` for the prefix; the nightly reconciliation reports the same check (R-14). Correct only through the settings screen so the change is audited |
 | Check a nightly job | Developer | Table `job_runs` (last run, status, failing assertions); job log in the worker container |
 | Rotate secrets | Developer | Everything in the table of document 09 §9, once a year, when anyone with access leaves, and after any suspected leak. Rotating the pepper signs every user out |
+| Server clock alert | Developer | Authenticator codes fail when the server clock is wrong. Restore time synchronisation on the server. Until then Owners sign in with a backup code, which does not depend on the clock |
 | Operating system and image updates | Developer | Monthly, outside shop hours, staging first |
 | Storage and growth review | Developer | Monthly check against NFR-CAP-04 |
 | Restore drill | Developer | Quarterly (section 5.3) |
@@ -298,6 +299,7 @@ Every run is recorded in `job_runs`. No job ever deletes business records or `au
 - [ ] Uptime monitor and every alert in section 7 tested with a deliberate failure
 - [ ] Load test passed on production-sized data
 - [ ] Rollback rehearsed in staging
+- [ ] Time synchronisation is running on the application server, and the clock alert has been seen to fire in staging
 - [ ] The backup private key is held offline by the client and by the developer, and is on no server; a restore has been done with the client's copy
 - [ ] Two Owner accounts exist, each with an authenticator enrolled and backup codes printed; the recovery phrase is on paper with the Owner
 - [ ] Every account in §13 has a named holder and multi-factor sign-in switched on

@@ -123,7 +123,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: api_auth_06
-      summary: "Create a user"
+      summary: "Create a user. The body carries currentPassword on every call (FR-AUTH-023)"
       tags: ["Access"]
       x-api-id: API-AUTH-06
       x-permission: "users.manage"
@@ -152,7 +152,7 @@ paths:
         schema: { type: string, format: uuid }
     patch:
       operationId: api_auth_07
-      summary: "Edit name, role, active, purchase entry"
+      summary: "Edit name, role, active, purchase entry. The body carries currentPassword"
       tags: ["Access"]
       x-api-id: API-AUTH-07
       x-permission: "users.manage"
@@ -181,7 +181,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_08
-      summary: "Set a temporary password (expires in 72 hours)"
+      summary: "Set a temporary password (expires in 72 hours). The body carries currentPassword"
       tags: ["Access"]
       x-api-id: API-AUTH-08
       x-permission: "users.manage"
@@ -208,12 +208,17 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_09
-      summary: "Release a staff account paused by throttling"
+      summary: "Release a staff account paused by throttling. The body carries currentPassword"
       tags: ["Access"]
       x-api-id: API-AUTH-09
       x-permission: "users.manage"
       x-step-up: true
       x-requirements: "FR-AUTH-012"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordConfirmRequest" }
       responses:
         "200":
           description: Success
@@ -295,11 +300,16 @@ paths:
   "/auth/totp/enrol":
     post:
       operationId: api_auth_14
-      summary: "Start enrolment: returns the secret and QR data once"
+      summary: "Start enrolment: returns the secret and QR data once. Replacing a confirmed authenticator needs currentPassword and code (authenticator or backup code) in the body"
       tags: ["Access"]
       x-api-id: API-AUTH-14
       x-permission: "owner"
-      x-requirements: "FR-AUTH-014"
+      x-requirements: "FR-AUTH-014, 024"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TotpEnrolRequest" }
       responses:
         "200":
           description: Success
@@ -349,12 +359,17 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_17
-      summary: "Clear another Owner's authenticator"
+      summary: "Clear another Owner's authenticator. The body carries currentPassword"
       tags: ["Access"]
       x-api-id: API-AUTH-17
       x-permission: "users.manage"
       x-step-up: true
       x-requirements: "FR-AUTH-016"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordConfirmRequest" }
       responses:
         "200":
           description: Success
@@ -2384,9 +2399,28 @@ components:
         newPassword: { type: string, minLength: 10 }
     ResetPasswordRequest:
       type: object
-      required: [temporaryPassword]
+      required: [temporaryPassword, currentPassword]
       properties:
         temporaryPassword: { type: string, minLength: 10 }
+        currentPassword:
+          {
+            type: string,
+            maxLength: 128,
+            description: The acting user's own password. Asked on every call.,
+          }
+    PasswordConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+    TotpEnrolRequest:
+      description: Empty for a first enrolment. To replace a confirmed authenticator both fields are required.
+      type: object
+      additionalProperties: false
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+        code: { type: string, description: A current authenticator code or a backup code. }
     CurrentUser:
       type: object
       required: [id, name, role, permissions, mustChangePassword]
@@ -2398,17 +2432,20 @@ components:
         mustChangePassword: { type: boolean }
     UserCreate:
       type: object
-      required: [name, login, role, temporaryPassword]
+      required: [name, login, role, temporaryPassword, currentPassword]
       properties:
         name: { type: string, maxLength: 80 }
         login: { type: string, minLength: 3, maxLength: 40 }
         role: { type: string, enum: [owner, staff] }
         temporaryPassword: { type: string, minLength: 10 }
+        currentPassword: { type: string, maxLength: 128 }
         allowPurchaseEntry: { type: boolean, default: false }
         isActive: { type: boolean, default: true }
     UserUpdate:
       type: object
+      required: [currentPassword]
       properties:
+        currentPassword: { type: string, maxLength: 128 }
         name: { type: string, maxLength: 80 }
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }

@@ -269,7 +269,7 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 | 0 | Guard: `sales.create`. `Idempotency.run` reserves the key and opens the transaction | `FORBIDDEN` |
 | 1 | `prepare(lock = true)` (lock order: the approval row if any, then devices by ID) | as §3.1 |
 | 2 | `Numbering.nextInvoice()` → prefix, sequence and `invoiceNo`. This is the last lock taken | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
-| 3 | If there is an approval: `UPDATE sale_approvals SET used_at = now() WHERE id = $1 AND used_at IS NULL`, one row required. Insert `sales` (`invoice_prefix`, `invoice_seq`, `invoice_no`, `sold_on` = the sale date, `sold_by = user`, `staff_limit_percent`, `approval_id`, status `completed`, and for an outage sale `paper_invoice_no`, `paper_date` and `outage_reason`) and `sale_lines` | `APPROVAL_INVALID`, `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
+| 3 | If there is an approval: `UPDATE sale_approvals SET used_at = now() WHERE id = $1 AND used_at IS NULL`, one row required, and the approver must still be active and hold `sales.refund`. Insert `sales` (`invoice_prefix`, `invoice_seq`, `invoice_no`, `sold_on` = the sale date, `sold_by = user`, `staff_limit_percent`, `approval_id`, status `completed`, and for an outage sale `paper_invoice_no`, `paper_date` and `outage_reason`) and `sale_lines` | `APPROVAL_INVALID`, `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
 | 4 | For each device: `Inventory.transition(device, 'sale', saleDate, ref)` | |
 | 5 | `Payments.record({kind: 'sale_receipt', party: customer, amount: total, paidOn: the sale date, target: sale})` | |
 | 6 | Audit `sale.confirm` with `after: {invoiceNo, customer, total, deviceCount}` | |
@@ -283,8 +283,8 @@ Called from the seller's session. The body names an Owner and carries that Owner
 
 | Step | Detail | Errors |
 |---|---|---|
-| 1 | Rate limit: 10 approval requests per 10 minutes per seller | `RATE_LIMITED` |
-| 2 | Authenticate the named approver exactly as sign-in does (§6.1 steps 2 to 9, including throttling and failure accounting), without creating a session. The approver must hold `sales.refund`. The password hash is verified before any transaction is opened | `AUTH_INVALID` |
+| 1 | Rate limit: 10 approval requests per 10 minutes per seller. A seller with 3 failed approvals in the last 15 minutes (`login_attempts` with `source = 'approval'` and `requested_by` = the seller) is refused | `RATE_LIMITED`, `APPROVAL_BLOCKED` |
+| 2 | Authenticate the named approver without creating a session: the password (hashing semaphore; verified before any transaction is opened) and the authenticator code (a backup code is not accepted here). The approver must be active and hold `sales.refund`. **Failure accounting differs from sign-in:** a failed approval inserts a `login_attempts` row with `source = 'approval'` and `requested_by` = the seller, and a `security_events` row `approval_failed`. It is not counted toward the approver's per-address refusal (§6.1 step 4), so a seller cannot shut the Owner out; it is counted toward the approver's all-address total, which only delays an Owner | `AUTH_INVALID`, `CODE_ALREADY_USED` |
 | 3 | Run `prepare` for the sale without locks, to confirm it is otherwise valid | as §3.1 |
 | 4 | Insert `sale_approvals` with `request_hash` = SHA-256 over customer, device IDs, prices and discount in canonical order, `expires_at = now + 5 min` | |
 | 5 | Audit `sale.approve` with actor = the approver, and the seller, phones, prices and target prices in `after` | |
@@ -468,9 +468,9 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | Step | Detail |
 |---|---|
 | 1 | Origin check. Client address = the single value the proxy placed in `X-Forwarded-For` |
-| 2 | Throttling, from `login_attempts` (09 §2.5): this address has 20 attempts in 15 minutes → `429`. Password longer than 128 characters → `AUTH_INVALID` without hashing |
+| 2 | Throttling, from `login_attempts` (09 §2.5): this address has 20 **failed** attempts in 15 minutes → `429`. Successful sign-ins are not counted. Password longer than 128 characters → `AUTH_INVALID` without hashing |
 | 3 | Load user by login. Count failures in the last 15 minutes for (user, address) and for the user across addresses |
-| 4 | Refuse without checking the password when: (user, address) has 5 failures; or the user is staff and `paused_until > now`. Verify against a dummy hash so timing matches. → `AUTH_INVALID` |
+| 4 | Refuse without checking the password when: (user, address) has 5 failures with `source = 'sign_in'` (failed approvals sent by a seller are not counted here); or the user is staff and `paused_until > now`. Verify against a dummy hash so timing matches. → `AUTH_INVALID` |
 | 5 | Take a slot in the hashing semaphore (4 running, 20 waiting, else `429`). For an Owner with 30 or more recent failures, wait 3 seconds first. Verify the argon2id hash, or a dummy hash when no user was found |
 | 6 | On failure: insert a `login_attempts` row; insert `security_events` (`login_failed`, with `user_id` only when the login matched a user; the typed login is never stored); if a staff account reaches 30 failures set `paused_until = now + 15 min` and raise `account_paused`. → `AUTH_INVALID` |
 | 7 | Not active, or the temporary password has expired → as step 6 |
@@ -487,14 +487,16 @@ Downloads (exports, files, invoice data) additionally require `Sec-Fetch-Site: s
 
 ### 6.2a Step-up guard — API-AUTH-11
 
-`POST /auth/step-up` verifies the password (same hashing semaphore and failure accounting as sign-in) and sets `sessions.stepped_up_at = now()`. A route marked ⚿ is refused with `STEP_UP_REQUIRED` unless `stepped_up_at` is within the last 10 minutes. The guard runs after the permission guard and before the idempotency reservation, so a refused request reserves no key and can be repeated with the same one.
+`POST /auth/step-up` verifies the password (same hashing semaphore as sign-in) and sets `sessions.stepped_up_at = now()` and `step_up_failures = 0`. A wrong password increments `sessions.step_up_failures`; at five the session is deleted and the user signs in again. These failures write no `login_attempts` row, so mistyping at re-entry can never refuse the Owner's sign-in. A route marked ⚿ is refused with `STEP_UP_REQUIRED` unless `stepped_up_at` is within the last 10 minutes. The guard runs after the permission guard and before the idempotency reservation, so a refused request reserves no key and can be repeated with the same one.
+
+**Asked every time.** User management (API-AUTH-06 to 09 and API-AUTH-17) does not rely on the 10-minute window: each request carries `currentPassword`, which is verified and counted exactly as a re-entry. An Owner who re-entered the password for a refund and stepped away has therefore not left user creation or password resets open.
 
 ### 6.2b Second factor — API-AUTH-14 to 17
 
 | Method | Steps |
 |---|---|
-| `enrol` | Owner only. Generate a 160-bit secret; store it encrypted with `confirmed_at` null (replacing any unconfirmed one); return the secret and the `otpauth://` URI once |
-| `confirm` | Check a code against the stored secret; set `confirmed_at`; generate 10 backup codes (each 10 random characters), store their keyed hashes, return them once; audit `auth.totp_enrolled` |
+| `enrol` | Owner only. Generate a 160-bit secret; store it encrypted with `confirmed_at` null (replacing any unconfirmed one); return the secret and the `otpauth://` URI once. When a confirmed authenticator already exists (a new phone), the request must carry `currentPassword` and a current authenticator code or a backup code; the old secret keeps working until the new one is confirmed, and confirmation replaces it and all old backup codes |
+| `confirm` | Check a code against the stored secret; set `confirmed_at`; generate 10 backup codes (each 10 random characters), store their keyed hashes (key derived from `TOTP_ENCRYPTION_KEY`, not the session secret), return them once; audit `auth.totp_enrolled` |
 | `regenerateBackupCodes` | ⚿. Delete the old set, create a new one, audit |
 | `resetTotp(userId)` | ⚿, `users.manage`, not on oneself. Delete the target's `user_totp` and backup codes and all their sessions; audit `user.totp_reset`; the target must enrol again at next sign-in |
 
@@ -504,7 +506,7 @@ A command in the API image, run on the server with the application database role
 
 ### 6.2d Security notice — API-AUTH-18, 19
 
-One query over `audit_log` (actions `user.create` with role owner, `user.role_change`, `user.password_reset`, `user.totp_reset`, `auth.owner_recovered`) and `security_events` (`new_address`, `account_paused`, `owner_delayed`) plus `job_runs` rows with status `failed` for the reconciliation and audit-digest jobs, for rows newer than the Owner's `notices_acknowledged_at`. Acknowledging sets that column and is audited.
+One query over `audit_log` (actions `user.create` with role owner, `user.role_change`, `user.password_reset`, `user.totp_reset`, `auth.owner_recovered`) and `security_events` (`new_address` grouped as one line per day, `account_paused`, `owner_delayed`, `approval_failed`, `clock_drift`) plus `job_runs` rows with status `failed` for the reconciliation and audit-digest jobs, for rows newer than the Owner's `notices_acknowledged_at`. Acknowledging sets that column and is audited.
 
 ### 6.3 Permission guard
 
@@ -563,6 +565,7 @@ This table is the only list of scheduled jobs; document 11 refers to it. Every r
 |---|---|---|
 | Reconciliation | Nightly | Run every assertion of document 06 §6 except R-12; store the failing assertion IDs and counts in `job_runs.detail`; alert on any failure |
 | Session and attempt purge | Hourly | Delete expired sessions, `login_attempts` older than 24 hours, expired `login_challenges` and expired unused `sale_approvals` |
+| Clock check | Hourly | Compare the application server's clock with the database's `clock_timestamp()`. Above 10 seconds apart: alert and a `clock_drift` security event, because authenticator codes fail when the server clock is wrong |
 | Audit digest | Daily at 01:00 UTC | For the previous UTC day: the count and SHA-256 defined in document 06 §4.9, written once to the add-only backup bucket. The worker cannot read the bucket, so it does not compare; the comparison (R-12) is the monthly off-server check of document 11 §5.4 |
 | Security event purge | Nightly | Delete `security_events` older than 90 days and `job_runs` older than one year |
 | Import file removal | Nightly | For import files older than 30 days: delete the stored object, set `files.deleted_at`. Also delete stored objects under the import prefix that have no `files` row and are older than one day (left by a failed import) |

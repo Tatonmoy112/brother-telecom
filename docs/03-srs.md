@@ -49,16 +49,21 @@ This document specifies exactly what the system must do. It is the home of every
 | FR-AUTH-009 | After sign-in the Owner lands on the Dashboard; Sales Staff land on Inventory |
 | FR-AUTH-010 | A request for a screen or action the user may not use shows "Owner access required" and the API returns `FORBIDDEN`. A request for a single record the user may not see (another seller's sale, a device in a hidden status) returns `NOT_FOUND` |
 | FR-AUTH-011 | A user whose password was set by the Owner must choose a new password at their next sign-in before doing anything else |
-| FR-AUTH-012 | Sign-in is throttled, not locked (document 09 §2.5). Five failures for one account from one network address refuse further attempts for that account from that address for 15 minutes. Twenty attempts from one address in 15 minutes are refused (`429 RATE_LIMITED`). Thirty failures for one staff account from any addresses pause it for 15 minutes; an Owner can release it. An Owner account is never paused: its attempts are slowed, and the right password with a valid code still signs in |
+| FR-AUTH-012 | Sign-in is throttled, not locked (document 09 §2.5). Five failures for one account from one network address refuse further attempts for that account from that address for 15 minutes. Twenty failed attempts from one address in 15 minutes are refused (`429 RATE_LIMITED`); successful sign-ins are not counted. Thirty failures for one staff account from any addresses pause it for 15 minutes; an Owner can release it. An Owner account is never paused: its attempts are slowed, and the right password with a valid code still signs in |
 | FR-AUTH-013 | If no Owner can sign in, an operator runs the recovery tool on the server after confirming identity by calling back the Owner's number on file and hearing the recovery phrase. The tool sets a temporary password, clears the authenticator, ends that account's sessions, and is recorded and shown to every Owner at next sign-in. It is never available through the web application |
 | FR-AUTH-014 | Every Owner account uses a second factor: a 6-digit code from an authenticator app, entered after the password. Enrolment is forced at the Owner's first sign-in and completes only when a valid code is entered |
-| FR-AUTH-015 | At enrolment the Owner receives 10 single-use backup codes, shown once. A backup code can replace the authenticator code. The Owner can regenerate them, which cancels the old set |
+| FR-AUTH-015 | At enrolment the Owner receives 10 single-use backup codes, shown once. A backup code can replace the authenticator code at sign-in (not in an approval). The Owner can regenerate them, which cancels the old set |
 | FR-AUTH-016 | An authenticator code is accepted once. Another Owner, or the recovery tool, can reset an Owner's authenticator; that ends the account's sessions |
 | FR-AUTH-017 | An Owner is signed out after 30 minutes without activity and in any case after 12 hours. Staff are signed out after 2 hours without activity and after 7 days |
 | FR-AUTH-018 | A user can see their own active sessions (start, last use, address, browser) and end all the others |
 | FR-AUTH-019 | When an Owner signs in, a notice lists security events since their last sign-in (document 09 §2.7) and stays until acknowledged |
 | FR-AUTH-020 | A password must be 10 to 128 characters and must not be the login name, the display name, the shop name or a commonly used password (`PASSWORD_TOO_COMMON`) |
 | FR-AUTH-021 | The system is set up for go-live with two Owner accounts, so the loss of one password or phone does not need the recovery tool |
+| FR-AUTH-022 | A failed approval (FR-SAL-035) is counted against the seller who sent it, never as a failed sign-in of the named Owner at that address. After three failed approvals in 15 minutes that seller's approval requests are refused for 15 minutes (`APPROVAL_BLOCKED`) and every Owner is told at their next sign-in |
+| FR-AUTH-023 | Creating or editing a user, resetting a password or an authenticator and releasing a paused account ask for the acting user's password every time; the 10-minute window of FR-GEN-020 does not cover them |
+| FR-AUTH-024 | An Owner can replace their own authenticator (a new phone) by giving the password and either a current code or a backup code. The old authenticator works until the new one is confirmed; confirming it issues a new set of backup codes |
+| FR-AUTH-025 | Five wrong passwords at re-entry (FR-GEN-020, FR-AUTH-023) end the session. They are not counted toward the sign-in throttling of FR-AUTH-012 |
+| FR-AUTH-026 | When a session ends while a form is open, the sign-in dialog opens over the form and what was typed is kept. After the same user signs in, the save is repeated and cannot be applied twice. If a different user signs in, the draft is discarded |
 
 User fields:
 
@@ -368,7 +373,7 @@ Payment box:
 | FR-SAL-032 | **Δ C-26** The New sale page has a "Scan IMEI" field above the phone rows. Scanning the IMEI (either slot) of an In Stock device adds a row for it with Brand, Model, ROM, RAM, Colour and IMEI filled and the cursor in Price. A scan of a device that is not In Stock, is unknown, or is already on the form adds nothing and says why (`SCAN_NOT_IN_STOCK`). Choosing a phone through the lists (FR-SAL-002) is unchanged |
 | FR-SAL-033 | **Δ C-30** The Owner sets a staff price limit: the percentage below a phone's target price at which staff may sell, 0 to 100, default 0. For a sale made by a user who is not an Owner, each phone's amount after its share of the discount must be at least target price × (1 − limit ÷ 100) |
 | FR-SAL-034 | A staff sale below the limit is refused (`PRICE_BELOW_LIMIT`, naming the phones) unless it carries a valid approval |
-| FR-SAL-035 | An approval is given by an Owner entering their login, password and authenticator code in an approval dialog on the seller's screen. It applies to that exact sale (same customer, phones, prices and discount), can be used once, and expires after 5 minutes (`APPROVAL_INVALID`). It does not sign the Owner in on that computer |
+| FR-SAL-035 | An approval is given by an Owner entering their login, password and authenticator code in an approval dialog on the seller's screen. It applies to that exact sale (same customer, phones, prices and discount), can be used once, and expires after 5 minutes (`APPROVAL_INVALID`). It does not sign the Owner in on that computer. Only the authenticator code is accepted, not a backup code, and the approver must still be active when the sale is confirmed |
 | FR-SAL-036 | A sale made with an approval records who approved it, shows in the sale detail for users with `cost.view`, and appears in the Owner review list |
 
 ### 10.1a Outage sales
@@ -686,6 +691,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `PASSWORD_TOO_COMMON` | 422 | Choose a password that is harder to guess. |
 | `PRICE_BELOW_LIMIT` | 422 | This price is below what staff may sell at. Ask the owner to approve the sale. |
 | `APPROVAL_INVALID` | 409 | This approval has expired or does not match the sale. Ask the owner to approve again. |
+| `APPROVAL_BLOCKED` | 429 | Too many failed approvals were sent from this account. Try again in 15 minutes. |
 | `OWNER_REQUIRED_FOR_NEW_MASTER` | 403 | Only the owner may create suppliers or products during a purchase. |
 | `LAST_OWNER` | 409 | At least one owner must remain active. |
 | `VALIDATION_FAILED` | 422 | (field-level messages) |

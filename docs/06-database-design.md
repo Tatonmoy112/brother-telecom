@@ -166,6 +166,7 @@ PK `(user_id, permission)`. Owners hold no rows; role `owner` implies every perm
 | user_id | uuid | no | FK users |
 | expires_at | timestamptz | no | absolute expiry |
 | last_seen_at | timestamptz | no | idle expiry is computed from this |
+| step_up_failures | smallint | no | default 0. Wrong passwords at re-entry in this session; reset by a success. At five the session is deleted (09 §2.6) |
 | stepped_up_at | timestamptz | yes | When the password was last re-entered in this session (09 §2.6) |
 | ip | inet | yes | |
 | user_agent | text | yes | |
@@ -180,8 +181,12 @@ Indexes: `(user_id)`; `(expires_at)` for the purge.
 | ip | inet | no | Client address as set by the proxy |
 | attempted_at | timestamptz | no | default now() |
 | succeeded | boolean | no | |
+| source | text | no | default `sign_in`; `sign_in` or `approval`. An approval attempt is one a seller sent through the approval dialog naming this account |
+| requested_by | uuid | yes | FK users: the seller, for `source = 'approval'`. `CHECK ((source = 'approval') = (requested_by is not null))` |
 
-Indexes: `(user_id, ip, attempted_at)`; `(ip, attempted_at)`; `(user_id, attempted_at)`; `(attempted_at)` for the purge. No login name is stored. Rows older than 24 hours are deleted hourly.
+The per-account-and-address refusal counts only `source = 'sign_in'` rows, so a seller typing wrong passwords into the approval dialog cannot shut the named Owner out. The per-address limit counts failed rows only.
+
+Indexes: `(user_id, ip, attempted_at)`; `(ip, attempted_at)`; `(user_id, attempted_at)`; `(requested_by, attempted_at) where source = 'approval'`; `(attempted_at)` for the purge. No login name is stored. Rows older than 24 hours are deleted hourly.
 
 **TBL-login_challenges** (an Owner's sign-in between the password and the authenticator code, 08 §6.1)
 
@@ -209,7 +214,7 @@ Index `(expires_at)`. Expired rows are deleted hourly. A challenge is not a sess
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | user_id | uuid | no | FK users |
-| code_hash | bytea | no | `HMAC-SHA-256(pepper, code)` |
+| code_hash | bytea | no | `HMAC-SHA-256(k, code)`, where `k` is derived from `TOTP_ENCRYPTION_KEY` (HKDF, label `backup-codes`). Not the session secret: that one is rotated yearly, and codes hashed under it would silently stop working |
 | used_at | timestamptz | yes | Set by `UPDATE … WHERE used_at IS NULL`; zero rows means already used |
 
 PK `(user_id, code_hash)`.
@@ -219,7 +224,7 @@ PK `(user_id, code_hash)`.
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | occurred_at | timestamptz | no | default now() |
-| kind | text | no | `login_failed`, `login_refused`, `account_paused`, `owner_delayed`, `forbidden`, `csp_report`, `new_address` |
+| kind | text | no | `login_failed`, `login_refused`, `account_paused`, `owner_delayed`, `forbidden`, `csp_report`, `new_address`, `approval_failed`, `clock_drift` |
 | user_id | uuid | yes | Only when the event concerns a known account |
 | ip | inet | yes | |
 | detail | jsonb | yes | Route pattern or policy directive. Never a typed login name, password or request body |
@@ -772,7 +777,7 @@ Dry runs and failed runs are kept for investigation and do not block a later cor
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| job | text | no | `reconciliation`, `audit_digest`, `backup_dump`, `purge_sessions`, `purge_security_events`, `purge_idempotency`, `import_file_removal` |
+| job | text | no | `reconciliation`, `audit_digest`, `backup_dump`, `purge_sessions`, `purge_security_events`, `purge_idempotency`, `import_file_removal`, `clock_check` |
 | started_at | timestamptz | no | |
 | finished_at | timestamptz | yes | |
 | status | text | no | `running`, `succeeded`, `failed` |

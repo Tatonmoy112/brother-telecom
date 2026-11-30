@@ -10,7 +10,7 @@ Types: **DEFECT** cannot work as written; **CONTRA** documents disagreed; **GAP*
 |---|---|---|
 | 1 | Sales, returns, exchange, cancellation, payments | Applied |
 | 2 | Purchases, stock actions, stock verification, catalog and party records | Applied |
-| 3 | Sign-in, second factor, step-up, approvals, permissions | Not started |
+| 3 | Sign-in, second factor, step-up, approvals, permissions | Applied |
 | 4 | Imports, opening stock, cutover day, outage trading, restore | Not started |
 | 5 | Database behaviour under failure | Not started |
 | 6 | API contract, screens and reports | Not started |
@@ -88,3 +88,38 @@ Also changed: `purchase_lines.variant_id` is removed (it was a copy that a corre
 **Not changed, for the owner to raise with the client if wanted.** A phone whose IMEI fails the check digit cannot be recorded at all (the demo behaves the same). Two customers who share one mobile number cannot both exist. A supplier swapping a faulty phone for another is recorded as a return plus a new purchase.
 
 **Checked and sound.** Two purchases with the same IMEI at once: exactly one succeeds. A purchase that fails on its last line saves nothing, including records created inline. Deactivating a supplier, brand, model or variant never blocks selling stock that already exists. Stock actions and supplier returns on the same phone at once cannot both succeed out of order.
+
+## Stage 3: sign-in, second factor, password re-entry, approvals, permissions
+
+**Scenarios walked.** The whole shop signing in at opening time; a staff member abusing the approval dialog; an Owner mistyping at re-entry; an Owner who re-enters the password and walks away; a new phone; a lost phone; the yearly secret rotation; a server clock that drifts; a session that expires in the middle of a long form; an approver deactivated while an approval is waiting; two Owners changing each other at once.
+
+**Result.** 4 High, 5 Medium, 2 Low. No owner decision was needed.
+
+| ID | Severity | Type | Finding | Fix | Where |
+|---|---|---|---|---|---|
+| E3-01 | High | DEFECT | Staff could shut the Owner out: five wrong approvals naming the Owner counted as the Owner's failed sign-ins and refused the Owner on the shop's connection, repeatably | Failed approvals are counted against the seller; three block that seller for 15 minutes; the Owner is told | 03 FR-AUTH-022; 06 `login_attempts`; 08 §3.3a, §6.1; 09 §2.5, T-29; TC-AUTH-25 |
+| E3-02 | High | DEFECT | The per-address limit counted successful sign-ins; a shop on one address would have been refused at opening time | Failed attempts only | 03 FR-AUTH-012; 08 §6.1; 09 §2.5; TC-AUTH-26 |
+| E3-03 | High | DEFECT | Backup codes were hashed under the secret rotated every year and would have stopped working unnoticed | Hashed under a key derived from the authenticator key | 06 `user_backup_codes`; 08 §6.2b; 09 §2.3, §9; TC-AUTH-27 |
+| E3-04 | High | GAP | A wrong server clock makes every authenticator code fail, and nothing required time sync or watched for drift | Time sync required; hourly clock check with alert and notice; go-live item | 06; 08 §9; 09 §2.3; 11 §9, §10; TC-AUTH-28 |
+| E3-05 | Medium | GAP | Password re-entry covered user management for 10 minutes | User management asks for the password in every request | 03 FR-AUTH-023; 07; 08 §6.2a; 09 §2.6; TC-AUTH-29 |
+| E3-06 | Medium | GAP | No stated way for an Owner to replace their own authenticator | Password plus a current code or a backup code | 03 FR-AUTH-024; 07 API-AUTH-14; 08 §6.2b; 09 §2.3; TC-AUTH-30 |
+| E3-07 | Medium | GAP | Wrong passwords at re-entry counted as failed sign-ins, with no stated outcome | Counted per session; five end it | 03 FR-AUTH-025; 06 `sessions`; 08 §6.2a; 09 §2.5 |
+| E3-08 | Medium | GAP | An approval stayed usable after its approver was deactivated | Re-checked when the sale is confirmed | 03 FR-SAL-035; 08 §3.3; 09 §3.6; TC-AUTH-31 |
+| E3-09 | Medium | GAP | Nothing said a draft survives a session that expires | Sign-in over the form; same key on the repeat | 03 FR-AUTH-026; 05 B.7; 07; TC-AUTH-31 |
+| E3-10 | Low | GAP | Whether a backup code can approve a sale | No | 03 FR-AUTH-015, FR-SAL-035; 08 §3.3a |
+| E3-11 | Low | GAP | A new-address notice at every sign-in where addresses change daily | One line per day | 08 §6.2d; 09 §2.7 |
+
+**Walked again after the fixes.**
+
+| Scenario | Result |
+|---|---|
+| A seller sends four wrong approvals naming the Owner | Three rows with source approval; the fourth request is refused for that seller. The Owner's count of sign-in failures at that address is zero: sign-in, re-entry and an approval for another seller all work |
+| Ten sign-ins in a minute from one address, six of them mistyped once | Six failed rows; limit is twenty failed; nobody refused |
+| Session secret rotated; Owner signs in with password and an old backup code | Sessions and pending sign-ins gone; the backup code verifies, because its key did not change |
+| Server clock two minutes fast | Codes rejected; backup code accepted; clock check raises the alert within the hour |
+| Owner re-enters the password for a refund and leaves; someone tries to reset a staff password | The request has no password of its own and is refused |
+| Owner replaces their authenticator with password only | Refused; with a backup code it is accepted and the old codes are replaced on confirmation |
+
+**For the owner, not a design change.** If no Owner can sign in, only the developer can run the recovery tool. Owner item O-10 now asks for a second named person with written instructions.
+
+**Checked and sound.** The last Owner cannot be removed, even by two simultaneous changes. Deactivating a user or changing a role takes effect on the next request. An approval cannot be moved to another sale or another seller. The session cookie's strict same-site rule does not break links into the application, because the page shell needs no cookie and every data request comes from the application's own page.

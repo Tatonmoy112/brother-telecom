@@ -64,11 +64,13 @@ Stated so nobody assumes otherwise:
 | Who | Every account with role `owner`. Staff accounts do not use it in v1 |
 | What | A 6-digit time-based code (RFC 6238, 30-second step, one step of tolerance either side) from any authenticator app |
 | Enrolment | Forced at the Owner's first sign-in after the password change: the server shows a QR code and the secret once, and enrolment completes only when a valid code is entered |
-| Backup codes | 10 single-use codes shown once at enrolment, to be printed and kept by the Owner. Stored only as keyed hashes. Regenerating them invalidates the old set |
+| Backup codes | 10 single-use codes shown once at enrolment, to be printed and kept by the Owner. Stored only as keyed hashes, under a key derived from `TOTP_ENCRYPTION_KEY` and not the session secret, so the yearly rotation of the session secret does not cancel them. Regenerating them invalidates the old set. They are for sign-in only; an approval takes the authenticator code |
 | Sign-in | Password first, then the code. A wrong code counts as a failed attempt (§2.5). A code cannot be used twice: the last accepted time step is stored |
 | Secret at rest | Encrypted with AES-256-GCM under `TOTP_ENCRYPTION_KEY`, which lives only in the API's environment. A database copy alone does not yield working secrets |
 | Reset | By another Owner (Settings → Users, step-up required) or by the recovery tool. Both end the account's sessions and raise a security notice |
 | If the phone is lost | A backup code, then re-enrol. If those are lost too: the second Owner, or the recovery tool |
+| A new phone | The Owner replaces their own authenticator from their profile with the password **and** a current code or a backup code. The password alone is never enough, so an open session plus a known password cannot take the account over. The new authenticator comes with a new set of backup codes |
+| If the server clock is wrong | Every authenticator code fails. Backup codes still work, because they do not depend on time. The server must run time synchronisation, and a clock more than 10 seconds off raises an alert (document 11) |
 
 ### 2.4 Sessions
 
@@ -97,9 +99,11 @@ There is **no account lockout**. A lock that anyone can trigger by typing a logi
 | Control | Rule | Result when exceeded |
 |---|---|---|
 | Per account and address | 5 failures for one account from one address within 15 minutes | Further attempts for that account **from that address** are refused for 15 minutes. Other addresses are unaffected |
-| Per address | 20 attempts (any account) within 15 minutes | `429 RATE_LIMITED` |
+| Per address | 20 **failed** attempts (any account) within 15 minutes. Successful sign-ins are not counted, so a shop whose ten users share one address is not refused when everyone signs in at opening time | `429 RATE_LIMITED` |
 | Per account, all addresses | 30 failures within 15 minutes | **Staff:** the account is paused for 15 minutes (an Owner can release it). **Owner:** never paused; each attempt is delayed by 3 seconds, and a correct password with a valid code still signs in |
 | Hashing concurrency | §2.2 | `429` |
+| Approvals sent by one seller (§3.6) | 3 failed approvals within 15 minutes | That seller's approval requests are refused for 15 minutes (`APPROVAL_BLOCKED`) and the Owner sees it in the notice. A failed approval is never counted toward the approver's per-account-and-address refusal: otherwise any staff member could shut the Owner out by typing wrong passwords into the approval dialog |
+| Password re-entry (§2.6) | 5 wrong passwords in one session | The session is ended. Not counted toward any sign-in refusal |
 
 - **Storage:** counters are rows in `login_attempts` (account if known, address, time, outcome), so they survive a restart and work with more than one API instance. Rows older than 24 hours are deleted hourly.
 - **Client address:** the API is reachable only through the reverse proxy and takes the client address from the single `X-Forwarded-For` value the proxy sets, overwriting anything the client sent. It trusts exactly one hop.
@@ -118,6 +122,7 @@ Some actions need the password again even inside a valid session, because a sess
 | Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return, void of a purchase or supplier return, device correction, target-price change, editing a variant that has phones; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import; customer redaction; ending other sessions; regenerating backup codes |
 | When missing | `403 STEP_UP_REQUIRED`; the web app asks for the password and repeats the request with the same idempotency key |
 | Not required for | Sales, purchases, customer edits, reading anything |
+| Asked every time | Creating or editing a user, resetting a password or an authenticator, releasing a paused account. The request itself carries the password; the 10-minute window does not cover these, so an Owner who re-entered the password for a refund and stepped away has not left user management open |
 
 ### 2.7 Security notices to the Owner (SEC-22)
 
@@ -126,7 +131,8 @@ The system has no email or SMS. Instead, when an Owner signs in, a notice lists 
 - a new Owner account, or a role or permission change;
 - a password or authenticator reset, for any account;
 - use of the recovery tool;
-- a sign-in to an Owner account from an address not seen before;
+- a sign-in to an Owner account from an address not seen before (one line per day, because many connections change address daily);
+- failed approvals sent by a seller, and a server clock that is wrong;
 - an account paused by throttling, or the Owner account delayed by it;
 - a failed nightly reconciliation or audit-digest check.
 
@@ -322,7 +328,7 @@ Staff type the selling price. Without a limit, a staff member can record a sale 
 | Setting | "Staff may sell up to N% below target price", 0 to 100, set by the Owner. Default 0: staff may not go below target without approval |
 | Check | For each phone on a staff sale: price after its share of the discount must be at least target price × (1 − N/100). Owners are exempt |
 | Below the limit | The API answers `PRICE_BELOW_LIMIT` naming the phones. Nothing is saved |
-| Approval | An Owner comes to the screen and enters their login, password and authenticator code in an approval dialog. The API issues an approval bound to that exact sale (hash of customer, phones, prices and discount), valid 5 minutes, usable once. The staff member confirms again with the approval attached |
+| Approval | An Owner comes to the screen and enters their login, password and authenticator code in an approval dialog. The API issues an approval bound to that exact sale (hash of customer, phones, prices and discount), valid 5 minutes, usable once. Only the authenticator code is accepted, not a backup code. The staff member confirms again with the approval attached, and the approver must still be active and hold `sales.refund` at that moment |
 | Record | The sale stores who approved it. The approval and the sale are audited, and the sale appears in the Owner review list |
 | What an approval is not | It does not sign the Owner in on that computer and grants nothing but that one sale |
 
@@ -502,8 +508,8 @@ The system therefore does not claim to erase a person's data.
 |---|---|---|
 | `DATABASE_URL` (application role) | API, worker | Yearly; when anyone with access leaves; after any suspected leak |
 | `DATABASE_MIGRATION_URL` (schema owner) | Release step only. Not present in the running API or worker | Same |
-| `SESSION_TOKEN_PEPPER` | API | Same. Signs everyone out |
-| `TOTP_ENCRYPTION_KEY` | API | Only with a planned re-encryption of stored secrets, or after a leak (Owners then re-enrol) |
+| `SESSION_TOKEN_PEPPER` | API | Same. Signs everyone out and cancels sign-ins waiting for a code. It does not affect passwords, authenticators or backup codes |
+| `TOTP_ENCRYPTION_KEY` | API | Only with a planned re-encryption of stored secrets, or after a leak (Owners then re-enrol and receive new backup codes, which are hashed under a key derived from this one) |
 | Object-storage keys | API, worker | Same as database |
 | Backup bucket key (add-only) | Worker | Same |
 | `BACKUP_PUBLIC_KEY` | Worker | Not secret. The matching **private key is never on the server**: the client and the developer each hold a copy offline (SEC-21) |
@@ -574,6 +580,7 @@ STRIDE categories: **S**poofing, **T**ampering, **R**epudiation, **I**nformation
 | T-26 | S | An open Owner session at the counter is used by someone else | Everything | 30-minute idle timeout, step-up for sensitive actions | TC-AUTH-16, 17 |
 | T-27 | E | Compromised dependency, CI action or deploy path | Server | Lockfile, release-age delay, audit, pinned actions, pull-based deploy, non-root containers | CI configuration; TC-X-27 |
 | T-28 | I | Hosting, database or GitHub account taken over | Everything | Named holders, multi-factor sign-in on every account, provider audit logs, quarterly access review (document 11 §13) | Go-live checklist |
+| T-29 | D | A staff member types wrong passwords into the approval dialog to shut the Owner out | The Owner's access | Failed approvals are counted against the seller, never toward the Owner's refusal; the seller is blocked after three and the Owner is told | TC-AUTH-25 |
 
 ## 12. Security test checklist
 

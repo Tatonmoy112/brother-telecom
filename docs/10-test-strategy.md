@@ -165,6 +165,13 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-AUTH-22 | Security notice: creating an Owner, resetting a password or authenticator, the recovery tool and a new sign-in address each appear at the next Owner sign-in and stay until acknowledged | I | FR-AUTH |
 | TC-AUTH-23 | Recovery tool: refuses a non-Owner or inactive account; sets a 72-hour temporary password; clears the authenticator and sessions; audits the operator | I | FR-AUTH |
 | TC-AUTH-24 | Passwords: the login name, shop name and listed common passwords are rejected; a temporary password stops working after 72 hours | U, I | FR-AUTH |
+| TC-AUTH-25 | A seller sends wrong approvals naming the Owner: after three the seller is refused (`APPROVAL_BLOCKED`); the Owner can still sign in from the same address, re-enter the password and approve for another seller; the notice lists the failed approvals | I | FR-AUTH, FR-SAL |
+| TC-AUTH-26 | Ten users sign in from one address within a minute with six mistyped passwords among them: nobody is refused; the twenty-first failed attempt is | I | FR-AUTH |
+| TC-AUTH-27 | After the session secret is rotated, an Owner signs in with a backup code issued before the rotation | I | FR-AUTH |
+| TC-AUTH-28 | Server clock two minutes fast (clock injected): authenticator codes fail, a backup code signs in, the clock check raises the alert and the notice | I | FR-AUTH, NFR-OPS |
+| TC-AUTH-29 | After a re-entry for a refund, a user create, edit, password reset and authenticator reset each still require the password in the request; five wrong passwords end the session and add no failed sign-in | I | FR-AUTH |
+| TC-AUTH-30 | An Owner replaces their own authenticator: refused with the password alone, accepted with a current code or a backup code; the old authenticator works until the new one is confirmed; old backup codes then fail | I | FR-AUTH |
+| TC-AUTH-31 | Session expires during a 20-phone purchase: the sign-in dialog opens over the form, the draft is intact, the save succeeds once; signing in as another user discards the draft. An approval is refused once its approver has been deactivated | E, I | FR-AUTH, FR-SAL |
 | TC-AUTH-03 | Deactivating a user ends their sessions at once; the next request returns 401 | I | FR-AUTH |
 | TC-AUTH-04 | Session expires after the idle timeout; sign-out invalidates it | I | FR-AUTH |
 | TC-AUTH-05 | The last active Owner cannot be deactivated or demoted | I | FR-AUTH |

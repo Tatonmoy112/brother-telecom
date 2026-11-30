@@ -44,3 +44,14 @@ Costs:
 ## Related
 
 ADR-0011 (sessions and permissions); document 09 §2 and §3.6; findings SEC-01, SEC-04, SEC-06, SEC-11, SEC-14, SEC-22; decisions D-24, D-26.
+
+## Amendment, 2026-11-30: edge cases found before development
+
+From stage 3 of the edge-case review ([reviews/2026-11-30-edge-case-review.md](../reviews/2026-11-30-edge-case-review.md)).
+
+- **Approvals must not be a way to shut the Owner out.** A failed approval is counted against the seller who sent it, not as a failed sign-in of the named Owner; three failures block that seller for 15 minutes.
+- **The per-address limit counts failures only**, because the whole shop shares one address.
+- **Backup codes are hashed under a key derived from the authenticator key**, not the session secret, whose yearly rotation would have cancelled them unnoticed.
+- **Password re-entry has its own failure count** (five end the session) and is asked on every user-management request, not once per 10 minutes.
+- **Replacing one's own authenticator needs a current code or a backup code** as well as the password.
+- **The server clock is checked hourly**: authenticator codes depend on it.

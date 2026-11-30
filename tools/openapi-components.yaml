@@ -105,9 +105,28 @@ components:
         newPassword: { type: string, minLength: 10 }
     ResetPasswordRequest:
       type: object
-      required: [temporaryPassword]
+      required: [temporaryPassword, currentPassword]
       properties:
         temporaryPassword: { type: string, minLength: 10 }
+        currentPassword:
+          {
+            type: string,
+            maxLength: 128,
+            description: The acting user's own password. Asked on every call.,
+          }
+    PasswordConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+    TotpEnrolRequest:
+      description: Empty for a first enrolment. To replace a confirmed authenticator both fields are required.
+      type: object
+      additionalProperties: false
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+        code: { type: string, description: A current authenticator code or a backup code. }
     CurrentUser:
       type: object
       required: [id, name, role, permissions, mustChangePassword]
@@ -119,17 +138,20 @@ components:
         mustChangePassword: { type: boolean }
     UserCreate:
       type: object
-      required: [name, login, role, temporaryPassword]
+      required: [name, login, role, temporaryPassword, currentPassword]
       properties:
         name: { type: string, maxLength: 80 }
         login: { type: string, minLength: 3, maxLength: 40 }
         role: { type: string, enum: [owner, staff] }
         temporaryPassword: { type: string, minLength: 10 }
+        currentPassword: { type: string, maxLength: 128 }
         allowPurchaseEntry: { type: boolean, default: false }
         isActive: { type: boolean, default: true }
     UserUpdate:
       type: object
+      required: [currentPassword]
       properties:
+        currentPassword: { type: string, maxLength: 128 }
         name: { type: string, maxLength: 80 }
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
