@@ -100,7 +100,7 @@ stateDiagram-v2
 | FR-SUP-001 | Create and edit suppliers with the fields above (`SUPPLIER_MOBILE_EXISTS` on duplicate mobile) |
 | FR-SUP-002 | Supplier list: search by name, mobile, address; filter by Active / Inactive; columns Supplier, Mobile, Address, Status; CSV export |
 | FR-SUP-003 | Supplier profile: header (name, mobile, address); cards Total purchases (sum of purchase totals) and Transactions (count of purchases); tabs Overview, Purchases, Payments, Devices |
-| FR-SUP-004 | Supplier payment history: every supplier payment and supplier refund with receipt number, date, type, method, amount |
+| FR-SUP-004 | Supplier payment history: every supplier payment and supplier refund with receipt number, date, type, amount |
 | FR-SUP-005 | An inactive supplier cannot be chosen for a new purchase but remains visible in history |
 
 ## 6. Catalog (`CAT`)
@@ -129,7 +129,7 @@ stateDiagram-v2
 | FR-CAT-002 | Create and edit models (`MODEL_EXISTS`) |
 | FR-CAT-003 | Create and edit variants. The combination model + ROM + RAM + colour + region must be unique (`VARIANT_EXISTS`) |
 | FR-CAT-004 | Products screen: tabs Product models (card grid: image, status, brand, variant count, available count), Brands, Variants; search; brand filter; "Show inactive" |
-| FR-CAT-005 | Model detail: Available units; Available stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ** (the demo counted devices currently Sold); variant table |
+| FR-CAT-005 | Model detail: Available units; Available stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ C-18** (the demo counted devices currently Sold); variant table |
 | FR-CAT-006 | An inactive brand, model or variant cannot be used on a new purchase. Existing stock of an inactive variant can still be sold |
 | FR-CAT-007 | Suggestion lists for ROM, RAM, colour and region come from settings plus values already used on variants. Typing a value not on the list is allowed |
 
@@ -188,9 +188,7 @@ Phone rows (one per physical device, at least one):
 |---|---|---|---|
 | Refund amount | money | Yes | > 0 and ≤ device cost. Default = cost |
 | Return date | date | Yes | FR-GEN-004 to 006; ≥ acquired date |
-| Refund method | enabled method | Yes | Default Cash |
 | Return reason | text 1–300 | Yes | |
-| Payment details | see §10.2 | No | |
 
 | ID | Requirement |
 |---|---|
@@ -235,7 +233,7 @@ Phone rows (one per physical device, at least one):
 |---|---|
 | FR-INV-019 | A user with `inventory.adjust` can start a verification and enter IMEIs by scanning or pasting (separated by spaces, new lines, commas or semicolons) |
 | FR-INV-020 | The screen shows: Expected (In Stock devices), Matched, Missing (expected but not scanned) and Unexpected (scanned but not In Stock, with their actual status or "Not registered") |
-| FR-INV-021 | **Δ** The session can be saved with its scans and results, reopened and printed `[ASSUMED Q-17]` |
+| FR-INV-021 | **Δ C-22** The session can be saved with its scans and results, reopened and printed `[ASSUMED Q-17]` |
 | FR-INV-022 | Verification never changes device status |
 
 ## 9. Customers (`CUS`)
@@ -277,8 +275,6 @@ Payment box:
 
 | Field | Type | Required | Rule |
 |---|---|---|---|
-| Payment method | enabled method | Yes | |
-| Provider / bank, transaction ID | text | No **Δ C-03** `[ASSUMED Q-07]` | Shown for Bank transfer and Mobile wallet; see §10.2 |
 | Discount amount | money | No | ≥ 0 and < subtotal |
 
 | ID | Requirement |
@@ -290,8 +286,8 @@ Payment box:
 | FR-SAL-005 | The customer must be active and have name, valid mobile and address (`CUSTOMER_INCOMPLETE`) |
 | FR-SAL-006 | Subtotal = sum of prices. Total = subtotal − discount. The discount must be less than the subtotal (`DISCOUNT_TOO_LARGE`) |
 | FR-SAL-007 | The discount is shared across lines in proportion to price using the allocation rule in §13.1. Line amount = price − line discount |
-| FR-SAL-008 | The sale is paid in full: one sale receipt payment equal to the total, by the chosen method, dated today |
-| FR-SAL-009 | The payment method must be enabled in settings (`METHOD_DISABLED`). **Δ C-04** Cash is always enabled |
+| FR-SAL-008 | The sale is paid in full: one sale receipt payment equal to the total, in Cash, dated today |
+| FR-SAL-009 | **Δ C-23** Every sale is paid in Cash. The form shows "Cash" as fixed text. No other payment method is offered, accepted by the API or recorded |
 | FR-SAL-010 | Sale date = today (FR-GEN-005), except for an outage sale (FR-SAL-027) |
 | FR-SAL-011 | "Preview invoice" runs every rule and returns the invoice exactly as it would be saved, marked "not yet saved", with a placeholder in place of the invoice number. It saves nothing and uses no invoice number |
 | FR-SAL-012 | "Confirm sale" re-runs every rule. Each device must still be In Stock (`DEVICE_NOT_AVAILABLE`); two simultaneous confirmations of the same device result in exactly one sale |
@@ -312,19 +308,14 @@ Used only to enter sales that were written on paper while the system was unavail
 | FR-SAL-030 | The same paper invoice number cannot be entered twice (`PAPER_INVOICE_EXISTS`) |
 | FR-SAL-031 | Outage sales are marked in the sales history, the Sales Report and the audit history, with the paper number, the reason and who entered them |
 
-### 10.2 Payment details (sales and refunds)
+### 10.2 Payment records
 
-Shown only when the method is not Cash and the amount is greater than zero. All optional `[ASSUMED Q-07]`.
-
-| Method | Fields |
-|---|---|
-| Bank transfer | Bank name, account number, account holder, branch, transaction ID |
-| Mobile wallet | Provider (suggestions: bKash, Nagad, Rocket, Upay), wallet number, account holder, transaction ID |
+Every sale, purchase and refund is Cash **Δ C-23**. The system stores no bank account, wallet or card details and no transaction references.
 
 | ID | Requirement |
 |---|---|
-| FR-PAY-001 | Payment details are stored with the payment. On invoices, account and wallet numbers are masked to the last 4 digits |
-| FR-PAY-002 | Every money movement is a payment record with a `PAY-` number, date, direction (in or out), kind (sale receipt, customer refund, purchase payment, supplier refund), party, method, amount, and what it settles |
+| FR-PAY-001 | Every payment and refund is recorded as Cash. A request that names a payment method, a transaction reference or account details is rejected (`VALIDATION_FAILED`) |
+| FR-PAY-002 | Every money movement is a payment record with a `PAY-` number, date, direction (in or out), kind (sale receipt, customer refund, purchase payment, supplier refund), party, amount, and what it settles |
 
 ### 10.3 Invoice number
 
@@ -332,7 +323,7 @@ Shown only when the method is not Cash and the amount is greater than zero. All 
 |---|---|
 | FR-SAL-017 | Invoice number = `{prefix}-{number padded to 5 digits}`, e.g. `BT-01001`. The number is taken at confirmation and then increases by one |
 | FR-SAL-018 | Invoice numbers are unique. Under simultaneous sales, numbers are issued without duplicates and without gaps |
-| FR-SAL-019 | If the Owner sets the next number to one already used with the current prefix, the settings change is refused **Δ** (the demo failed later, at the next sale) |
+| FR-SAL-019 | If the Owner sets the next number to one already used with the current prefix, the settings change is refused **Δ C-21** (the demo failed later, at the next sale) |
 
 ### 10.4 Sale status
 
@@ -349,7 +340,7 @@ stateDiagram-v2
 
 | ID | Requirement |
 |---|---|
-| FR-SAL-020 | The invoice shows, from the sale's snapshots: business name, address, phone, logo; "INVOICE", number, date, status; Bill To (name, mobile, address, email); Payment (method, transaction ID, masked account details, device count); lines (description, IMEI, warranty, quantity 1, price, discount, amount); Subtotal, Discount, Grand total, Paid, Refunded (if any); a payment history table when there has been a return or cancellation; warranty and terms; closing thanks line |
+| FR-SAL-020 | The invoice shows, from the sale's snapshots: business name, address, phone, logo; "INVOICE", number, date, status; Bill To (name, mobile, address, email); Payment ("Cash", device count); lines (description, IMEI, warranty, quantity 1, price, discount, amount); Subtotal, Discount, Grand total, Paid, Refunded (if any); a payment history table when there has been a return or cancellation; warranty and terms; closing thanks line |
 | FR-SAL-021 | The invoice never shows cost, supplier, profit or internal notes |
 | FR-SAL-022 | The invoice can be printed (A4) and downloaded as PDF. Both have the same content. PDF text is selectable |
 | FR-SAL-023 | A cancelled sale's invoice remains viewable and shows "Cancelled" with the date and reason |
@@ -358,7 +349,7 @@ stateDiagram-v2
 
 | ID | Requirement |
 |---|---|
-| FR-SAL-024 | Sales history: search by invoice, customer, mobile, model, IMEI; filter by status, payment method, date range; columns Invoice / customer, Date, Product / IMEI, Amount, Payment method, Status. Sales Staff see only sales they created (row rule in 09) |
+| FR-SAL-024 | Sales history: search by invoice, customer, mobile, model, IMEI; filter by status, date range; columns Invoice / customer, Date, Product / IMEI, Amount, Status. Sales Staff see only sales they created (row rule in 09) |
 | FR-SAL-025 | Sales CSV export needs Owner role |
 | FR-SAL-026 | Sale detail: cards Invoice total and status; Refunded and net revenue; Adjusted gross profit (`cost.view`); the invoice; Linked returns and exchanges (return, date, value, refund, replacement sale link or "Create linked sale"); a notice when the sale is a replacement |
 
@@ -372,9 +363,7 @@ stateDiagram-v2
 | Verify physical IMEI | 15 digits | Yes | Must equal either IMEI recorded for the device, IMEI 1 or IMEI 2 (`IMEI_MISMATCH`). The system records which one was entered `[ASSUMED Q-27]` |
 | Return value | money | Yes | 0 < value ≤ line amount; if the line amount is 0 the value is 0 |
 | Return date | date | Yes | FR-GEN-004 to 006; ≥ sale date; ≥ the latest payment or return on this sale |
-| Refund method | Cash or enabled method | Yes | |
 | Return reason | text 1–300 | Yes | |
-| Payment details | §10.2 | No | |
 | Continue to a linked replacement sale | checkbox | No | |
 
 | ID | Requirement |
@@ -399,8 +388,6 @@ stateDiagram-v2
 | Field | Type | Required | Rule |
 |---|---|---|---|
 | Reason | text 1–300 | Yes | |
-| Refund method | Cash or enabled method | Yes | |
-| Payment details | §10.2 | No | |
 
 | ID | Requirement |
 |---|---|
@@ -416,9 +403,8 @@ stateDiagram-v2
 | | Contact number, Shop address | Optional text |
 | | Logo | PNG or JPEG ≤ 2 MB; can be removed |
 | | Currency, Timezone | Fixed: BDT, Asia/Dhaka; shown read-only |
-| Invoice and payments | Invoice prefix | Required; letters, digits and `-` |
+| Invoicing | Invoice prefix | Required; letters, digits and `-` |
 | | Next invoice number | Positive integer; FR-SAL-019 |
-| | Accepted payment methods | Cash (always on), Bank transfer, Mobile wallet |
 | | Warranty text, Invoice / return terms | Text; applies to new invoices only |
 | Inventory | Low-stock threshold | Integer ≥ 0; default 3 |
 | | Aging boundaries | Three increasing positive integers; default 30, 60, 90 |
@@ -532,16 +518,16 @@ All reports need `reports.view`. Common features:
 | FR-RPT-001 | Every report has free-text search, a date range, the filters listed below, a headline amount, a count of matching records, and a sortable table whose rows link to the underlying record |
 | FR-RPT-002 | Every report can be printed and exported to Excel and CSV. Exports contain all matching rows. Amounts are exported as numbers in taka under headers ending "BDT" |
 | FR-RPT-003 | CSV files are UTF-8 with a byte-order mark; cells beginning with `=`, `+`, `-` or `@` are escaped |
-| FR-RPT-004 | Report totals are summed in poisha, never from rounded display values **Δ** |
+| FR-RPT-004 | Report totals are summed in poisha, never from rounded display values **Δ C-20** |
 
 | ID | Report | Rows | Columns | Filters | Headline |
 |---|---|---|---|---|---|
 | FR-RPT-005 | Stock Summary | In Stock and Quarantined devices | Model / variant, Supplier, Source (purchase or opening-stock batch number), IMEI, Acquired, Age (days), Status, Acquisition cost, Target price | Acquired date, product, supplier, status | Three figures for the filtered rows: Available stock value, Quarantined stock value, Total held inventory value |
 | FR-RPT-006 | Stock Aging | In Stock devices | As above with Age band in place of Status | Acquired date, product, supplier | Available stock value of the filtered rows |
 | FR-RPT-007 | Purchase Report | Purchases | Purchase, Date, Supplier, Units, Total, Paid, Refunds | Date, supplier, product | Σ Total |
-| FR-RPT-008 | Sales Report | Financial events (§13.3) | Event date, Invoice, Customer, Product, IMEI, Event, Method **Δ C-16**, Net revenue, Below target flag `[ASSUMED Q-06]` | Date, product, supplier, method | Σ net revenue |
-| FR-RPT-009 | Gross Profit | Financial events | Event date, Invoice, Product, IMEI, Event, Net sales, Cost, Gross profit | Date, product, supplier, method | Σ gross profit; second card "Stock losses" for the period **Δ C-10** |
-| FR-RPT-010 | Daily Payment Summary | Payments | Date, Type, Reference, Method, Received, Paid / refunded, Transaction ID, Account details | Date, supplier, method | Payments received; payments made. **Δ C-15** Above the list: totals per day and per method |
+| FR-RPT-008 | Sales Report | Financial events (§13.3) | Event date, Invoice, Customer, Product, IMEI, Event, Net revenue, Below target flag `[ASSUMED Q-06]` | Date, product, supplier | Σ net revenue |
+| FR-RPT-009 | Gross Profit | Financial events | Event date, Invoice, Product, IMEI, Event, Net sales, Cost, Gross profit | Date, product, supplier | Σ gross profit; second card "Stock losses" for the period **Δ C-10** |
+| FR-RPT-010 | Daily Payment Summary | Payments | Date, Type, Reference, Received, Paid / refunded | Date, supplier | Payments received; payments made. **Δ C-15** Above the list: totals per day |
 
 In the payment report, "Received" is sale receipts and supplier refunds; "Paid / refunded" is purchase payments and customer refunds.
 
@@ -552,7 +538,7 @@ Dashboard (`reports.view`):
 | FR-DSH-001 | Period selector: Today, Last 7 days, Last 30 days. Start date = today − (days − 1) |
 | FR-DSH-002 | Cards for the period, from financial events: Sales (Σ revenue, "Net of linked refunds"), Units sold (Σ units), Gross profit (Σ revenue − cost, "Before expenses"). Current position cards: Available inventory (In Stock count), Available stock value, and Quarantined stock value (shown only when greater than zero, labelled "Held for inspection") |
 | FR-DSH-003 | Quick actions: New purchase, New sale, Payment history, Find IMEI |
-| FR-DSH-004 | Business activity chart: daily net sales revenue against daily purchase totals. **Δ** It covers the selected period (the demo always showed 7 days); "Today" shows the last 7 days |
+| FR-DSH-004 | Business activity chart: daily net sales revenue against daily purchase totals. **Δ C-19** It covers the selected period (the demo always showed 7 days); "Today" shows the last 7 days |
 | FR-DSH-005 | Recent suppliers (last 4 created, with purchase count); Recent sales and Recent purchases within the period |
 | FR-DSH-006 | Stock needs attention: active models that are low stock (FR-INV-012), including those with zero. **Δ C-13** inactive models are excluded |
 | FR-DSH-007 | Aging stock: the three oldest In Stock devices older than the first aging boundary, with a link to Stock Aging |
@@ -595,7 +581,6 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `DEVICE_DUPLICATED` | 422 | A device can appear only once per invoice. |
 | `INVALID_DEVICE_STATE` | 409 | This action is not available for the device's current status. |
 | `DISCOUNT_TOO_LARGE` | 422 | Discount must be less than the subtotal. |
-| `METHOD_DISABLED` | 422 | This payment method is disabled. |
 | `LINE_NOT_RETURNABLE` | 409 | This device has already been refunded or is not on the invoice. |
 | `REFUND_EXCEEDS_LINE` | 422 | Refund exceeds the device's eligible net sale amount. |
 | `REFUND_EXCEEDS_COLLECTED` | 422 | Refund exceeds the invoice's remaining net collections. |
@@ -630,6 +615,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | Paid / Partially Paid / Unpaid badges | Dropped until dues return (**Δ C-08**) |
 | "Walk-in customer" fallback | Dropped (**Δ C-08**) |
 | Custom attribute names; variant free-text attributes | Dropped `[ASSUMED Q-12]` |
+| Bank transfer and Mobile wallet on a sale; payment details on refunds; the accepted-payment-methods setting; payment-method filters and columns (**Δ C-23**, which makes C-03, C-04 and C-16 no longer applicable) | Dropped from v1; listed as possible later in the BRD |
 | Account switching without password | Dropped |
 | Reset workspace | Dropped |
 | Whole-workspace optimistic check and cross-tab sync | Replaced by FR-GEN-010, FR-GEN-011 and database locking |

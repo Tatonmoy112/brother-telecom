@@ -228,7 +228,6 @@ No job ever deletes business records or `audit_log` rows.
 | Deactivate a leaver | Owner | Settings → Users → Active off. Takes effect on their next request |
 | Change the invoice prefix or next number | Owner | Settings → Invoice & payments. The system rejects a number that would collide with an existing invoice. Stored in `document_counters` |
 | Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_no`; the nightly reconciliation reports the same check. Correct only through the settings screen so the change is audited |
-| Add or disable a payment method | Owner | Settings → Invoice & payments. Cash cannot be disabled |
 | Check a nightly job | Developer | Job log in the worker container; last-run status on the health dashboard |
 | Rotate secrets | Developer | Database passwords, storage keys and `SESSION_TOKEN_PEPPER` once a year and when a team member leaves. Rotating the pepper signs every user out |
 | Operating system and image updates | Developer | Monthly, outside shop hours, staging first |
@@ -267,7 +266,7 @@ The system needs an internet connection `[ASSUMED Q-19]`. This is the procedure 
 
 1. Try the hotspot. If the system works over it, carry on normally and stop here.
 2. The Owner authorises paper trading and writes the start time on the first free page.
-3. For each sale, write in the book: date and time, customer name, mobile and address, each phone's model and **IMEI (copied from the box or `*#06#`, not from memory)**, price of each phone, discount, total, payment method, and for bank or wallet the transaction ID. The customer gets the top copy.
+3. For each sale, write in the book: date and time, customer name, mobile and address, each phone's model and **IMEI (copied from the box or `*#06#`, not from memory)**, price of each phone, discount and total. Payment is Cash. The customer gets the top copy.
 4. Put every sold phone's empty slot or box label in the **outage tray**. A phone written in the book is not available to anyone else.
 5. No returns, exchanges, cancellations or purchases are processed on paper. They wait until the system is back, unless the Owner decides otherwise and writes it in the book.
 
@@ -276,7 +275,7 @@ The system needs an internet connection `[ASSUMED Q-19]`. This is the procedure 
 1. The Owner writes the end time in the book.
 2. Before any new sale, the Owner enters every paper sale as an **outage sale** (SRS FR-SAL-027): the real date, the paper number and the reason. The system gives each one a normal invoice number. Write that number beside the paper entry.
 3. If a paper sale cannot be entered because the phone shows as not In Stock, stop and resolve it with the paper book and the physical stock before continuing.
-4. Check: number of paper entries = number of outage sales entered; paper totals by method = Daily Payment Summary for the outage date; the outage tray is empty.
+4. Check: number of paper entries = number of outage sales entered; paper total = Daily Payment Summary for the outage date; the outage tray is empty.
 5. The Owner signs the page. Outage sales are marked in the Sales Report and the audit history.
 
 ### 11.4 Limits

@@ -18,11 +18,11 @@ Expected volume is small: one shop, perhaps tens of sales a day and a few thousa
 
 **Live queries, no pre-aggregation.**
 
-- A SQL view `v_financial_events` reproduces `financialEvents()` exactly: columns `event_on`, `kind` (`sale`, `customer_return`, `return_fee`, `cancellation`), `sale_id`, `sale_line_id`, `device_id`, `variant_id`, `supplier_id`, `customer_id`, `sold_by`, `method`, `revenue_minor`, `cost_minor`, `units`.
+- A SQL view `v_financial_events` reproduces `financialEvents()` exactly: columns `event_on`, `kind` (`sale`, `customer_return`, `return_fee`, `cancellation`), `sale_id`, `sale_line_id`, `device_id`, `variant_id`, `supplier_id`, `customer_id`, `sold_by`, `revenue_minor`, `cost_minor`, `units`.
 - Dashboard cards, the Sales report and the Gross Profit report are aggregates over this one view, so they always agree with each other.
 - `v_stock_summary` serves Stock Summary and Stock Aging (age = current business date − `acquired_on`; bands from `business_settings.aging_days`).
 - The Purchase report reads `purchases` with payment and refund totals from `payment_allocations`.
-- The Daily Payment Summary reads `payments`, with per-day and per-method totals above the list (contradiction C-15).
+- The Daily Payment Summary reads `payments`, with per-day totals above the list (contradiction C-15).
 - `v_supplier_ledger` and `v_customer_ledger` serve the profile tabs (ADR-0009).
 - Stock losses (write-offs via `stock_adjustments.loss_minor`, supplier refunds below cost) are reported as a separate figure and do not alter gross profit on sales `[ASSUMED Q-04]`.
 
@@ -32,7 +32,7 @@ Expected volume is small: one shop, perhaps tens of sales a day and a few thousa
 - All filtering, sorting, paging and totals happen in SQL. Totals are `SUM()` over `BIGINT` (ADR-0008).
 - Date filters apply to business dates.
 - Every report endpoint applies the same permission and field filtering as the screens; exports reuse the same query (ADR-0013).
-- Indexes support the common filters: `sales(sold_on)`, `sales(sold_by, sold_on)`, `devices(status, variant_id)`, `payments(paid_on, method)`.
+- Indexes support the common filters: `sales(sold_on)`, `sales(sold_by, sold_on)`, `devices(status, variant_id)`, `payments(paid_on)`.
 
 **Nightly reconciliation job**
 

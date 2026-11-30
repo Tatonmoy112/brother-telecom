@@ -17,7 +17,7 @@ Requirements come from [03-srs.md](03-srs.md); permissions from [09-security.md]
 | IDs | UUID strings. Display codes (`invoiceNo`, `purchaseNo`, `code`) are separate fields |
 | Money | Integer poisha in fields ending `Minor`, e.g. `totalMinor: 11000000` for ৳110,000.00 |
 | Dates | Business dates as `YYYY-MM-DD`. Timestamps as ISO 8601 UTC |
-| Enumerations | Lower snake case, e.g. `in_stock`, `bank_transfer`, `partially_returned` |
+| Enumerations | Lower snake case, e.g. `in_stock`, `returned_to_supplier`, `partially_returned` |
 | Request ID | Every response carries `X-Request-Id` |
 
 ### 1.1 Lists
@@ -132,9 +132,9 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 |---|---|---|---|---|---|
 | API-SET-01 | `GET /settings` | All settings sections | `settings.manage` | | FR-SET-001 |
 | API-SET-02 | `PATCH /settings/business` | Name, phone, address, logo file | `settings.manage` | | FR-SET-001, 002 |
-| API-SET-03 | `PATCH /settings/invoicing` | Prefix, next number, methods, warranty, terms | `settings.manage` | | FR-SET-001, FR-SAL-019 |
+| API-SET-03 | `PATCH /settings/invoicing` | Prefix, next number, warranty, terms | `settings.manage` | | FR-SET-001, FR-SAL-019 |
 | API-SET-04 | `PATCH /settings/inventory` | Threshold, aging boundaries, suggestion lists | `settings.manage` | | FR-SET-001 |
-| API-SET-05 | `GET /lookups` | Enabled payment methods, suggestion lists, business name, today's business date | any | | FR-CAT-007, FR-SAL-009 |
+| API-SET-05 | `GET /lookups` | Suggestion lists, business name, today's business date | any | | FR-CAT-007, FR-SAL-009 |
 | API-SET-06 | `POST /files` | Upload an image (multipart); returns `fileId` | `settings.manage` or `catalog.manage` | | FR-CAT (model image), FR-SET (logo) |
 | API-SET-07 | `GET /files/{id}` | Serve an image | any | | |
 
@@ -214,7 +214,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-SAL-01 | `GET /sales` | History; filters `status`, `method`, `from`, `to`. Staff: own sales | `sales.create` | | FR-SAL-024 |
+| API-SAL-01 | `GET /sales` | History; filters `status`, `from`, `to`. Staff: own sales | `sales.create` | | FR-SAL-024 |
 | API-SAL-02 | `POST /sales/preview` | Validate and return the invoice document; saves nothing | `sales.create` | | FR-SAL-011 |
 | API-SAL-03 | `POST /sales` | Confirm a sale (also used for a replacement sale with `exchangeReturnId`, which needs `sales.refund`, and for an outage sale with `outage`, which needs role Owner) | `sales.create` | ✔ | FR-SAL-001 to 018, FR-SAL-027 to 031, FR-RET-006 to 008 |
 | API-SAL-04 | `GET /sales/{id}` | Detail: cards, lines, returns (profit ◆) | `sales.create` | | FR-SAL-026 |
@@ -233,7 +233,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-PAY-01 | `GET /payments` | Payment history; filters `party` (`supplier`, `customer`), `kind`, `method`, `from`, `to` | `cost.view` | | FR-SUP-004, FR-PAY-002 |
+| API-PAY-01 | `GET /payments` | Payment history; filters `party` (`supplier`, `customer`), `kind`, `from`, `to` | `cost.view` | | FR-SUP-004, FR-PAY-002 |
 | API-RPT-01 | `GET /reports/{report}` | One report page with headline and totals. `report` is `stock-summary`, `stock-aging`, `purchases`, `sales`, `gross-profit`, `payments` | `reports.view` | | FR-RPT-001, 004 to 010 |
 | API-RPT-02 | `GET /reports/{report}/export?format=csv\|xlsx` | Full export | `reports.view` | | FR-RPT-002, 003 |
 | API-DSH-01 | `GET /dashboard?period=today\|7d\|30d` | All dashboard data | `reports.view` | | FR-DSH-001 to 007 |
@@ -296,16 +296,13 @@ Response `201`: the purchase as returned by `GET /purchases/{id}`.
     { "deviceId": "…", "priceMinor": 4500000 }
   ],
   "discountMinor": 50000,
-  "payment": {
-    "method": "mobile_wallet",
-    "reference": "8N7A6B5C",
-    "details": { "kind": "mobile", "providerName": "bKash", "walletNumber": "01712345678" }
-  },
   "exchangeReturnId": null
 }
 ```
 
 `customer` is either `{ "id" }` or `{ "new": { "name", "phone", "address" } }`. There is no date field: the API uses today's business date.
+
+There is no payment object either. Every sale is paid in full in Cash (C-23), and the API records the payment itself. Request schemas are strict: a body that carries `payment`, `refund`, a method or account details is rejected with `VALIDATION_FAILED`.
 
 An outage sale (Owner only, FR-SAL-027) adds one object; this is the only way a sale gets another date:
 
@@ -336,7 +333,7 @@ Returned by preview, confirm and `GET /sales/{id}/invoice`. Built only from the 
   "status": "completed",
   "business": { "name": "Brother Telecom", "address": "…", "phone": "…", "logoUrl": "/api/v1/files/…" },
   "billTo": { "name": "…", "phone": "…", "address": "…", "email": null },
-  "payment": { "method": "mobile_wallet", "reference": "8N7A6B5C", "account": "bKash ••••5678", "deviceCount": 2 },
+  "payment": { "method": "cash", "deviceCount": 2 },
   "lines": [
     { "description": "iPhone 17 Pro · 256 GB / Silver / Global / 8 GB", "imei": "356938035643809", "warranty": "…", "quantity": 1, "priceMinor": 11000000, "discountMinor": 35484, "amountMinor": 10964516 }
   ],
@@ -356,8 +353,7 @@ Returned by preview, confirm and `GET /sales/{id}/invoice`. Built only from the 
   "verifyImei": "356938035643809",
   "valueMinor": 10964516,
   "returnedOn": "2026-11-29",
-  "reason": "Display fault",
-  "refund": { "method": "cash", "reference": "", "details": null }
+  "reason": "Display fault"
 }
 ```
 
@@ -366,7 +362,7 @@ Response `201`: `{ "id", "returnNo", "sale": { "id", "status" }, "refundPaymentN
 ### 3.5 `POST /sales/{id}/cancel`
 
 ```json
-{ "reason": "Entered against the wrong customer", "refund": { "method": "cash" } }
+{ "reason": "Entered against the wrong customer" }
 ```
 
 ### 3.6 `POST /devices/{id}/adjustments`
@@ -378,7 +374,7 @@ Response `201`: `{ "id", "returnNo", "sale": { "id", "status" }, "refundPaymentN
 ### 3.7 `POST /devices/{id}/supplier-return`
 
 ```json
-{ "amountMinor": 9500000, "returnedOn": "2026-11-29", "reason": "Dead on arrival", "refund": { "method": "cash" } }
+{ "amountMinor": 9500000, "returnedOn": "2026-11-29", "reason": "Dead on arrival" }
 ```
 
 ### 3.8 `GET /devices/{id}` (two shapes)

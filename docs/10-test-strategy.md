@@ -65,7 +65,7 @@ Differences are allowed only for the entries in the allow-list, one per delibera
 | Allow-list entry | Expected difference |
 |---|---|
 | C-01, C-02 | API rejects a contact without mobile or address, and a variant without RAM, where the demo's contact commands accept them |
-| C-03 | Refund without provider or transaction ID is accepted by both; the demo's form-level requirement does not exist in the API |
+| C-23 | The demo offers Cash, Bank transfer and Mobile wallet on a sale and asks for a refund method; the API takes no payment method and records Cash. The differential script uses Cash throughout |
 | C-04 | API rejects disabling Cash |
 | C-05 | API rejects a supplier whose normalised mobile already exists |
 | C-06 | Device display codes start with `DEV-` |
@@ -76,7 +76,7 @@ Differences are allowed only for the entries in the allow-list, one per delibera
 | C-12 | No custom attribute lists |
 | C-13 | Low-stock list omits inactive models |
 | C-14 | Staff backdating is rejected |
-| C-15, C-16 | Payment report has daily totals; cancellation rows show the refund method |
+| C-15 | Payment report has daily totals |
 | C-17 | Region asked when more than one variant matches |
 | Idempotency | A replayed key returns the stored response; the demo raises "already submitted" |
 
@@ -90,7 +90,7 @@ The demo's fixtures are converted from "build a `DemoState` blob" to builders th
 |---|---|---|
 | `tests/fixtures/seed.ts` (`createLegacySeed`, `createSeed`) | Deterministic shop: suppliers, iPhone catalog, purchases and sales anchored to a date. Includes the "ten iPhones from five suppliers, two each" stock picture | `seedShop(anchorDate)` builder used by integration and e2e tests; the credit-era parts of the legacy seed are dropped |
 | `tests/fixtures/seed-expansion.ts` (`enrichSeed`) | Larger history: 12 suppliers, 18 models, 40 variants, 250 devices, 60 purchases, 100 sales | `seedLargeShop()` for report, pagination and load tests |
-| `tests/fixtures/payment-tracking.ts` | Adds bank or wallet details to commands | Option on the sale and refund builders |
+| `tests/fixtures/payment-tracking.ts` | Adds bank or wallet details to commands | Dropped: every payment is Cash (C-23) |
 | `tests/fixtures/transactions.ts` (`enter`, `purchaseDraft`, `savePurchase`, `saleDraft`, `confirmSale`, `fits`) | Playwright helpers for login, draft entry and overflow check | Kept; `enter` becomes a real login, `state()` (reads `localStorage`) becomes API reads |
 | `tests/fixtures/select.ts` | Helpers for the custom select and account menu | Kept unchanged |
 | `tests/fixtures/browser.ts` | Seeds `localStorage` before page load | Replaced by an API seeding fixture that resets the test database and logs in |
@@ -111,13 +111,13 @@ Status meanings: **Kept** (moves with small edits), **Adapted** (same assertions
 | `domain.test.ts` – purchase | Full Cash payment; deferred and standalone payments rejected; duplicate IMEI across slots, submission and history; quantity mismatch | API integration | Adapted | "Standalone supplier payment rejected" becomes "no such endpoint" |
 | `domain.test.ts` – sales, returns, corrections | Exact device sold and profit; underpayment, duplicate lines, stale stock; duplicate request key; return quarantine and release; refund on event date; cancellation; owner-only adjustments; staff blocked from supplier, settings and corrections | API integration | Adapted | Duplicate key now returns the stored response |
 | `domain.test.ts` – reconciled seed, reset | Seed determinism; supplier ledger reconciliation; reset | Integration (seed builder) | Adapted / Dropped | Ledger reconciliation becomes a view test; reset is dropped (C-07) |
-| `immediate-payment.test.ts` | Per-device target price; invalid target price values; discount split 101 → 51/50; invalid discounts; complete customer required; credit, advances and supplier credit returns blocked; zero-net line return; disabled sale methods | Unit + API integration | Adapted | "Purchases remain payable in Cash" is covered by C-04. "Reads historical credit records" and "devices without target prices" are dropped: production has no legacy data |
+| `immediate-payment.test.ts` | Per-device target price; invalid target price values; discount split 101 → 51/50; invalid discounts; complete customer required; credit, advances and supplier credit returns blocked; zero-net line return | Unit + API integration | Adapted | "Purchases remain payable in Cash" is covered by C-04. "Reads historical credit records" and "devices without target prices" are dropped: production has no legacy data |
 | `customers.test.ts` – identity and checkout | Safe-integer totals; mobile normalisation and duplicates; failed checkout leaves nothing behind; invoice snapshot frozen; staff may maintain contacts but not deactivate | Unit + API integration | Adapted | |
 | `customers.test.ts` – immediate settlement | Whole invoice paid, no balance; credit and collection blocked | API integration | Adapted | |
 | `customers.test.ts` – customer migration | Migration of pre-customer sales in `localStorage` | — | Dropped | Demo-storage concern only |
 | `purchase-entry.test.ts` | Purchase with inline supplier and product saved together; rollback on IMEI, payment or variant failure; reuse of existing records; one copy of a repeated new product; inactive and mismatched records; staff may not create inline; newer snapshot | API integration | Adapted | "Newer snapshot" becomes a concurrency case |
 | `invoice-document.test.ts` | Invoice built from snapshots; no acquisition data exposed | Unit + API integration | Kept | |
-| `payment-details.test.ts` | Method-only payment; optional tracking validated when supplied; masking | Unit (`packages/contracts`) | Kept | |
+| `payment-details.test.ts` | Method-only payment; optional tracking validated when supplied; masking | — | Dropped | Every payment is Cash (C-23) |
 | `ui-preferences.test.ts` | Per-account tab visibility | Unit (web) | Adapted | Only if preferences stay in browser storage; otherwise integration |
 | `workspace.test.ts` | Seed expansion; `localStorage` load, migration, corruption, cross-tab, reset | — | Rewritten / Dropped | Replaced by session and persistence tests (TC-AUTH) and seed-builder tests. Corrupt-storage and cross-tab cases are dropped |
 
@@ -130,7 +130,7 @@ Status meanings: **Kept** (moves with small edits), **Adapted** (same assertions
 | `purchase-product-typing.spec.ts` | Typing in one phone row leaves the others intact | Kept | |
 | `transaction-controls.spec.ts` | Preview is read-only; Back keeps values; Confirm posts once; stale preview cannot post | Adapted | "Stale" is now a stock change by another user |
 | `customers.spec.ts` | Inline customer saves with the sale; snapshot on invoice; invalid mobile saves nothing | Adapted | "Denied storage" part dropped |
-| `payment-tracking.spec.ts` | Non-cash sale by method only; cancellation refunds the full receipt; supplier return refunds immediately | Adapted | |
+| `payment-tracking.spec.ts` | Cancellation refunds the full receipt; supplier return refunds immediately | Adapted | |
 | `collection-access.spec.ts` | No deferred-payment controls on any route; removed report routes redirect | Kept | Guards the v1 scope |
 | `demo.spec.ts` | Purchase and sale update inventory and reports; staff can sell but cannot reach costs or settings | Adapted | Reset part dropped |
 | `invoice-pdf.spec.ts` | PDF has selectable text, full settlement, A4 layout; totals reachable at nine widths and in print; failure recovers, one download per click; logo proportions | Kept | |
@@ -170,7 +170,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 |---|---|---|---|
 | TC-SET-01 | Business details and logo save; an oversized or wrong-type logo is rejected | I, E | FR-SET |
 | TC-SET-02 | Invoice prefix format is enforced; the next number must be positive; a clashing number is rejected at sale time | I | FR-SET, FR-SAL |
-| TC-SET-03 | Cash cannot be disabled; a disabled method is refused on a sale (C-04) | I | FR-SET, FR-SAL |
+| TC-SET-03 | Settings has no payment-method option; a settings request that names payment methods is rejected (C-23) | I | FR-SET |
 | TC-SET-04 | Aging boundaries must be three increasing whole numbers; low-stock threshold must be zero or more | I | FR-SET |
 | TC-SET-05 | Changing warranty text, terms or logo does not alter existing invoices | I | FR-SET, FR-SAL |
 | TC-SET-06 | A stale If-Match on a settings update is rejected with 412 | C | FR-SET |
@@ -220,7 +220,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-PUR-09 | A future purchase date is rejected; staff cannot backdate (C-14) | I | FR-PUR |
 | TC-PUR-10 | The same bill number for the same supplier is rejected (C-11) | I | FR-PUR |
 | TC-PUR-11 | Staff with purchase permission must use existing supplier and variant; inline creation is refused | I | FR-PUR, FR-AUTH |
-| TC-PUR-12 | Non-Cash method, discount, extra cost or partial payment is refused (deferred features) | I | FR-PUR |
+| TC-PUR-12 | A payment-method field, discount, extra cost or partial payment is refused (deferred features) | I | FR-PUR |
 | TC-PUR-13 | Supplier return: device In Stock or Quarantined, amount above zero and not above cost, reason required; device becomes Returned to Supplier; refund payment recorded | I | FR-PUR, FR-PAY |
 | TC-PUR-14 | A device Returned to Supplier accepts no further action | I | FR-PUR, FR-INV |
 | TC-PUR-15 | A supplier refund below cost is reported as a stock loss (C-10) | I | FR-PUR, FR-RPT |
@@ -297,7 +297,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 |---|---|---|---|
 | TC-PAY-06 | The database rejects: a second allocation for a payment; an allocation whose amount or kind differs from its payment; a customer payment allocated to a purchase; a payment allocated to another customer's sale; a payment committed with no allocation | I | FR-PAY |
 | TC-PAY-01 | Each sale, purchase, refund and supplier refund creates one payment of the right kind and direction, allocated in full to its document | I | FR-PAY |
-| TC-PAY-02 | Bank and wallet details are optional on sales and refunds; when supplied they are validated and masked on the invoice (C-03) | U, I | FR-PAY |
+| TC-PAY-02 | Sale, return, cancellation and supplier-return requests that carry a payment method, reference or account details are rejected; every stored payment has method `cash`; the invoice shows "Cash" (C-23) | I | FR-PAY |
 | TC-PAY-03 | No endpoint exists for a standalone supplier payment, customer collection or purchase amendment | I | FR-PAY |
 | TC-PAY-04 | Customer and supplier ledger views equal the sum of documents and payments for every party in the large seed | I | FR-PAY |
 | TC-PAY-05 | No deferred-payment control appears on any screen; removed report URLs redirect | E | FR-PAY |
@@ -309,8 +309,8 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-RPT-01 | Stock Summary and Stock Aging totals equal the sum of device costs for the filtered set; age bands follow settings | I | FR-RPT |
 | TC-RPT-02 | Sales and Gross Profit: sale, return and cancellation rows appear on their own dates; totals equal revenue minus cost | I | FR-RPT |
 | TC-RPT-03 | Reports reconcile: sales total equals receipts minus customer refunds; purchase total equals supplier payments minus supplier refunds; total held inventory value equals purchases plus opening stock minus the cost of devices that are Sold, Returned to Supplier or Written Off; available and quarantined value add up to it | I | FR-RPT |
-| TC-RPT-04 | Payment summary shows per-day and per-method totals; a cancellation row shows the refund method (C-15, C-16) | I | FR-RPT |
-| TC-RPT-05 | Every filter (dates, product, supplier, method, status) and search narrows rows and totals together | I | FR-RPT |
+| TC-RPT-04 | Payment summary shows per-day totals (C-15) | I | FR-RPT |
+| TC-RPT-05 | Every filter (dates, product, supplier, status) and search narrows rows and totals together | I | FR-RPT |
 | TC-RPT-06 | CSV and Excel contain every filtered row, exact amounts, and escape formula characters; CSV opens correctly in Excel | I | FR-RPT |
 | TC-RPT-07 | Reports and report exports are Owner only; staff exports contain no restricted columns | I | FR-RPT, FR-AUTH |
 | TC-RPT-08 | Report totals are computed from integer poisha (no rounding drift on the large seed) | I | FR-RPT |
@@ -387,7 +387,7 @@ Run by the client on staging with their own stock file. Each scenario passes whe
 |---|---|---|---|
 | U-01 | Buy phones | Enter a purchase of three phones from a new supplier, two of the same model with different target prices | Three phones appear in Inventory as In Stock with their own target prices. The purchase shows as paid in Cash. The supplier now exists |
 | U-02 | Duplicate IMEI | Try to enter a purchase containing an IMEI already in the system | The purchase is refused with a clear message and nothing is saved |
-| U-03 | Sell with a discount | Sell two phones to a new customer by Mobile wallet with a discount; preview, go back, change the price, confirm | The preview shows the invoice before saving. After confirming, the invoice number follows the previous one, the total is price minus discount, both phones show Sold, and the customer is saved |
+| U-03 | Sell with a discount | Sell two phones to a new customer with a discount; preview, go back, change the price, confirm | The preview shows the invoice before saving. After confirming, the invoice number follows the previous one, the total is price minus discount, both phones show Sold, and the customer is saved |
 | U-04 | Two sellers, one phone | Two people open the same phone in New sale and both confirm | One sale succeeds. The other person is told the phone is no longer available and keeps the rest of their entry |
 | U-05 | Print and PDF | Open the invoice, download the PDF and print on A4 | The PDF and the print match the screen and show the shop logo, customer details, IMEIs and warranty text. No cost or supplier appears |
 | U-06 | Customer return | Return one phone from a two-phone invoice with a full refund | The phone shows Quarantined, the invoice shows Partially Returned, and the refund appears in the Payment Summary on the return date |

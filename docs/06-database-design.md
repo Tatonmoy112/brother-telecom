@@ -156,14 +156,6 @@ PK `(user_id, permission)`. Owners hold no rows; role `owner` implies every perm
 
 Only the `invoice` row is editable from Settings.
 
-**TBL-payment_methods**
-
-| Column | Type | Null | Notes |
-|---|---|---|---|
-| code | text | no | PK: `cash`, `bank_transfer`, `mobile_wallet` |
-| label | text | no | `Cash`, `Bank transfer`, `Mobile wallet` |
-| is_enabled | boolean | no | `CHECK (code <> 'cash' or is_enabled)` |
-
 **TBL-attribute_values** (suggestion lists)
 
 | Column | Type | Null | Notes |
@@ -448,15 +440,13 @@ Indexes: `(sold_on)`; `(sold_by, sold_on)`; `(customer_id)`; `(status)`.
 | kind | text | no | `sale_receipt`, `customer_refund`, `purchase_payment`, `supplier_refund` |
 | customer_id | uuid | yes | FK customers |
 | supplier_id | uuid | yes | FK suppliers |
-| method | text | no | FK payment_methods(code) |
+| method | text | no | default `'cash'`; `CHECK (method = 'cash')`. Every payment is Cash (C-23). The column is kept so another method can be allowed later by changing this one constraint |
 | amount_minor | bigint | no | `CHECK (> 0)` |
-| reference | text | no | transaction ID; default `''` |
-| details | jsonb | yes | bank or wallet details (SRS §10.2) |
 | notes | text | no | default `''` |
 
 Constraints: `UNIQUE (id, kind, amount_minor)` (the target of the allocation foreign key below); `CHECK (num_nonnulls(customer_id, supplier_id) = 1)`; `CHECK` that `kind` and `direction` agree (`sale_receipt` and `supplier_refund` are `in`; the other two are `out`); `CHECK` that customer kinds carry `customer_id` and supplier kinds carry `supplier_id`.
 
-Indexes: `(paid_on, method)`; `(customer_id)`; `(supplier_id)`.
+Indexes: `(paid_on)`; `(customer_id)`; `(supplier_id)`.
 
 **TBL-payment_allocations**
 
@@ -559,14 +549,13 @@ Dry runs and failed runs are kept for investigation and do not block a later cor
 
 | View | Purpose | Built from |
 |---|---|---|
-| `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, method, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
+| `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
 | `v_stock_losses` | `event_on, kind, device_id, loss_minor` | `stock_adjustments where loss_minor <> 0`; `supplier_returns where loss_minor > 0` |
 | `v_sale_settlement` | Per sale: `total, collected, refunded, fees_retained, net_revenue, cost, gross_profit, due`. `net_revenue` is defined as the sum of the sale's rows in `v_financial_events` (SRS §13.2), never by a second formula | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
 | `v_purchase_settlement` | Per purchase: `total, paid, refunded, due` | `purchases`, `payment_allocations`, `supplier_returns` |
 | `v_supplier_ledger`, `v_customer_ledger` | Dated debit and credit rows per party with running balance | documents and `payments` |
 | `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase or opening-stock batch), IMEI 1, age, status, cost, target price. Status is always selected so that available and quarantined value are summed separately (SRS §13.4) | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
 
-`method` in `v_financial_events` is the method of the receipt for a sale row and the method of the refund for return and cancellation rows.
 
 In v1, `due` in both settlement views is always zero. The nightly reconciliation job asserts this.
 
@@ -636,7 +625,7 @@ Rules that follow from it:
 | Tool | Drizzle Kit SQL migrations, committed, forward-only |
 | Review | Every migration is read as SQL in the pull request |
 | Release | Migrations run as a release step before the new API version starts; they must be compatible with the previous API version |
-| Seed (all environments) | `business_settings` row; `document_counters` rows; three `payment_methods`; default `attribute_values` (ROM 64 GB, 128 GB, 256 GB, 512 GB, 1 TB; Colour Silver, Black, Blue, White, Titanium; Region Global, Indian, USA, Japanese, Chinese; RAM 6 GB, 8 GB, 12 GB, 16 GB) |
+| Seed (all environments) | `business_settings` row; `document_counters` rows; default `attribute_values` (ROM 64 GB, 128 GB, 256 GB, 512 GB, 1 TB; Colour Silver, Black, Blue, White, Titanium; Region Global, Indian, USA, Japanese, Chinese; RAM 6 GB, 8 GB, 12 GB, 16 GB) |
 | Seed (non-production) | Demo fixtures ported from `tests/fixtures/` (12 suppliers, 18 models, 40 variants, 250 devices, 60 purchases, 100 sales) |
 | First Owner | Created by an operator command, not by a migration |
 | Database roles | `bt_migrator` (owns schema), `bt_app` (DML only; no UPDATE/DELETE on `audit_log`), `bt_readonly` (support) |
@@ -655,6 +644,7 @@ Part payments, collections and advances need two of the v1 payment constraints r
 | Purchase discount and extra costs | Drop the two `= 0` CHECKs; device cost becomes an allocation of `total_minor` across lines (the demo's `distribute`) |
 | Supplier return as credit | Add `credit` to `supplier_returns.settlement`; no payment row, the purchase due is reduced in `v_purchase_settlement` |
 | Tax | Use `sales.tax_minor`; extend the header CHECK |
+| Other payment methods (bank transfer, mobile wallet) | Relax `CHECK (method = 'cash')` on `payments`; add nullable `reference` and `details` columns; add the methods setting. Reports then need a method column and filter again |
 
 ## 10. Deliberate departures from the demo model
 
@@ -676,4 +666,5 @@ Part payments, collections and advances need two of the v1 payment constraints r
 | Audit: action, reference, reason, actor | Adds entity, before/after, request, IP; immutable | Accountability |
 | Settings attribute map, including custom names | `attribute_values` for four fixed lists | Custom names were unused |
 | Variant free-text `attributes` | Removed | Unused `[ASSUMED Q-12]` |
+| Three payment methods with optional bank and wallet details | `payments.method` fixed to `cash`; no `payment_methods` table, no reference or details columns | The shop takes and pays Cash only (C-23, D-15) |
 | Supplier `opening`, `openingDate` | Removed | Deferred feature; returns as a payment kind |

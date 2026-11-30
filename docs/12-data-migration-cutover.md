@@ -169,7 +169,6 @@ Done by the Owner on the production system, with the developer present.
 | First Owner account | Created by the first deployment; the Owner changes the password at first login |
 | Business details | Name, contact number, shop address, logo (PNG, JPEG or WebP up to 2 MB) |
 | Invoice text | Warranty text, invoice and return terms |
-| Payment methods | Cash is always on; choose whether Bank transfer and Mobile wallet are accepted |
 | Inventory settings | Low-stock threshold (default 3); aging bands (default 30, 60, 90 days) |
 | Staff accounts | One per person `[ASSUMED Q-16]`; "Allow purchase entry" where needed; each user sets their own password at first login |
 | Invoice prefix and next number | Client's choice `[ASSUMED Q-15]`; default prefix `BT` and next number `01001`. Must be higher than any number already used on paper with the same prefix. Print one test invoice in staging to confirm the format |
@@ -224,7 +223,7 @@ Day 0 and after:
 
 - [ ] Developer present or on call for the first trading day
 - [ ] First sale, first purchase and first printed invoice checked by the Owner
-- [ ] End of day 0: sales in the Sales report match the cash, bank and wallet takings
+- [ ] End of day 0: sales in the Sales report match the cash takings
 - [ ] Days 1–7: daily five-minute check of the nightly reconciliation result and the backup report
 - [ ] Day 14: acceptance meeting; open issues logged
 

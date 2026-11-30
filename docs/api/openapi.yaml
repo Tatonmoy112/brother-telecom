@@ -260,7 +260,7 @@ paths:
   "/settings/invoicing":
     patch:
       operationId: api_set_03
-      summary: "Prefix, next number, methods, warranty, terms"
+      summary: "Prefix, next number, warranty, terms"
       tags: ["Settings and files"]
       x-api-id: API-SET-03
       x-permission: "settings.manage"
@@ -306,7 +306,7 @@ paths:
   "/lookups":
     get:
       operationId: api_set_05
-      summary: "Enabled payment methods, suggestion lists, business name, today's business date"
+      summary: "Suggestion lists, business name, today's business date"
       tags: ["Settings and files"]
       x-api-id: API-SET-05
       x-permission: "any"
@@ -1388,7 +1388,7 @@ paths:
   "/sales":
     get:
       operationId: api_sal_01
-      summary: "History; filters status, method, from, to. Staff: own sales"
+      summary: "History; filters status, from, to. Staff: own sales"
       tags: ["Sales"]
       x-api-id: API-SAL-01
       x-permission: "sales.create"
@@ -1592,7 +1592,7 @@ paths:
   "/payments":
     get:
       operationId: api_pay_01
-      summary: "Payment history; filters party (supplier, customer), kind, method, from, to"
+      summary: "Payment history; filters party (supplier, customer), kind, from, to"
       tags: ["Payments"]
       x-api-id: API-PAY-01
       x-permission: "cost.view"
@@ -1868,9 +1868,6 @@ components:
     Mobile:
       type: string
       description: Bangladesh mobile; normalised by the API to 01XXXXXXXXX.
-    PaymentMethod:
-      type: string
-      enum: [cash, bank_transfer, mobile_wallet]
     DeviceStatus:
       type: string
       enum: [in_stock, sold, quarantined, written_off, returned_to_supplier]
@@ -1962,7 +1959,6 @@ components:
       properties:
         invoicePrefix: { type: string, pattern: "^[A-Za-z0-9-]+$" }
         nextInvoiceNumber: { type: integer, minimum: 1 }
-        enabledMethods: { type: array, items: { $ref: "#/components/schemas/PaymentMethod" } }
         warrantyText: { type: string }
         termsText: { type: string }
     InventorySettingsUpdate:
@@ -2080,33 +2076,10 @@ components:
                   - { type: "null" }
               rateMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
               targetPriceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
-    PaymentInput:
-      type: object
-      required: [method]
-      properties:
-        method: { $ref: "#/components/schemas/PaymentMethod" }
-        reference: { type: string, maxLength: 80 }
-        details:
-          oneOf:
-            - type: "null"
-            - type: object
-              required: [kind]
-              properties:
-                kind: { const: bank }
-                bankName: { type: string }
-                accountNumber: { type: string }
-                accountName: { type: string }
-                branch: { type: string }
-            - type: object
-              required: [kind]
-              properties:
-                kind: { const: mobile }
-                providerName: { type: string }
-                walletNumber: { type: string }
-                accountName: { type: string }
     SaleRequest:
       type: object
-      required: [customer, lines, payment]
+      additionalProperties: false
+      required: [customer, lines]
       properties:
         customer: { $ref: "#/components/schemas/PartyRef" }
         lines:
@@ -2120,7 +2093,6 @@ components:
               deviceId: { type: string, format: uuid }
               priceMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
         discountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0, default: 0 }
-        payment: { $ref: "#/components/schemas/PaymentInput" }
         exchangeReturnId: { type: [string, "null"], format: uuid }
         outage:
           description: Owner only. Enters a sale written on paper during an outage, with its real date.
@@ -2155,9 +2127,7 @@ components:
         payment:
           type: object
           properties:
-            method: { $ref: "#/components/schemas/PaymentMethod" }
-            reference: { type: string }
-            account: { type: [string, "null"], description: Masked account details. }
+            method: { const: cash }
             deviceCount: { type: integer }
         lines:
           type: array
@@ -2198,20 +2168,20 @@ components:
         invoice: { $ref: "#/components/schemas/InvoiceDocument" }
     CustomerReturnRequest:
       type: object
-      required: [saleLineId, verifyImei, valueMinor, returnedOn, reason, refund]
+      additionalProperties: false
+      required: [saleLineId, verifyImei, valueMinor, returnedOn, reason]
       properties:
         saleLineId: { type: string, format: uuid }
         verifyImei: { $ref: "#/components/schemas/Imei" }
         valueMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 0 }
         returnedOn: { $ref: "#/components/schemas/BusinessDate" }
         reason: { type: string, minLength: 1, maxLength: 300 }
-        refund: { $ref: "#/components/schemas/PaymentInput" }
     CancelSaleRequest:
       type: object
-      required: [reason, refund]
+      additionalProperties: false
+      required: [reason]
       properties:
         reason: { type: string, minLength: 1, maxLength: 300 }
-        refund: { $ref: "#/components/schemas/PaymentInput" }
     AdjustmentRequest:
       type: object
       required: [action, adjustedOn, reason]
@@ -2221,12 +2191,12 @@ components:
         reason: { type: string, minLength: 1, maxLength: 300 }
     SupplierReturnRequest:
       type: object
-      required: [amountMinor, returnedOn, reason, refund]
+      additionalProperties: false
+      required: [amountMinor, returnedOn, reason]
       properties:
         amountMinor: { allOf: [{ $ref: "#/components/schemas/Money" }], minimum: 1 }
         returnedOn: { $ref: "#/components/schemas/BusinessDate" }
         reason: { type: string, minLength: 1, maxLength: 300 }
-        refund: { $ref: "#/components/schemas/PaymentInput" }
     VerificationScans:
       type: object
       required: [imeis]

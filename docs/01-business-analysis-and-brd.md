@@ -17,7 +17,7 @@ flowchart LR
     Supplier([Supplier]) -- "phones + bill" --> Shop
     Shop -- "cash payment" --> Supplier
     Shop -- "phone + invoice" --> Customer([Customer])
-    Customer -- "payment: cash / bank / wallet" --> Shop
+    Customer -- "cash payment" --> Shop
     subgraph Shop["Brother Telecom shop"]
         Owner([Owner])
         Staff([Sales Staff])
@@ -75,11 +75,11 @@ The workflow was agreed with the client using a browser-only demo. The demo prov
 | Inventory | Device-level stock with status, age and full history; global IMEI search; stock verification by scanning; Owner stock actions (quarantine, release, write off, recover) |
 | Supplier returns | Return a device to its supplier for an immediate refund |
 | Customers | Customer directory and profile with sales history |
-| Sales | Multi-phone sale to a registered customer, one invoice discount, full payment by Cash, Bank transfer or Mobile wallet; invoice preview before saving; A4 print and PDF |
+| Sales | Multi-phone sale to a registered customer, one invoice discount, full payment in Cash; invoice preview before saving; A4 print and PDF |
 | Returns and exchange | Customer return with refund; exchange as a return plus a linked replacement sale; cancellation of a whole sale |
 | Reports | Stock Summary, Stock Aging, Purchase, Sales, Gross Profit, Daily Payment Summary; print, Excel and CSV |
 | Dashboard | Owner overview of sales, units, gross profit, stock and items needing attention |
-| Settings | Business details and logo, invoice numbering, accepted payment methods, warranty and terms text, stock thresholds, attribute lists, users |
+| Settings | Business details and logo, invoice numbering, warranty and terms text, stock thresholds, attribute lists, users |
 | Audit | Permanent, searchable history of every change |
 | Operations | Backups, restore, monitoring |
 | Go-live | Loading of existing stock and master data |
@@ -94,6 +94,7 @@ The workflow was agreed with the client using a browser-only demo. The demo prov
 | Supplier advances and opening balances | Removed by the client |
 | Supplier return settled as credit | Removed by the client |
 | Customer Dues and Supplier Dues reports | Removed with the features above |
+| Payment by bank transfer or mobile wallet | Shown in the demo on the sale form. Removed on 2026-11-30: the shop takes and pays Cash only (decision D-15). The payment record keeps a method field fixed to Cash so another method can be allowed later |
 
 The database and payment design keep these possible without restructuring (see [06-database-design.md](06-database-design.md)).
 
@@ -122,7 +123,7 @@ flowchart TD
 flowchart TD
     A[Customer chooses phone] --> B[Select or add customer:<br/>name, mobile, address]
     B --> C[Pick each phone from stock down to its IMEI<br/>and type the selling price]
-    C --> D[Choose payment method<br/>and optional invoice discount]
+    C --> D[Enter optional invoice discount<br/>payment is Cash]
     D --> E[Preview invoice]
     E -- Back to edit --> C
     E -- Confirm --> F{Phones still In Stock?}
@@ -139,7 +140,7 @@ flowchart TD
 flowchart TD
     A[Customer brings back a phone] --> B[Owner opens the sale]
     B --> C[Choose the phone and re-enter its IMEI to verify]
-    C --> D[Enter return value, reason and refund method]
+    C --> D[Enter return value and reason<br/>refund is Cash]
     D --> E[Return saved]
     E --> F[Phone becomes Quarantined]
     E --> G[Refund recorded]
@@ -155,7 +156,7 @@ flowchart TD
 flowchart TD
     A[Sale was made in error] --> B{Completed, no returns,<br/>not a replacement sale?}
     B -- No --> C[Use the return process instead]
-    B -- Yes --> D[Owner enters reason and refund method]
+    B -- Yes --> D[Owner enters the reason<br/>refund is Cash]
     D --> E[Sale marked Cancelled]
     E --> F[All phones return to In Stock]
     E --> G[Full refund recorded]
@@ -220,7 +221,7 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | BR-SAL-02 | Only In Stock phones can be sold, and a phone appears at most once on an invoice |
 | BR-SAL-03 | The selling price of each phone is typed by the seller. It is not limited by cost or target price `[ASSUMED Q-06]` |
 | BR-SAL-04 | A sale may have one discount amount for the whole invoice. It must be less than the subtotal and is shared across the phones in proportion to price |
-| BR-SAL-05 | A sale is paid in full at confirmation by one enabled method: Cash, Bank transfer or Mobile wallet |
+| BR-SAL-05 | A sale is paid in full, in Cash, at confirmation. No other payment method is offered or recorded |
 | BR-SAL-06 | A sale is always dated today. One exception: after an outage the Owner may enter the sales that were written on paper, with the date they happened, up to 7 days back `[ASSUMED Q-29]` |
 | BR-SAL-07 | Each sale receives the next invoice number: the configured prefix and a five-digit running number. Numbers are never reused |
 | BR-SAL-08 | The invoice is previewed before saving. Previewing does not use up an invoice number |
@@ -238,7 +239,7 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | BR-RET-05 | A sale becomes Partially Returned or Returned according to how many of its phones have come back |
 | BR-RET-06 | An exchange is a return followed by a new sale linked to it. The replacement sale is paid in full on its own `[ASSUMED Q-03]` |
 | BR-RET-07 | A sale can be cancelled only if it is Completed, has no returns and is not a replacement sale. Cancellation refunds everything collected and returns the phones to In Stock |
-| BR-RET-08 | Refunds may be paid by any method, with the reason recorded |
+| BR-RET-08 | Refunds are paid in Cash, with the reason recorded |
 
 ### Access
 

@@ -127,7 +127,7 @@ Permissions are a fixed list defined in code and stored per user in `user_permis
 | `sales.refund` | Customer return, exchange, sale cancellation; activate or deactivate a customer |
 | `cost.view` | See acquisition cost, supplier, purchase link, internal notes, profit, stock value and the customer ledger and payments; see all sales, not only own; see every device status; export sales |
 | `reports.view` | Dashboard and all reports with their exports |
-| `settings.manage` | Business settings, invoice numbering, payment methods, inventory thresholds, audit history |
+| `settings.manage` | Business settings, invoice numbering, inventory thresholds, audit history |
 | `users.manage` | Create and edit users, reset passwords, unlock accounts |
 
 Rules:
@@ -196,11 +196,10 @@ Fields marked "hidden" are **absent from the API response**, not merely unrender
 | Other staff's sales | Shown | Hidden | Hidden |
 | Customer name, mobile, address, email, notes | Shown | Shown, all customers `[ASSUMED Q-23]` | Shown |
 | Customer ledger, payments, net sales across all staff | Shown | Hidden | Hidden |
-| Payment account numbers | Full on internal screens | Masked (last 4) | Masked |
 | Reports, dashboard figures | Shown | No access | No access |
 | Exports | All | Inventory (reduced columns), customer list | Same plus purchases (no cost) |
 | Audit history | Shown | No access | No access |
-| Users, permissions, settings | Shown | No access (business name, enabled payment methods and attribute lists are readable because forms need them) | Same |
+| Users, permissions, settings | Shown | No access (business name and attribute lists are readable because forms need them) | Same |
 
 Notes:
 
@@ -312,7 +311,7 @@ flowchart LR
 | Authentication | Login success, login failure (login name as typed, IP), lockout, unlock, logout, session expiry by revocation | No |
 | Accounts | User created, edited, deactivated, role or permission changed, password changed, password reset | Yes, never including the password or hash |
 | Master data | Customer, supplier, brand, model, variant created or edited | Yes |
-| Settings | Any settings change, invoice prefix or next number change, payment method toggle, logo change | Yes |
+| Settings | Any settings change, invoice prefix or next number change, logo change | Yes |
 | Transactions | Purchase, sale, customer return, exchange link, cancellation, supplier return, stock adjustment | After only (documents are immutable), with the reason where the workflow requires one |
 | Exports | Each CSV, Excel or report export: which one, filters, row count | No |
 | Access refusals | 403 responses on mutation endpoints | No |
@@ -332,13 +331,12 @@ Immutability:
 |---|---|---|
 | Customer name, mobile, address, email, notes | `customers`, snapshot on `sales` | Access only when signed in; TLS in transit; encrypted disk and encrypted backups |
 | Supplier name, contact person, mobile, address | `suppliers`, snapshot on `purchases` | `cost.view`, or name, mobile and address only for `purchase.create` |
-| Bank account or wallet numbers on payments | `payments.details` | Optional `[ASSUMED Q-07]`. On invoices, PDFs and staff views only the last 4 digits are shown and holder name and branch are omitted, as the demo's `paymentDescription(…, masked)` does. Full value only with `cost.view` |
 | User login names, password hashes, session metadata | `users`, `sessions` | Hashes never leave the database |
 | IP addresses | `sessions`, `audit_log` | `settings.manage` only |
 
 Rules:
 
-- **Minimisation:** only the fields in the confirmed forms are collected. No national ID, date of birth or card numbers. The system never stores card data or wallet PINs and never talks to a payment provider.
+- **Minimisation:** only the fields in the confirmed forms are collected. No national ID, date of birth or card numbers. Every payment is recorded as Cash (C-23): the system stores no bank account, wallet or card details and no transaction references, and never talks to a payment provider.
 - **Retention:** financial documents and their customer snapshots are kept permanently, because invoices must stay reprintable. Customers are deactivated, never deleted.
 - **Redaction on request `[ASSUMED Q-26]`:** the Owner can redact a customer (SRS FR-CUS-005 to 007). What it does and does not do must be stated honestly to the client and to the person asking:
 

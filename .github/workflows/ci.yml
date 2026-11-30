@@ -35,6 +35,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm knip
       - run: pnpm docs:check
+      - name: Sign-off sheet matches the decision log
+        run: node tools/gen-sign-off-sheet.mjs --check
       - name: Test-count floor
         run: pnpm test:floor
       - name: OpenAPI file matches its source

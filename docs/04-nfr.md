@@ -101,7 +101,7 @@ Detail and the threat model are in [09-security.md](09-security.md).
 
 | ID | Requirement | Target | How verified |
 |---|---|---|---|
-| NFR-OPS-01 | Requests are traceable | Structured JSON logs; every request and audit entry carries the same request ID; no passwords, session tokens or full payment details in logs | Log review |
+| NFR-OPS-01 | Requests are traceable | Structured JSON logs; every request and audit entry carries the same request ID; no passwords or session tokens in logs | Log review |
 | NFR-OPS-02 | Health is observable | Liveness and readiness endpoints on web and API; checked every minute from outside | Monitor configuration |
 | NFR-OPS-03 | Failures raise alerts | Alert within 5 minutes for: site down, error rate above 2% for 5 minutes, database or disk above 80%, backup failure, reconciliation failure. Sent to the Owner and the developer `[ASSUMED Q-20]` | Alert test in staging |
 | NFR-OPS-04 | Application errors are captured | Every unhandled error is recorded with request ID, user ID and release version | Error-tracking dashboard |

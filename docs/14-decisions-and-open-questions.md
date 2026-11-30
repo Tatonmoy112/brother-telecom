@@ -24,7 +24,7 @@ This log has three parts: questions the client still needs to answer, decisions 
 | High | Changes a screen, a rule or operations | Before the milestone that builds it |
 | Normal | Small or easily changed later | Before UAT |
 
-Current count: 30 questions, 30 Open (9 Critical, 15 High, 6 Normal).
+Current count: 31 questions. 30 Open (9 Critical, 14 High, 7 Normal) and 1 Answered (Q-07).
 
 ## Part A. Open questions for the client
 
@@ -38,7 +38,7 @@ Current count: 30 questions, 30 Open (9 Critical, 15 High, 6 Normal).
 | Q-04 | Critical | Should written-off phones and supplier refunds below cost appear as losses in profit reporting? | In the demo they have no effect on any report, so profit is overstated | Yes: a separate "Stock losses" figure in the Gross Profit report. Gross profit on sales is unchanged | 03, 06 | Open | | | | |
 | Q-05 | Critical | When a returned phone is refunded for less than the customer paid, how is the kept amount reported? | The demo leaves it as profit with zero cost | The return reverses the line's revenue and cost in full; the kept amount is reported as "Return fees retained" | 03 | Open | | | | |
 | Q-06 | High | What is the target price: a minimum the staff may not go below, or guidance? | The demo does not compare selling price with target price or cost | Guidance only. Staff see it. The Sales report flags sales below target for the Owner | 02, 03 | Open | | | | |
-| Q-07 | High | For Bank transfer and Mobile wallet, should the provider and transaction ID be recorded? | The demo captures nothing on a sale but marks these fields required on refunds | Optional on sales and on refunds; never required | 03, 07 | Open | | | | |
+| Q-07 | Normal | For Bank transfer and Mobile wallet, should the provider and transaction ID be recorded? | The demo captures nothing on a sale but marks these fields required on refunds | (none: the methods are removed) | 03, 07 | Answered | Not needed. Every sale, purchase and refund is Cash (D-15, C-23) | 2026-11-30 | Project owner, on the client's behalf; the client confirms on the sign-off sheet | Reduces scope |
 | Q-24 | Normal | May the Owner edit or void a purchase entered by mistake? | The demo allows no edit; mistakes are corrected by supplier return or write-off | No edit. Same as the demo | 03, 08 | Open | | | | |
 
 ### Data captured
@@ -83,13 +83,19 @@ Current count: 30 questions, 30 Open (9 Critical, 15 High, 6 Normal).
 | Q-29 | High | After an internet or system outage, may the Owner enter the sales that were written on paper, with the date they really happened? | Sales are otherwise always dated today, so paper sales from yesterday could not be recorded correctly | Yes. Owner only, up to 7 days back, with the paper invoice number and a reason, recorded in the audit history | 03, 07, 08, 11 | Open | | | | |
 | Q-30 | High | After go-live, who owns the hosting and domain accounts, who receives alerts, who checks backups, who handles incidents, and what are the warranty and support terms? | Without named owners, a failure at night has nobody responsible | Client owns the accounts and pays hosting; the developer receives alerts and handles incidents during an agreed warranty period; terms are written into the contract | 11, 13 | Open | | | | |
 
+### Raised by the project owner's review of 2026-11-30
+
+| Q | Priority | Question | Why it matters | Default in use | Affects | Status | Decision | Decided on | Approved by | Cost or time impact |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Q-31 | Normal | Are these limits acceptable: at most 200 phones on one purchase and 50 on one sale; at most 5,000 phones in one opening-stock file; passwords of at least 10 characters; an account locked for 15 minutes after 5 wrong passwords; automatic sign-out after 12 hours without use? | They were chosen by the developer, not by the client. A limit that is too low stops real work; one that is too high weakens protection | As listed | 03, 07, 09 | Open | | | | |
+
 ## Part B. Confirmed decisions
 
 | # | Decision | Source | Date |
 |---|---|---|---|
 | D-01 | The workflow in the demo at commit `15b56a7` is the confirmed baseline | Client confirmation of demo | 2026-11-29 |
 | D-02 | Every purchase is paid in full, in Cash, at entry. No purchase discount or extra costs | Client requirements update (commit `b3c3323`) | 2026-11-28 |
-| D-03 | Every sale is paid in full at confirmation by Cash, Bank transfer or Mobile wallet. No credit sales, no later collections | Commit `b3c3323` | 2026-11-28 |
+| D-03 | Every sale is paid in full at confirmation. No credit sales, no later collections. (The demo offered Cash, Bank transfer or Mobile wallet; D-15 narrows this to Cash) | Commit `b3c3323` | 2026-11-28 |
 | D-04 | Every sale needs a registered customer with name, mobile and address. No walk-in sales | Commit `b3c3323` | 2026-11-28 |
 | D-05 | Purchase entry is one row per phone: Brand, Model, ROM, RAM, Colour, IMEI, Purchase rate, Target price | Commit `b3c3323` | 2026-11-28 |
 | D-06 | Target price belongs to the individual phone, not the variant | Commit `b3c3323` | 2026-11-28 |
@@ -99,27 +105,57 @@ Current count: 30 questions, 30 Open (9 Critical, 15 High, 6 Normal).
 | D-10 | V1 covers the confirmed scope only; the design stays ready for the deferred features | Project owner | 2026-11-29 |
 | D-11 | Single shop only | Project owner | 2026-11-29 |
 | D-12 | Documents are Markdown under `docs/` in this repository | Project owner | 2026-11-29 |
+| D-13 | The system is built by one developer working with AI assistance | Project owner | 2026-11-30 |
+| D-14 | Milestone M0 (foundation) starts now, in parallel with client sign-off. The database schema is not frozen until the Critical questions are answered | Project owner | 2026-11-30 |
+| D-15 | Every sale, purchase and refund is Cash. Bank transfer and Mobile wallet are removed from version 1 | Project owner, reporting the client's wish; client to confirm on the sign-off sheet | 2026-11-30 |
+| D-16 | Phones only, and one shop only: no second branch, no accessories or other stock without an IMEI, and nothing beyond tracking each phone and its cost | Project owner, reporting the client's wish; client to confirm on the sign-off sheet | 2026-11-30 |
+| D-17 | The client sign-off sheet also covers the confirmed rules, the scope lists and the differences from the demo | Project owner | 2026-11-30 |
+
+D-15 and D-16 are the owner's account of what the client wants. They are treated as decided for planning, and they appear on the sign-off sheet so the client confirms them in writing.
 
 ## Part C. Demo contradictions and how production resolves them
 
-These are places where the demo behaves inconsistently. Production follows the "Resolution" column. Each is specified in detail in [03-srs.md](03-srs.md).
+These are places where the demo behaves inconsistently, or where production deliberately behaves differently. Production follows the "Resolution" column. Each is specified in [03-srs.md](03-srs.md), marked **Δ C-nn**.
 
-| # | Demo behaviour | Resolution | Question |
-|---|---|---|---|
-| C-01 | Customer and supplier forms allow a missing mobile or address, but sale and purchase reject such contacts | Name, mobile and address are required everywhere | Q-08 |
-| C-02 | Variant form requires region and not RAM; purchase entry requires RAM and never asks region | ROM, RAM and colour required everywhere; region optional | Q-08 |
-| C-03 | Non-cash sales record no payment details, but refunds mark provider and transaction ID as required | Optional in both places | Q-07 |
-| C-04 | Cash can be disabled for sales, but purchases and refunds always allow it | Cash cannot be disabled. Bank transfer and Mobile wallet can be | — |
-| C-05 | Supplier duplicate warning compares phone numbers without normalising them | Normalised mobile is unique per supplier and per customer, enforced by the database | — |
-| C-06 | Device IDs and invoice numbers both start with `BT-` | Devices use `DEV-`, invoices use the configured prefix | — |
-| C-07 | Audit entries are stamped with today's date, have no time, and are erased by "Reset workspace" | Audit entries carry a timestamp and before/after values and can never be changed or erased. No reset in production | — |
-| C-08 | "Walk-in customer" text, the customer payment receipt page and Paid / Partially Paid / Unpaid badges remain from the removed credit features | Removed from v1 screens | — |
-| C-09 | An exchange sale cannot be cancelled and no alternative is offered | It is reversed by returning its device; the screen says so | Q-03 |
-| C-10 | Write-offs and below-cost supplier refunds have no effect on profit | Reported as stock losses | Q-04 |
-| C-11 | The same supplier bill number can be entered twice | Unique per supplier | Q-11 |
-| C-12 | Custom attributes can be added in settings but are used nowhere | Removed | Q-12 |
-| C-13 | The Dashboard low-stock list includes inactive models | Only active models are listed | — |
-| C-14 | Sales and cancellations are always dated today, while purchases, returns and adjustments can be backdated without a role limit | One rule: sales and cancellations are always today; only the Owner may backdate other transactions, and never before the device's latest event. Staff with purchase entry can therefore no longer backdate a purchase | — |
-| C-15 | The "Daily Payment Summary" is a flat list with no per-day totals | The report adds per-day and per-method totals above the list | — |
-| C-16 | A sale cancellation row in the Sales report shows the original payment method instead of the refund method | Shows the refund method | — |
-| C-17 | Typed product matching in purchase entry ignores region, so two variants differing only by region are ambiguous | The purchase form shows a region field when more than one variant matches | — |
+The client approved the demo, not these changes. The last two columns are what the client is shown on the sign-off sheet: the group it is listed under, and the wording used. Rows marked "No longer applies" are not shown.
+
+| # | Demo behaviour | Resolution | Question | Shown to the client as | Wording for the client |
+|---|---|---|---|---|---|
+| C-01 | Customer and supplier forms allow a missing mobile or address, but sale and purchase reject such contacts | Name, mobile and address are required everywhere | Q-08 | Stricter rule | Every customer and supplier must have a name, mobile number and address. In the demo the contact form let these be left empty |
+| C-02 | Variant form requires region and not RAM; purchase entry requires RAM and never asks region | ROM, RAM and colour required everywhere; region optional | Q-08 | Stricter rule | Every product variant needs ROM, RAM and colour. Region is optional |
+| C-03 | Non-cash sales record no payment details, but refunds mark provider and transaction ID as required | No longer applies: every payment is Cash (C-23) | — | No longer applies |  |
+| C-04 | Cash can be disabled for sales, but purchases and refunds always allow it | No longer applies: every payment is Cash (C-23) | — | No longer applies |  |
+| C-05 | Supplier duplicate warning compares phone numbers without normalising them | Normalised mobile is unique per supplier and per customer, enforced by the database | Q-28 | Stricter rule | Two suppliers cannot share one mobile number, and two customers cannot share one. The "allow similar supplier" tick-box is removed |
+| C-06 | Device IDs and invoice numbers both start with `BT-` | Devices use `DEV-`, invoices use the configured prefix | — | Safer behaviour | Phone codes start with DEV- so they can never be confused with invoice numbers |
+| C-07 | Audit entries are stamped with today's date, have no time, and are erased by "Reset workspace" | Audit entries carry a timestamp and before/after values and can never be changed or erased. No reset in production | — | Safer behaviour | The history of who did what shows the time and the old and new values, and can never be erased. There is no "reset all data" button |
+| C-08 | "Walk-in customer" text, the customer payment receipt page, Ledger tabs and Paid / Partially Paid / Unpaid badges remain from the removed credit features | Removed from v1 screens | — | Removed leftover | Leftovers of the old credit feature are removed: the "Walk-in customer" text, the customer payment receipt page, the Ledger tabs and the Paid / Unpaid badges |
+| C-09 | An exchange sale cannot be cancelled and no alternative is offered | It is reversed by returning its device; the screen says so | Q-03 | Safer behaviour | A replacement sale made in an exchange cannot be cancelled. To undo it, return its phone. The screen now explains this |
+| C-10 | Write-offs and below-cost supplier refunds have no effect on profit | Reported as stock losses | Q-04 | New in reports | Written-off phones, and supplier refunds below cost, are shown as "Stock losses" in the Gross Profit report |
+| C-11 | The same supplier bill number can be entered twice | Unique per supplier | Q-11 | Stricter rule | The same bill number cannot be entered twice for one supplier |
+| C-12 | Custom attributes can be added in settings but are used nowhere | Removed | Q-12 | Removed leftover | The option to add your own attribute names in Settings is removed. It did nothing |
+| C-13 | The Dashboard low-stock list includes inactive models | Only active models are listed | — | New in reports | The low-stock list shows only active models |
+| C-14 | Sales and cancellations are always dated today, while purchases, returns and adjustments can be backdated without a role limit | One rule: sales and cancellations are always today; only the Owner may backdate other transactions, and never before the device's latest event. Staff with purchase entry can therefore no longer backdate a purchase | — | Stricter rule | Only the Owner can enter a past date on a purchase, return or stock action. Staff always use today's date |
+| C-15 | The "Daily Payment Summary" is a flat list with no per-day totals | The report adds per-day totals above the list | — | New in reports | The Daily Payment Summary shows a total for each day above the list |
+| C-16 | A sale cancellation row in the Sales report shows the original payment method instead of the refund method | No longer applies: reports have no payment-method column (C-23) | — | No longer applies |  |
+| C-17 | Typed product matching in purchase entry ignores region, so two variants differing only by region are ambiguous | The purchase form shows a region field when more than one variant matches | — | Safer behaviour | If two products differ only by region, the purchase form asks which region |
+| C-18 | "Units sold" on a model counts devices whose status is currently Sold | Counts sale lines that are not returned or cancelled | — | New in reports | "Units sold" on a model counts the sales made, not the phones currently marked Sold |
+| C-19 | The Dashboard chart always shows the last 7 days, whatever period is selected | The chart follows the selected period | — | New in reports | The dashboard chart follows the period you select. The demo always showed 7 days |
+| C-20 | Report totals are re-added from rounded display values | Totals are summed exactly in poisha | — | New in reports | Report totals are added up exactly, to the poisha |
+| C-21 | Setting the next invoice number to one already used is accepted, and the next sale then fails | The settings change is refused immediately | — | Safer behaviour | If the next invoice number is set to one already used, Settings refuses it at once. In the demo the next sale failed instead |
+| C-22 | Stock verification results are shown but never saved | A verification session can be saved, reopened and printed | Q-17 | New in reports | A stock check can be saved and printed. The demo did not keep it |
+| C-23 | A sale can be paid by Cash, Bank transfer or Mobile wallet, and refunds ask for a method | Every sale, purchase and refund is Cash. No method choice, no bank or wallet details (D-15) | — | Stricter rule | The demo let a sale be paid by Cash, Bank transfer or Mobile wallet. The system will record Cash only, for sales, purchases and refunds |
+
+## Part D. Project owner decisions still open
+
+These are not questions for the client. They belong to the project owner and are needed by the milestone shown.
+
+| # | Decision | Why it matters | Needed by | Status |
+|---|---|---|---|---|
+| O-01 | Hosting provider and region for the application server | Cost, latency from Dhaka, and where the client's data is kept | End of M0 (staging must exist) | Open |
+| O-02 | Managed PostgreSQL provider, with point-in-time recovery | The recovery targets in document 04 depend on it | End of M0 | Open |
+| O-03 | Object storage provider for files, and a second account for backups | The backup design needs two separate accounts | End of M0 for files; M7 for backups | Open |
+| O-04 | Error tracking and uptime monitoring services | Alerts in document 11 need them | M7 | Open |
+| O-05 | Monthly running cost estimate, given O-01 to O-04 | The client must agree to pay it (Q-21) | Before the sign-off sheet is sent, if possible | Open |
+| O-06 | Commercial terms with the client: price, payment schedule, warranty length, maintenance after warranty, ownership of the source code and accounts | None of this is in any document. Q-30 covers only the operational half | Before M1 | Open |
+| O-07 | Who signs the documentation gates P0 to P6 (document 13 §2) when one person holds every role | A gate signed by its own author is weak. The client signs P1, P5 and P6; the owner signs P2 to P4 and records the date | Now | Open |
+| O-08 | One end-to-end read of documents 04, 09, 10, 11, 12, 13 and ADR-0001 to 0017 by the owner | They were drafted in parallel and corrected where conflicts surfaced, but have not been read through by one person | Before M1 | Open |

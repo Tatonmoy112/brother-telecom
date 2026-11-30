@@ -15,7 +15,7 @@ The fixed decision is a modular monolith: one deployable API, with boundaries en
 | Module | Owns (tables) | Covers |
 |---|---|---|
 | `iam` | `users`, `user_permissions`, `sessions` | Login, sessions, users, permissions (FR-AUTH) |
-| `settings` | `business_settings`, `payment_methods`, `attribute_values` | Business details, invoice text, thresholds (FR-SET) |
+| `settings` | `business_settings`, `attribute_values` | Business details, invoice text, thresholds (FR-SET) |
 | `catalog` | `brands`, `models`, `variants` | Product catalog (FR-CAT) |
 | `parties` | `suppliers`, `customers` | Contacts (FR-SUP, FR-CUS) |
 | `inventory` | `devices`, `device_imeis`, `device_events`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` | Device state, adjustments, verification (FR-INV) |

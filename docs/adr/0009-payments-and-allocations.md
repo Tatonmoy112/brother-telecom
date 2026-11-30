@@ -16,7 +16,7 @@ After the client's update (commit `b3c3323`) everything is paid in full immediat
 
 **Two tables**
 
-- `payments`: one row per movement of money. Columns: `payment_no`, `paid_on`, `direction` (`in`, `out`), `kind` (`sale_receipt`, `customer_refund`, `purchase_payment`, `supplier_refund`), exactly one of `customer_id` or `supplier_id`, `method` (`cash`, `bank_transfer`, `mobile_wallet`), `amount_minor > 0`, `reference`, `details` (JSON: bank or wallet provider, account, holder, branch), `notes`.
+- `payments`: one row per movement of money. Columns: `payment_no`, `paid_on`, `direction` (`in`, `out`), `kind` (`sale_receipt`, `customer_refund`, `purchase_payment`, `supplier_refund`), exactly one of `customer_id` or `supplier_id`, `method` (fixed to `cash` in v1), `amount_minor > 0`, `notes`.
 - `payment_allocations`: what a payment settles. Columns: `payment_id`, exactly one of `sale_id`, `purchase_id`, `customer_return_id`, `supplier_return_id`, and `amount_minor > 0`.
 
 **Derived, never stored**
@@ -45,7 +45,7 @@ After the client's update (commit `b3c3323`) everything is paid in full immediat
 | Purchase discount, extra costs | `purchases.discount_minor`, `incidental_minor` exist with `CHECK (= 0)` in v1; `devices.cost_minor` is separate from the line rate |
 | Supplier return as credit | New value in `supplier_returns.settlement` (v1 allows only `refund`) |
 
-**Payment methods.** `payment_methods (code, enabled)`; Cash cannot be disabled (CHECK), which resolves contradiction C-04. Provider and transaction details are optional on sales and refunds `[ASSUMED Q-07]`.
+**Payment method.** Every payment is Cash (decision D-15, contradiction C-23, 2026-11-30). `payments.method` is kept with `CHECK (method = 'cash')` so another method can be allowed later; there is no `payment_methods` table and no reference or details column. This supersedes the earlier text here about a methods table and optional provider details, and makes contradictions C-03 and C-04 no longer applicable.
 
 ## Consequences
 

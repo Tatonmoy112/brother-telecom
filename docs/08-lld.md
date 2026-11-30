@@ -23,7 +23,6 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | `saleStatusAfter` | `(lines: {closedReason}[]) => SaleStatus` | `engine.ts` | SRS §10.4 |
 | `assertDateAllowed` | `(date, today, role, lastEventOn?, kind) => void` | `engine.ts` | FR-GEN-004 to 006 |
 | `variantDescription` | `(model, storage, color, region, ram) => string` | `engine.ts` | `Model · ROM / Colour / Region / RAM`, skipping empty parts |
-| `maskAccount` | `(details) => string \| null` | `payment-details.ts` | Provider or bank name and last 4 digits |
 | `buildInvoiceDocument` | `(sale, lines, payments, returns, cancellation) => InvoiceDocument` | `lib/invoice-document.ts` | The JSON of document 07 §3.3 |
 | `ageBand` | `(ageDays, boundaries) => string` | `reports.tsx` | SRS §13.4 |
 
@@ -52,7 +51,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 | Method | Steps |
 |---|---|
-| `record(tx, {kind, party, method, amountMinor, paidOn, reference, details, target})` | Validates the method is enabled (`cash` always is); normalises `details` (dropped when method is cash or amount is 0); `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount, copying the payment's kind. Before inserting it checks that the kind is allowed for the target and that the party equals the target document's party; the database repeats both checks (document 06 §4.8) |
+| `record(tx, {kind, party, amountMinor, paidOn, target})` | Every payment is Cash (C-23), so there is no method argument and the `method` column takes its default; `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount, copying the payment's kind. Before inserting it checks that the kind is allowed for the target and that the party equals the target document's party; the database repeats both checks (document 06 §4.8) |
 | `collectedForSale(tx, saleId)` | Σ receipts allocated to the sale − Σ refunds allocated to its returns and cancellation |
 
 ### 1.5 Error mapping
@@ -107,7 +106,7 @@ sequenceDiagram
 | 4 | `subtotal = Σ rate`; `total = subtotal` | |
 | 5 | `Numbering.next('purchase')`; one `Numbering.next('device')` per line. Insert `purchases`, then `purchase_lines` | `BILL_EXISTS` (unique index) |
 | 6 | `Inventory.createDevices` with `cost_minor = rate_minor`, `acquired_on = purchasedOn`, `last_event_on = purchasedOn` | `IMEI_EXISTS` (unique index) |
-| 7 | `Payments.record({kind: 'purchase_payment', method: 'cash', amount: total, paidOn: purchasedOn, target: purchase})` | |
+| 7 | `Payments.record({kind: 'purchase_payment', amount: total, paidOn: purchasedOn, target: purchase})` | |
 | 8 | `Audit.record('purchase.create', …, after: {purchaseNo, supplier, total, deviceCount})` | |
 
 Counters are taken in step 5, after the reads of steps 2–3 and before the inserts, in the fixed order `purchase`, `device`, then `payment` inside step 7. No device rows are locked in this command; they are new rows.
@@ -124,7 +123,7 @@ Replaces demo case `supplierReturn`.
 | 3 | `assertDateAllowed(returnedOn, …, device.last_event_on)`; reason not blank; `0 < amount ≤ device.cost_minor` | `DATE_*`, `REFUND_EXCEEDS_COST` |
 | 4 | `Numbering.next('supplier_return')`; insert `supplier_returns` (`cost_minor` = device cost, settlement `refund`) | |
 | 5 | `Inventory.transition(device, 'supplier_return', returnedOn, ref)` | |
-| 6 | `Payments.record({kind: 'supplier_refund', party: supplier, method, amount, paidOn: returnedOn, target: supplierReturn})` | `METHOD_DISABLED` |
+| 6 | `Payments.record({kind: 'supplier_refund', party: supplier, amount, paidOn: returnedOn, target: supplierReturn})` | |
 | 7 | Audit `supplier_return.create` with reason | |
 
 The stock loss (FR-PUR-015) needs no extra write: `supplier_returns.loss_minor` is a generated column read by `v_stock_losses`.
@@ -179,8 +178,7 @@ Replaces demo cases `saleEntry` and `sale` up to the point of saving.
 | Step | Detail | Errors |
 |---|---|---|
 | 1 | 1–50 lines; no `deviceId` repeated | `DEVICE_DUPLICATED` |
-| 2 | Payment method enabled | `METHOD_DISABLED` |
-| 2a | Sale date: `today`, unless `outage` is present. Then the caller must be Owner; `today − 7 ≤ outage.soldOn ≤ today`; paper number and reason not blank. The sale date and payment date become `outage.soldOn` | `FORBIDDEN`, `DATE_INVALID`, `OUTAGE_DATE_TOO_OLD` |
+| 2 | Sale date: `today`, unless `outage` is present. Then the caller must be Owner; `today − 7 ≤ outage.soldOn ≤ today`; paper number and reason not blank. The sale date and payment date become `outage.soldOn` | `FORBIDDEN`, `DATE_INVALID`, `OUTAGE_DATE_TOO_OLD` |
 | 3 | If `exchangeReturnId`: needs `sales.refund`; load the return (with `FOR UPDATE` when `lock` is true); it must exist and have no replacement sale; today ≥ `returned_on` | `FORBIDDEN`, `EXCHANGE_UNAVAILABLE` |
 | 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code and audited | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
 | 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; sale date ≥ `device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
@@ -201,10 +199,10 @@ Runs `prepare(lock = false)` in a read-only transaction and returns `InvoicePres
 | 0 | Guard: `sales.create`. `Idempotency.run` reserves the key and opens the transaction | `FORBIDDEN` |
 | 1 | `prepare(lock = true)` (lock order: return row if any, then devices by ID) | as §3.1 |
 | 2 | `invoiceNo = Numbering.next('invoice')`; `Numbering.next('payment')` happens inside step 5 | `INVOICE_NUMBER_IN_USE` (only if the counter was mis-set; guarded by settings validation) |
-| 3 | Insert `sales` (`sold_on` = the sale date from step 2a of `prepare`, `sold_by = user`, status `completed`, `exchange_of_return_id`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
+| 3 | Insert `sales` (`sold_on` = the sale date from step 2 of `prepare`, `sold_by = user`, status `completed`, `exchange_of_return_id`, and for an outage sale `paper_invoice_no` and `outage_reason`) and `sale_lines` | `DEVICE_NOT_AVAILABLE` (partial unique index backstop), `PAPER_INVOICE_EXISTS` (unique index) |
 | 4 | For each device: `Inventory.transition(device, 'sale', today, ref)` | |
-| 5 | `Payments.record({kind: 'sale_receipt', party: customer, method, amount: total, paidOn: today, reference, details, target: sale})` | |
-| 6 | Audit `sale.confirm` with `after: {invoiceNo, customer, total, deviceCount, method}` | |
+| 5 | `Payments.record({kind: 'sale_receipt', party: customer, amount: total, paidOn: the sale date, target: sale})` | |
+| 6 | Audit `sale.confirm` with `after: {invoiceNo, customer, total, deviceCount}` | |
 | 7 | Return `{id, invoiceNo, invoice}` | |
 
 Concurrency outcome: two confirmations containing the same device queue on that device's row lock in step 1. The second sees status `sold`, fails with `DEVICE_NOT_AVAILABLE`, and rolls back before taking an invoice number.
@@ -226,7 +224,7 @@ Replaces demo case `customerReturn`.
 | 8 | `Numbering.next('customer_return')`; insert `customer_returns` (`line_amount_minor` copied) | |
 | 9 | `closeLine(line, 'returned')`; `setStatus(sale, saleStatusAfter(lines))` | |
 | 10 | `Inventory.transition(device, 'customer_return', returnedOn, ref)` → `quarantined` | |
-| 11 | If `value > 0`: `Payments.record({kind: 'customer_refund', party: customer, method, amount: value, paidOn: returnedOn, target: customerReturn})` | `METHOD_DISABLED` |
+| 11 | If `value > 0`: `Payments.record({kind: 'customer_refund', party: customer, amount: value, paidOn: returnedOn, target: customerReturn})` | |
 | 12 | Audit `customer_return.create` with reason | |
 
 ### 3.5 `SalesService.cancel` — API-RET-02
@@ -244,7 +242,7 @@ Replaces demo case `cancelSale`.
 | 6 | `refunded = Payments.collectedForSale(saleId)`; insert `sale_cancellations` | |
 | 7 | Close every line as `cancelled`; `setStatus(sale, 'cancelled')` | |
 | 8 | For each device: `Inventory.transition(device, 'sale_cancelled', today, ref)` → `in_stock` | |
-| 9 | If `refunded > 0`: `Payments.record({kind: 'customer_refund', …, amount: refunded, target: cancellation})` | `METHOD_DISABLED` |
+| 9 | If `refunded > 0`: `Payments.record({kind: 'customer_refund', …, amount: refunded, target: cancellation})` | |
 | 10 | Audit `sale.cancel` with reason | |
 
 ## 4. Inventory
@@ -338,7 +336,7 @@ Each report is one SQL statement for the page and one for the totals, both built
 | Stock Summary, Stock Aging | `v_stock_summary` | Age band computed in SQL from `business_settings.aging_days` |
 | Purchase Report | `purchases` + `v_purchase_settlement` | Product filter: `EXISTS` on `purchase_lines` |
 | Sales Report, Gross Profit | `v_financial_events` joined to sale, customer, variant, model | Below-target flag: `kind = 'sale' AND amount < target_price snapshot`. Stock losses card: `SUM(loss_minor)` from `v_stock_losses` for the date range |
-| Daily Payment Summary | `payments` | Second query: `GROUP BY paid_on, method, direction` for the totals block |
+| Daily Payment Summary | `payments` | Second query: `GROUP BY paid_on, direction` for the totals block |
 | Dashboard | `v_financial_events`, `devices`, `purchases`, `suppliers` | One endpoint running its queries in parallel on one read-only transaction snapshot |
 
 Exports stream rows from a cursor through the CSV writer or `exceljs` streaming workbook, applying the same filters without paging. CSV cells are escaped as in SRS FR-RPT-003.

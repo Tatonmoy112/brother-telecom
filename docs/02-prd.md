@@ -80,7 +80,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 |---|---|---|
 | UC-05 | As the Owner, I keep a supplier directory | I can search, filter by status, add and edit suppliers, and export the list to CSV; name, mobile and address are required; a duplicate mobile is refused |
 | UC-06 | As the Owner, I review a supplier | The profile shows total purchases and tabs for Overview, Purchases, Payments and Devices |
-| UC-07 | As the Owner, I see all payments to and refunds from suppliers | A payment history list with receipt, date, type, method and amount |
+| UC-07 | As the Owner, I see all payments to and refunds from suppliers | A payment history list with receipt, date, type and amount |
 
 *Change from demo:* the supplier "Ledger" tab and the "Allow similar supplier" override are removed (no dues in v1; the mobile number decides uniqueness).
 
@@ -101,7 +101,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 | UC-11 | As the Owner, I record a delivery from a supplier | I enter supplier details, date and bill number, then one row per phone; I can type a new supplier, brand, model or variant and it is created with the purchase; saving posts the purchase as paid in Cash and opens its detail page |
 | UC-12 | As staff with purchase entry, I record a delivery | Same form, but only existing suppliers and existing variants are accepted |
 | UC-13 | As the Owner, I review past purchases | Searchable, filterable list with CSV export; detail page lists received devices and payments and can be printed |
-| UC-14 | As the Owner, I return a phone to its supplier | From the device page; I enter refund amount (up to cost), date, method and reason; the phone leaves stock permanently |
+| UC-14 | As the Owner, I return a phone to its supplier | From the device page; I enter refund amount (up to cost), date and reason; the refund is Cash; the phone leaves stock permanently |
 
 ### E5. Inventory (`INV`)
 
@@ -127,7 +127,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 
 | ID | Story | Acceptance criteria |
 |---|---|---|
-| UC-23 | As a seller, I sell one or more phones | Three boxes as in the demo: Customer details, Mobile details (Brand → Model → ROM → RAM → Colour → IMEI from stock, then price), Payment method with subtotal, discount and total |
+| UC-23 | As a seller, I sell one or more phones | Three boxes as in the demo: Customer details, Mobile details (Brand → Model → ROM → RAM → Colour → IMEI from stock, then price), Payment with subtotal, discount and total. Payment is always Cash and is shown as fixed text, not a choice |
 | UC-24 | As a seller, I start a sale from a device | "Sell" on a stock row opens the sale form with that phone filled in |
 | UC-25 | As a seller, I check the invoice before saving | "Preview invoice" shows the exact invoice marked "not yet saved"; "Back to edit" keeps my entries; "Confirm sale" saves once even if I double-click or the connection retries |
 | UC-26 | As a seller, I am told if a phone was sold meanwhile | Confirmation is refused with a clear message and I return to the form |
@@ -135,15 +135,15 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 | UC-28 | As a seller, I review past sales | Searchable, filterable history; staff see only their own; CSV export for the Owner |
 | UC-29 | As the Owner, I see the profit of a sale | Sale detail shows adjusted gross profit; staff do not see it |
 
-*Change from demo:* when Bank transfer or Mobile wallet is chosen, optional provider and transaction ID fields appear `[ASSUMED Q-07]`. "Walk-in customer" wording is removed. The Payment column shows the method only.
+*Change from demo:* the payment-method choice is removed; every sale is Cash (C-23). "Walk-in customer" wording is removed. The Payment column and the payment-method filter are removed from sales history.
 
 ### E8. Returns, exchange, cancellation (`RET`)
 
 | ID | Story | Acceptance criteria |
 |---|---|---|
-| UC-30 | As the Owner, I take back a sold phone | From the sale: choose the phone, re-enter its IMEI, enter return value, date, refund method and reason; the phone becomes Quarantined and the sale status updates |
+| UC-30 | As the Owner, I take back a sold phone | From the sale: choose the phone, re-enter its IMEI, enter return value, date and reason (the refund is Cash); the phone becomes Quarantined and the sale status updates |
 | UC-31 | As the Owner, I exchange a phone | Tick "Continue to a linked replacement sale" on the return, or use "Create linked sale" later; the replacement is a normal sale linked to the return |
-| UC-32 | As the Owner, I cancel a mistaken sale | Only for a Completed sale with no returns that is not a replacement sale; I enter a reason and refund method; phones return to In Stock |
+| UC-32 | As the Owner, I cancel a mistaken sale | Only for a Completed sale with no returns that is not a replacement sale; I enter a reason (the refund is Cash); phones return to In Stock |
 
 *Change from demo:* on a replacement sale, the "Cancel sale" button is replaced by a note explaining that it is reversed by returning its device.
 
@@ -155,7 +155,7 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 | UC-34 | As the Owner, I take a report out | Print, Excel and CSV; the export contains all matching rows, not just the visible page |
 | UC-35 | As the Owner, I drill into a row | Each row links to its purchase, sale or device |
 
-*Change from demo:* Gross Profit shows a "Stock losses" figure `[ASSUMED Q-04]`; Daily Payment Summary shows totals per day and per method above the list; the Sales report flags sales below target price `[ASSUMED Q-06]`.
+*Change from demo:* Gross Profit shows a "Stock losses" figure `[ASSUMED Q-04]`; Daily Payment Summary shows totals per day above the list; the Sales report flags sales below target price `[ASSUMED Q-06]`.
 
 ### E10. Dashboard (`DSH`)
 
@@ -170,11 +170,11 @@ Acceptance criteria are written so they can be checked on screen. Detailed rules
 | ID | Story | Acceptance criteria |
 |---|---|---|
 | UC-37 | As the Owner, I maintain business details | Name, phone, address and logo; currency and timezone shown but fixed |
-| UC-38 | As the Owner, I control invoicing | Invoice prefix, next number, accepted payment methods, warranty text and terms; changes affect new invoices only |
+| UC-38 | As the Owner, I control invoicing | Invoice prefix, next number, warranty text and terms; changes affect new invoices only |
 | UC-39 | As the Owner, I tune stock indicators | Low-stock threshold and three aging boundaries; suggestion lists for ROM, RAM, colour and region |
 | UC-40 | As the Owner, I review the audit history | Searchable list with date and time, action, reference, user and reason; a row opens before and after values; CSV export |
 
-*Change from demo:* "Workspace data → Reset workspace" does not exist in production. Cash cannot be unticked as a payment method.
+*Change from demo:* "Workspace data → Reset workspace" does not exist in production. The "accepted payment methods" setting is removed (C-23).
 
 ### E12. Personal preferences
 
@@ -207,21 +207,21 @@ Each production screen maps to a demo route and component. "Change" refers to th
 | SCR-PUR-01 | Purchase history | `/inventory/purchases` | `features/purchases.tsx` | Owner; staff with purchase entry | Status column removed |
 | SCR-PUR-02 | New purchase | `/inventory/purchases/new` | `features/new-purchase.tsx` | same | Region shown when ambiguous |
 | SCR-PUR-03 | Purchase detail | `/inventory/purchases/:id` | `features/purchases.tsx` | same | None |
-| SCR-PUR-04 | Return device to supplier (dialog) | — | `features/inventory.tsx` | Owner | Optional payment details |
+| SCR-PUR-04 | Return device to supplier (dialog) | — | `features/inventory.tsx` | Owner | Refund method and payment details removed |
 | SCR-CUS-01 | Customer list | `/customers` | `features/contact-directory.tsx` | All | None |
 | SCR-CUS-02 | Customer profile | `/customers/:id` | same | All | Ledger tab removed |
 | SCR-CUS-03 | New / edit customer (dialog) | — | `features/customers.tsx` | All | Required fields |
 | SCR-SAL-01 | Sales history | `/sales` | `features/sales.tsx` | All (staff: own) | Minor |
-| SCR-SAL-02 | New sale | `/sales/new`, `/sales/new/:deviceId` | `features/new-sale.tsx` | All | Optional payment details |
+| SCR-SAL-02 | New sale | `/sales/new`, `/sales/new/:deviceId` | `features/new-sale.tsx` | All | Payment-method choice removed |
 | SCR-SAL-03 | Invoice preview (dialog) | — | same | All | None |
 | SCR-SAL-04 | Sale detail | `/sales/:id` | `features/sales.tsx` | All (staff: own) | None |
 | SCR-SAL-05 | Customer invoice | `/sales/:id/invoice` | same, `components/invoice.tsx` | All (staff: own) | None |
-| SCR-RET-01 | Return a sold device (dialog) | — | `features/sales.tsx` (CustomerReturn) | Owner | Optional payment details |
+| SCR-RET-01 | Return a sold device (dialog) | — | `features/sales.tsx` (CustomerReturn) | Owner | Refund method and payment details removed |
 | SCR-RET-02 | Replacement sale | `/sales/new/exchange/:returnId` | `features/new-sale.tsx` | Owner | None |
-| SCR-RET-03 | Cancel sale (dialog) | — | `features/sales.tsx` | Owner | Optional payment details |
+| SCR-RET-03 | Cancel sale (dialog) | — | `features/sales.tsx` | Owner | Refund method and payment details removed |
 | SCR-RPT-01 | Reports | `/reports/:reportId` | `features/reports.tsx` | Owner | See E9 |
 | SCR-SET-01 | Settings: business details | `/settings` | `features/settings.tsx` | Owner | None |
-| SCR-SET-02 | Settings: invoice and payments | same | same | Owner | Cash fixed on |
+| SCR-SET-02 | Settings: invoicing | same | same | Owner | Payment-methods option removed |
 | SCR-SET-03 | Settings: inventory and attributes | same | same | Owner | Custom attributes removed |
 | SCR-AUTH-03 | Settings: users and permissions | same | same | Owner | Login and password fields |
 | SCR-AUD-01 | Settings: audit history | same | same | Owner | Time, before/after |

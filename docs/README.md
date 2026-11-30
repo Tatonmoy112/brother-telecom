@@ -10,7 +10,9 @@ No production code is written until the gates in [13-delivery-plan.md](13-delive
 |---|---|
 | Stack | Next.js web app + NestJS REST API (modular monolith) + PostgreSQL, all TypeScript |
 | V1 scope | Exactly the confirmed demo behaviour, designed so deferred features can return without a redesign |
-| Deferred (not in v1) | Credit sales, customer collections, supplier dues and later payments, purchase discount and extra costs, supplier advances and opening balances, supplier return as credit |
+| Deferred (not in v1) | Credit sales, customer collections, supplier dues and later payments, purchase discount and extra costs, supplier advances and opening balances, supplier return as credit, payment by bank transfer or mobile wallet |
+| Payment | Cash only, for every sale, purchase and refund |
+| Team | One developer working with AI assistance |
 | Scale | One shop, one stock location. No branch or tenant keys |
 | Locale | BDT, Asia/Dhaka, English interface |
 
@@ -32,7 +34,7 @@ No production code is written until the gates in [13-delivery-plan.md](13-delive
 | 12 | [Data migration and cutover](12-data-migration-cutover.md) | Project lead, client | Draft |
 | 13 | [Delivery plan](13-delivery-plan.md) | Project lead, client | Draft |
 | 14 | [Decisions and open questions](14-decisions-and-open-questions.md) | Client, project lead | Draft |
-| 14a | [Client sign-off sheet](14a-client-sign-off-sheet.md) | Client | To send |
+| 14a | [Client sign-off sheet](14a-client-sign-off-sheet.md) | Client | To send. Generated from 14 with `pnpm docs:signoff` |
 | 15 | [Traceability matrix](15-traceability-matrix.md) | QA, project lead | Draft |
 | 16 | [Engineering standards](16-engineering-standards.md) | Everyone who writes code | In force |
 | 17 | [Technology stack](17-tech-stack.md) | Engineering, operations | In force |

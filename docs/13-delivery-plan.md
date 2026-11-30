@@ -15,34 +15,41 @@ Durations are estimates for the team in section 5. They are relative: the schedu
 
 Development starts when these are passed.
 
-| Phase | Documents | Gate | Who signs |
-|---|---|---|---|
-| P0 Baseline | Legacy specs restored, 00, 14 | Question list and defaults approved | Project owner |
-| P1 Business | 01, 02 | Scope, deferred list and resolved contradictions agreed | Client |
-| P2 Requirements | 03, 04, skeleton of 15 | Every demo command, screen, rule and test maps to a requirement or to an explicit dropped / deferred / changed entry | Project lead, QA |
-| P3 Architecture | ADRs, 05, 09 | No module cycles; every NFR has a mechanism | Tech lead |
-| P4 Detailed design | 06, 07, 08 | Confirm-sale and customer-return walked through tables and endpoints | Tech lead, backend |
-| P5 Delivery | 10, 11, 12, 13 | UAT scenarios and restore drill defined | Client, project lead |
-| P6 Closure | 15 complete, consistency pass | Zero orphans; every question answered or default accepted in writing | Client, project lead |
+| Phase | Documents | Gate | Who signs | Signed (name, date) |
+|---|---|---|---|---|
+| P0 Baseline | Legacy specs restored, 00, 14 | Question list and defaults approved | Project owner | |
+| P1 Business | 01, 02 | Scope, deferred list and resolved contradictions agreed | Client | |
+| P2 Requirements | 03, 04, skeleton of 15 | Every demo command, screen, rule and test maps to a requirement or to an explicit dropped / deferred / changed entry | Project lead, QA | |
+| P3 Architecture | ADRs, 05, 09 | No module cycles; every NFR has a mechanism | Tech lead | |
+| P4 Detailed design | 06, 07, 08 | Confirm-sale and customer-return walked through tables and endpoints | Tech lead, backend | |
+| P5 Delivery | 10, 11, 12, 13 | UAT scenarios and restore drill defined | Client, project lead | |
+| P6 Closure | 15 complete, consistency pass | Zero orphans; every question answered or default accepted in writing | Client, project lead | |
 
-M0 may start once P3 is passed, because it builds no business behaviour. M1 onward needs P4.
+No gate has been signed yet. With one developer (decision D-13) the same person wrote the documents and would sign P2 to P4, which is a weak check. The compensating steps: the owner reads documents 04, 09, 10, 11, 12, 13 and the ADRs end to end before signing P3 and P4 (open item O-08 in document 14), and the external design review of 2026-11-30 stands as the independent review of P2 to P4. The client signs P1, P5 and P6 through the sign-off sheet.
+
+**M0 starts now (decision D-14).** It builds no business behaviour, so it does not wait for the client. Two things do wait: the database schema is not frozen, and no business module (M1 onward) starts, until the nine Critical questions in document 14 are answered and P4 is signed.
 
 ## 3. Milestones
 
 | Milestone | Scope | Duration | Depends on | Client review |
 |---|---|---|---|---|
-| M0 Foundation | Monorepo, CI pipeline, environments, database baseline, shared UI shell, shared contracts and domain packages | 2 weeks | P3 | Staging URL works; empty shell visible |
-| M1 Access and settings | Login, sessions, users and permissions, business settings, audit history | 2 weeks | M0, P4 | Owner logs in, creates staff, sets business details |
-| M2 Catalog and parties | Brands, models, variants, attribute lists, suppliers, customers | 2 weeks | M1 | Master data entered and edited as in the demo |
-| M3 Purchasing and inventory | New purchase, purchase history and detail, device list and detail, stock overview, global IMEI search | 3 weeks | M2 | A purchase is entered and its phones appear in stock |
-| M4 Sales and invoice | New sale with preview and confirm, invoice view, print and PDF, sales history | 3 weeks | M3 | A sale is made and the invoice printed on the shop printer |
-| M5 Returns and adjustments | Customer return, exchange, sale cancellation, supplier return, stock adjustments, stock verification | 3 weeks | M4 | Each reversal is performed and checked against the demo |
-| M6 Reports and dashboard | Six reports, dashboard, CSV and Excel exports, report printing | 2 weeks | M5 | Report figures checked against a known dataset |
-| M7 Hardening | Load and concurrency tests on production-sized data, security review, accessibility and cross-browser passes, import tools, production environment, restore drill, rollback rehearsal | 3 weeks | M6 | Hardening report: every NFR measured |
-| M8 UAT and cutover | Import rehearsal with the client's real files, UAT, fixes, training, cutover evening, first trading days | 2 weeks | M7 | UAT sign-off; go or no-go |
-| Contingency | Not assigned to a milestone. Used for client response delays, UAT findings, import-data problems and defects found late | 4 weeks | — | Reported at each milestone review: weeks used, weeks left |
+| M0 Foundation | Monorepo, CI pipeline, environments, database baseline, shared UI shell, shared contracts and domain packages | 3 to 4 weeks | P3 | Staging URL works; empty shell visible |
+| M1 Access and settings | Login, sessions, users and permissions, business settings, audit history | 3 to 4 weeks | M0, P4 | Owner logs in, creates staff, sets business details |
+| M2 Catalog and parties | Brands, models, variants, attribute lists, suppliers, customers | 3 to 4 weeks | M1 | Master data entered and edited as in the demo |
+| M3 Purchasing and inventory | New purchase, purchase history and detail, device list and detail, stock overview, global IMEI search | 4 to 5 weeks | M2 | A purchase is entered and its phones appear in stock |
+| M4 Sales and invoice | New sale with preview and confirm, invoice view, print and PDF, sales history | 4 to 5 weeks | M3 | A sale is made and the invoice printed on the shop printer |
+| M5 Returns and adjustments | Customer return, exchange, sale cancellation, supplier return, stock adjustments, stock verification | 4 to 6 weeks | M4 | Each reversal is performed and checked against the demo |
+| M6 Reports and dashboard | Six reports, dashboard, CSV and Excel exports, report printing | 3 to 4 weeks | M5 | Report figures checked against a known dataset |
+| M7 Hardening | Load and concurrency tests on production-sized data, security review, accessibility and cross-browser passes, import tools, production environment, restore drill, rollback rehearsal | 4 to 5 weeks | M6 | Hardening report: every NFR measured |
+| M8 UAT and cutover | Import rehearsal with the client's real files, UAT, fixes, training, cutover evening, first trading days | 2 to 3 weeks | M7 | UAT sign-off; go or no-go |
+| Contingency | Not assigned to a milestone. Used for client response delays, UAT findings, import-data problems and defects found late | 6 weeks | — | Reported at each milestone review: weeks used, weeks left |
 
-**Estimate: 22 weeks of work plus 4 weeks of contingency, 26 weeks in all, after the documentation gates.** This is an estimate, not a promised date. It assumes the team in section 5, client answers within 5 working days, and usable import files by the end of M6. The go-live date is fixed only at the M7 review.
+**Planning range: 30 to 40 weeks of work plus 6 weeks of contingency, for one developer working with AI assistance (decision D-13).** This is a range for planning, not an estimate anyone has validated and not a promised date.
+
+- An earlier version of this plan gave 22 weeks for two full-time engineers. That figure is withdrawn: the team is one person.
+- Nobody has yet measured how fast one developer with AI assistance builds to these standards. The range is the two-engineer plan re-sequenced into a single stream, with an allowance for one person doing backend, frontend, tests and operations in turn.
+- **The plan is re-baselined at the end of M1**, from the time M0 and M1 actually took. That measured figure, not this range, is what is given to the client.
+- It assumes client answers within 5 working days and usable import files by the end of M6. The go-live date is fixed only at the M7 review.
 
 ### 3.1 First vertical slice
 
@@ -54,33 +61,33 @@ Each of M1 to M4 ends with this path working as far as that milestone reaches, t
 
 ```mermaid
 gantt
-  title Brother Telecom v1 delivery (illustrative start)
+  title Brother Telecom v1 delivery, one developer (illustrative: midpoint of the planning range)
   dateFormat YYYY-MM-DD
   axisFormat %d %b
   excludes weekends
 
   section Foundation
-  M0 Foundation                         :m0, 2026-12-07, 2w
+  M0 Foundation                         :m0, 2026-12-07, 18d
 
   section Core
-  M1 Access and settings                :m1, after m0, 2w
-  M2 Catalog and parties                :m2, after m1, 2w
+  M1 Access and settings                :m1, after m0, 18d
+  M2 Catalog and parties                :m2, after m1, 18d
 
   section Stock
-  M3 Purchasing and inventory           :m3, after m2, 3w
+  M3 Purchasing and inventory           :m3, after m2, 23d
 
   section Selling
-  M4 Sales and invoice                  :m4, after m3, 3w
-  M5 Returns and adjustments            :m5, after m4, 3w
+  M4 Sales and invoice                  :m4, after m3, 23d
+  M5 Returns and adjustments            :m5, after m4, 25d
 
   section Insight
-  M6 Reports and dashboard              :m6, after m5, 2w
+  M6 Reports and dashboard              :m6, after m5, 18d
 
   section Go-live
-  M7 Hardening                          :m7, after m6, 3w
-  M8 UAT and cutover                    :m8, after m7, 2w
+  M7 Hardening                          :m7, after m6, 23d
+  M8 UAT and cutover                    :m8, after m7, 13d
   Earliest go-live                      :milestone, after m8, 0d
-  Contingency (4 weeks)                 :crit, cont, after m8, 4w
+  Contingency (6 weeks)                 :crit, cont, after m8, 30d
 ```
 
 ## 4. Work breakdown
@@ -102,7 +109,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 | Area | Work |
 |---|---|
-| API | `iam`: login, logout, sessions, lockout, users, permissions, password change and reset. `settings`: business details, payment methods, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Tables `users`, `user_permissions`, `sessions`, `business_settings`, `payment_methods` |
+| API | `iam`: login, logout, sessions, lockout, users, permissions, password change and reset. `settings`: business details, invoice text, low-stock and aging settings, invoice prefix and counter. `audit`: write on every change, list and export. `files`: logo upload. Tables `users`, `user_permissions`, `sessions`, `business_settings`, `payment_methods` |
 | Web | Login screen; account menu; Settings sections: Business details, Invoice & payments, Inventory settings, Users & permissions, Audit history; access-denied state; route guards; "Manage tabs" preferences |
 | Tests | FR-AUTH, FR-SET and FR-AUD requirements; every route checked as Owner, staff and staff with purchase permission; lockout and session expiry; audit rows cannot be changed |
 
@@ -169,18 +176,29 @@ Exit: UAT signed; cutover checklist complete; every open question in document 14
 
 ## 5. Team
 
-| Role | Responsibility | Allocation |
+One developer builds the system, working with AI assistance (decision D-13). That person holds every role below.
+
+| Role | Responsibility | Held by |
 |---|---|---|
-| Project lead / business analyst | Client contact, scope, question log, reviews, UAT, cutover | Part time throughout |
-| Tech lead / solution architect | Architecture, ADRs, code review, database design, release approval | Part time; full time in M0, M7 and M8 |
-| Backend engineer | `apps/api`, `packages/domain`, migrations, integration tests | Full time |
-| Frontend engineer | `apps/web`, `packages/contracts`, end-to-end and layout tests | Full time |
-| QA engineer | Reviews acceptance criteria, API contracts and database rules before they are built; writes the financial, concurrency and import test cases from documents 03 and 10; exploratory testing; UAT support | Quarter time in M0 and M1; half time from M2; full time in M7 and M8 |
-| DevOps | Environments, pipeline, backups, monitoring | Tech lead's time in M0, M7 and M8; on call otherwise |
+| Project lead / business analyst | Client contact, scope, question log, reviews, UAT, cutover | The developer |
+| Architect and tech lead | Architecture, ADRs, database design, release approval | The developer |
+| Backend | `apps/api`, `packages/domain`, migrations, integration tests | The developer |
+| Frontend | `apps/web`, `packages/contracts`, end-to-end and layout tests | The developer |
+| QA | Test cases from documents 03 and 10, exploratory testing, UAT support | The developer |
+| Operations | Environments, pipeline, backups, monitoring, incidents | The developer |
 | Client: Owner | Answers questions, reviews each milestone, supplies data, UAT, go or no-go | About 2 hours per milestone; 3 days in M8 |
 
-One person may hold more than one role. The durations assume at least one full-time backend and one full-time frontend engineer.
+### 5.1 What one person cannot do, and what replaces it
 
+| Missing | Consequence | What is done instead |
+|---|---|---|
+| A second person to review code | Mistakes the author cannot see reach the main branch | Every pull request gets an automated AI code review before merge, in addition to CI. Its findings are answered in the pull request. This is weaker than a human reviewer and is not described to the client as one |
+| A separate tester | The person who wrote a rule also decides whether it is right | Test cases are written from documents 03 and 10 **before** the code. The financial, concurrency and import cases added after the design review are mandatory. The client tests each milestone on staging |
+| A second reader of the design | Design errors go unnoticed | The external design review of 2026-11-30; a second review is commissioned before M4 (sales), where the financial rules are built |
+| Cover for absence | Work stops, and so does support after go-live | Everything needed to continue is in the repository: documents, decision log, runbooks. The client holds the accounts and the backup key (Q-30) |
+| Parallel work | Backend and frontend cannot progress at once | Each feature is built in one stream: contract, domain rule, migration, API, then screen (document 16) |
+
+Branch protection on `v2` therefore requires a pull request and passing CI with zero human approvals (document 16 §12.1). When a second person joins, it changes to one approval.
 ## 6. Definition of done
 
 A requirement is done when:
@@ -220,10 +238,13 @@ Probability and impact: Low, Medium, High.
 | RISK-09 | Invoice does not print correctly on the shop's printer, or a thermal printer is expected (Q-18) | Medium | Medium | Print a staging invoice on the real printer in M4, not at go-live |
 | RISK-10 | Data loss or long outage after go-live | Low | High | Point-in-time recovery, nightly off-site dumps, tested restore, pre-release snapshots |
 | RISK-11 | Profit figures change compared with the demo because write-offs and retained refunds are now reported (Q-04, Q-05) | Medium | Low | Shown as separate lines so gross profit on sales stays comparable; explained at the M6 review |
-| RISK-12 | A key team member becomes unavailable | Medium | Medium | Code review by a second person on everything; documents kept current; pipeline and runbooks written down |
+| RISK-12 | The one developer becomes unavailable (illness, other work) | Medium | Medium | Code review by a second person on everything; documents kept current; pipeline and runbooks written down |
 | RISK-13 | Estimates are too low for returns and exchange, the most intricate rules | Medium | Medium | M5 has three weeks; rules are already specified and tested in the demo; M7 holds contingency |
 | RISK-14 | Staff resist the change or enter data inconsistently | Medium | Medium | Screens keep the demo's confirmed layout; training on staging; one-page guides; developer on site or on call on day 0 |
 | RISK-15 | Hosting account, domain or budget not arranged in time (Q-21) | Medium | Medium | Raised at P5; staging runs on the developer's account until the client's is ready |
+| RISK-16 | One person writes, tests and reviews everything, so errors of understanding are not caught | High | High | Controls in section 5.1: tests written first from the documents, automated review on every pull request, client review each milestone, a second external design review before M4 |
+| RISK-17 | The client signs the sign-off sheet late, so the schema cannot be frozen at the end of M0 | High | Medium | M0 does not depend on it. The sheet is sent before M0 starts. If the nine Critical answers are still missing when M0 ends, M1 (access and settings, which they do not affect) proceeds and M2 onward waits |
+| RISK-18 | The planning range for one developer is wrong | High | Medium | Re-baseline at the end of M1 from measured pace; report the measured figure to the client; contingency is separate and visible |
 
 The risk list is reviewed at every milestone review.
 

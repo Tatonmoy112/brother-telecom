@@ -25,7 +25,7 @@ The system handles cash, refunds and stock write-offs performed by staff the Own
 - `before` and `after` hold the changed fields only for edits, and a summary (totals, device codes, customer) for transactions.
 - `action` values are a code enum covering every command (`sale.confirm`, `sale.cancel`, `sale.return`, `purchase.create`, `device.adjust`, `device.supplier_return`, `supplier.update`, `settings.update`, `user.update`, …) plus security events: `auth.login`, `auth.login_failed`, `auth.logout`, `auth.password_reset`, `user.permissions_changed`. Security events with no surrounding business transaction are written in their own transaction.
 - `reason` is mandatory wherever the demo required one (return, cancellation, adjustment, supplier return).
-- Never stored: passwords, password hashes, session tokens, full bank or wallet account numbers (masked to the last four digits).
+- Never stored: passwords, password hashes, session tokens.
 
 **Immutability**
 

@@ -120,7 +120,7 @@ pnpm workspaces. `domain` depends on nothing. `contracts` depends on `domain`. `
 |---|---|
 | `src/domain/engine.ts` pure helpers (`imeiValid`, `distribute`, `money`, date helpers) | `packages/domain` |
 | `src/domain/customers.ts` (`normalizeMobile`, `validMobile`, settlement maths) | `packages/domain` (normalisation, validation); settlement becomes SQL views |
-| `src/domain/payment-details.ts` | `packages/domain` + `packages/contracts` |
+| `src/domain/payment-details.ts` | Not carried over: every payment is Cash (C-23) |
 | `src/lib/invoice-document.ts`, `invoice-pdf.ts` | `packages/domain` (document model), `apps/web` (PDF renderer) |
 | `src/domain/engine.ts` `transact()` cases | `apps/api` service methods, one per command |
 | `src/domain/validation.ts` | Database constraints + nightly reconciliation (06 §6) |
@@ -170,7 +170,7 @@ flowchart TD
 | Module | Owns (tables) | Responsibility |
 |---|---|---|
 | `iam` | `users`, `user_permissions`, `sessions` | Sign-in, sessions, password rules, permission guard, current-user context |
-| `settings` | `business_settings`, `payment_methods`, `attribute_values` | Settings sections; enabled payment methods |
+| `settings` | `business_settings`, `attribute_values` | Settings sections |
 | `catalog` | `brands`, `models`, `variants` | Catalog maintenance; find-or-create used by purchasing |
 | `parties` | `suppliers`, `customers` | Directories and profiles; find-or-create used by purchasing and sales |
 | `inventory` | `devices`, `device_imeis`, `device_events`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` | Device queries; the only code that changes device status; adjustments; verification |
