@@ -35,7 +35,7 @@ This document specifies exactly what the system must do. It is the home of every
 | ID | Requirement |
 |---|---|
 | FR-AUTH-001 | A user signs in with a login name and password. Login names are unique, case-insensitive |
-| FR-AUTH-002 | Sign-in failure returns one generic message whatever the cause (`AUTH_INVALID`) |
+| FR-AUTH-002 | Sign-in failure returns the same status, code and message (`401 AUTH_INVALID`) for an unknown login, a wrong password, an inactive account and a locked account. The real reason is written to the audit history only |
 | FR-AUTH-003 | An inactive user cannot sign in, and their existing sessions end immediately when they are deactivated |
 | FR-AUTH-004 | Sign-out ends the session on the server |
 | FR-AUTH-005 | A user has a role: `Owner` or `Sales Staff`. Sales Staff may additionally hold "Allow purchase entry" |
@@ -45,7 +45,7 @@ This document specifies exactly what the system must do. It is the home of every
 | FR-AUTH-009 | After sign-in the Owner lands on the Dashboard; Sales Staff land on Inventory |
 | FR-AUTH-010 | A request for a screen or action the user may not use shows "Owner access required" and the API returns `FORBIDDEN`. A request for a single record the user may not see (another seller's sale, a device in a hidden status) returns `NOT_FOUND` |
 | FR-AUTH-011 | A user whose password was set by the Owner must choose a new password at their next sign-in before doing anything else |
-| FR-AUTH-012 | After 5 failed sign-ins the account is locked for 15 minutes. The Owner can unlock an account and reset its password from Settings → Users |
+| FR-AUTH-012 | After 5 failed sign-ins within 15 minutes the account is locked for 15 minutes. While locked, sign-in fails as in FR-AUTH-002, even with the right password. The Owner sees the lock in Settings → Users and can unlock the account and reset its password there. Separately, sign-in attempts are limited to 20 per 15 minutes per network address (`429 RATE_LIMITED`) |
 | FR-AUTH-013 | If the only Owner loses their password, it is reset by an operator command on the server, never through the web application |
 
 User fields:
@@ -255,6 +255,9 @@ Phone rows (one per physical device, at least one):
 | FR-CUS-002 | Customer list: search by name, mobile, address; status filter; CSV export |
 | FR-CUS-003 | Customer profile: cards Net sales (sum of the net revenue of the customer's sales, §13.2) and Transactions; tabs Overview, Sales, and Payments (Owner). Staff see only sales they created, and totals computed from those |
 | FR-CUS-004 | An inactive customer cannot be chosen for a new sale |
+| FR-CUS-005 | The Owner can **redact** a customer on that person's request, giving a reason. Redaction clears the address, email and notes on the customer record, marks the record redacted and inactive, and keeps the name and mobile so the customer's invoices can still be found `[ASSUMED Q-26]` |
+| FR-CUS-006 | A redacted customer cannot be chosen for a sale. If the person buys again, the Owner restores the record by entering the address again, which clears the redaction |
+| FR-CUS-007 | Redaction does not change issued invoices, which keep the details printed on them, and does not remove earlier audit entries or existing backups. The confirmation dialog says so in plain words. The audit entry for a redaction records which fields were cleared, not their former values |
 
 ## 10. Sales (`SAL`)
 
@@ -591,7 +594,6 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `IMPORT_DUPLICATE` | 409 | This file has already been imported. |
 | `IMPORT_TOO_LARGE` | 413 | The file is too large. Split it into files of at most 5,000 rows. |
 | `SUPPLIER_UNKNOWN` | 409 | This device has no recorded supplier and cannot be returned to one. |
-| `ACCOUNT_LOCKED` | 423 | This account is temporarily locked. Try again later or ask the owner. |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | Choose a new password to continue. |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | This request cannot be processed. Reload the page and try again. |
 | `IF_MATCH_REQUIRED` | 428 | This request cannot be processed. Reload the page and try again. |

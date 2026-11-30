@@ -118,7 +118,7 @@ PK `(user_id, permission)`. Owners hold no rows; role `owner` implies every perm
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| token_hash | bytea | no | UQ; SHA-256 of the cookie token |
+| token_hash | bytea | no | UQ; `HMAC-SHA-256(pepper, token)` of the cookie token. A copy of the database alone cannot be used to forge or look up sessions |
 | user_id | uuid | no | FK users; index |
 | expires_at | timestamptz | no | absolute expiry |
 | last_seen_at | timestamptz | no | idle expiry is computed from this |
@@ -197,8 +197,12 @@ Index: trigram on `name`.
 | name | text | no | |
 | phone | text | no | UQ; mobile CHECK |
 | email | citext | yes | |
-| address | text | no | `CHECK (btrim(address) <> '')` |
+| address | text | no | Empty only when redacted |
 | notes | text | no | default `''` |
+| redacted_at | timestamptz | yes | Set when the Owner redacts the record |
+| redaction_reason | text | yes | Required when redacted |
+
+Constraints: `CHECK (btrim(address) <> '' or redacted_at is not null)`; `CHECK (redacted_at is null or (not is_active and email is null and notes = '' and btrim(coalesce(redaction_reason, '')) <> ''))`.
 
 Index: trigram on `name`.
 

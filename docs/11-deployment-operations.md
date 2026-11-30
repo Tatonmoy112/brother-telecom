@@ -63,10 +63,9 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `DATABASE_URL` | api | Yes | Application database account (no rights to change or delete audit rows) |
 | `DATABASE_MIGRATION_URL` | release step | Yes | Schema-owner account, used only by migrations |
 | `DATABASE_POOL_MAX` | api | No | Connection pool size (default 10) |
-| `SESSION_COOKIE_NAME` | api | No | Cookie name |
 | `SESSION_IDLE_MINUTES` | api | No | Idle timeout (default 720) |
 | `SESSION_ABSOLUTE_DAYS` | api | No | Maximum session life (default 7) |
-| `SESSION_TOKEN_PEPPER` | api | Yes | Mixed into the stored session-token hash |
+| `SESSION_TOKEN_PEPPER` | api | Yes | Key for the stored session-token HMAC (at least 32 random bytes). Changing it signs every user out |
 | `LOGIN_MAX_FAILURES` | api | No | Failures before lockout (default 5) |
 | `LOGIN_LOCK_MINUTES` | api | No | Lockout length (default 15) |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | api | No | File storage location |

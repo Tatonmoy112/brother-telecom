@@ -96,7 +96,6 @@ Errors use `application/problem+json`:
 | 409 | Conflicts with current data (duplicate, wrong status) |
 | 412 | Stale version on `PATCH` |
 | 422 | Fails a business rule or validation |
-| 423 | Account locked |
 | 429 | Rate limited |
 
 ### 1.5 Field visibility
@@ -162,6 +161,7 @@ Request body 256 KB. A purchase has at most 200 lines; a sale at most 50. Image 
 | API-CUS-05 | `GET /customers/{id}/sales` | Sales tab (own sales for staff) | `sales.create` | | FR-CUS-003 |
 | API-CUS-06 | `GET /customers/{id}/payments` | Payments tab | `cost.view` | | FR-CUS-003 |
 | API-CUS-07 | `GET /customers/export` | CSV | `sales.create` | | FR-CUS-002 |
+| API-CUS-08 | `POST /customers/{id}/redact` | Redact a customer; body `{ "reason" }` | owner | ✔ | FR-CUS-005 to 007 |
 
 ### 2.5 Catalog (`CAT`)
 

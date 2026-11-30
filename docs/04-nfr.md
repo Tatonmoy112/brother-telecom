@@ -58,7 +58,7 @@ Detail and the threat model are in [09-security.md](09-security.md).
 | NFR-SEC-01 | All traffic is encrypted | HTTPS only, TLS 1.2 or later, HSTS enabled; HTTP redirects to HTTPS | SSL scan of production |
 | NFR-SEC-02 | Passwords are stored safely | argon2id hash; minimum 10 characters; never logged or returned | Code review; unit test |
 | NFR-SEC-03 | Sessions expire | Idle timeout 12 hours `[ASSUMED Q-16]`; absolute lifetime 7 days; cookie is HttpOnly, Secure, SameSite=Lax | Integration test |
-| NFR-SEC-04 | Password guessing is limited | Account locked for 15 minutes after 5 failed logins; login limited to 10 attempts per minute per address | Integration test |
+| NFR-SEC-04 | Password guessing is limited | Account locked for 15 minutes after 5 failed logins within 15 minutes; login limited to 20 attempts per 15 minutes per network address. The single definition is in document 09 §2.4 | Integration test |
 | NFR-SEC-05 | Every request is authorised on the server | 100% of endpoints declare a required permission; a request without it returns 403 | Automated test that walks every route as each role |
 | NFR-SEC-06 | Staff never receive cost, supplier or profit data | These fields are absent from every API response and export for a user without the permission | Automated test comparing responses per role |
 | NFR-SEC-07 | Deactivating a user takes effect at once | Their next request is rejected | Integration test |

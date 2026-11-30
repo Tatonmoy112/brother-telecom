@@ -48,8 +48,9 @@ Sessions are held on the server, not in a JWT, so deactivating a user or changin
 | Property | Value |
 |---|---|
 | Token | 256 bits from a cryptographic random source, opaque |
-| Server storage | `sessions` row holding the SHA-256 of the token, `user_id`, `created_at`, `last_seen_at`, `expires_at`, IP and user agent. The raw token is never stored |
-| Cookie | `__Host-bt_session`; `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain` |
+| Server storage | `sessions` row holding `HMAC-SHA-256(pepper, token)`, where the pepper is the secret `SESSION_TOKEN_PEPPER` held only in the API's environment, `user_id`, `created_at`, `last_seen_at`, `expires_at`, IP and user agent. The raw token is never stored |
+| Cookie | `__Host-bt_session`; `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no `Domain`. The name and attributes are constants in code. They cannot be changed by configuration, so a deployment mistake cannot drop the `__Host-` protections |
+| Pepper rotation | Replacing `SESSION_TOKEN_PEPPER` makes every stored session unreadable, which signs every user out. Done yearly, when a team member with access leaves, and after any suspected leak of the environment |
 | Idle timeout | 12 hours without a request `[ASSUMED Q-16]` |
 | Absolute lifetime | 7 days, then login is required again |
 | Rotation | A new token is issued at login and after a password change |
@@ -64,8 +65,9 @@ Each request loads the session, the user and the user's permissions from the dat
 | Control | Value |
 |---|---|
 | Per-account lockout | 5 failed attempts within 15 minutes locks the account for 15 minutes. An Owner can unlock earlier |
-| Per-IP rate limit | 20 login attempts per 15 minutes |
-| Response | One generic message ("Login name or password is incorrect") for unknown user, wrong password, inactive account and locked account. Response time does not reveal which |
+| Per-address rate limit | 20 login attempts per 15 minutes per network address; further attempts get `429 RATE_LIMITED`. This is the only limit value; documents 03 and 04 refer to it |
+| Response | The same `401 AUTH_INVALID` and message ("Login or password is incorrect.") for unknown user, wrong password, inactive account and locked account. There is no "account locked" response. Response time does not reveal which: a dummy hash is verified when there is nothing real to verify |
+| Telling the user | A locked-out user learns of the lock from the Owner, who sees it under Settings → Users. This is deliberate: an "account locked" message would tell an attacker which login names exist |
 | Audit | Every success, failure, lockout and logout is recorded (section 7) |
 
 ### 2.5 Login and session sequence
@@ -79,7 +81,7 @@ sequenceDiagram
     participant D as PostgreSQL
 
     U->>W: Enter login name and password
-    W->>P: POST /api/auth/login
+    W->>P: POST /api/v1/auth/login
     P->>A: Forward (TLS ends at proxy)
     A->>A: Check IP rate limit
     A->>D: Load user by login name
@@ -91,7 +93,7 @@ sequenceDiagram
         A->>D: Insert sessions row (token hash, expiry)
         A->>D: Audit entry "login"
         A-->>W: 200 + Set-Cookie __Host-bt_session
-        W->>P: GET /api/auth/me
+        W->>P: GET /api/v1/auth/me
         A->>D: Load session, user, permissions
         A-->>W: Name, role, permissions
         W->>U: Owner lands on Dashboard, staff on Inventory
@@ -202,7 +204,7 @@ Fields marked "hidden" are **absent from the API response**, not merely unrender
 
 Notes:
 
-1. Staff with `purchase.create` type the purchase rate themselves and see purchase totals, so they know what the phones on *their* purchases cost. This is inherent in the confirmed demo behaviour. What stays hidden is cost on the inventory and device views, cost on purchases entered by others at device level, profit and stock value.
+1. **Purchase-entry exception (BR-AUTH-04).** Staff with `purchase.create` choose a supplier from a lookup that returns the name, mobile and address of active suppliers, type the purchase rates themselves and see purchase totals. So they know who supplies the shop and what the phones on *their* purchases cost. This is inherent in letting someone enter purchases, it is in the confirmed demo, and the Owner accepts it for each person by ticking "Allow purchase entry". What stays hidden from them: the supplier directory and profiles, cost on inventory and device views, device-level cost on purchases entered by others, payments, stock value and profit.
 2. The demo only removes these two statuses from the staff filter list; a staff user can still open such a device through the IMEI search. Production closes that gap.
 
 ### 3.4 Row-level rule
@@ -224,7 +226,7 @@ The browser is treated as untrusted. Hiding a menu item is a convenience; the th
 | 5. Command checks | Service methods re-check conditional rules that a route guard cannot express: inline creation needs `catalog.manage`; changing customer status needs `sales.refund`; backdating needs Owner | `purchasing`, `parties`, `sales`, `inventory` |
 | 6. Exports | CSV and Excel are generated on the server through the same scoped queries and DTOs, so an export can never contain more than the screen | `reporting` |
 
-Consequences for the web app: it receives the user's permissions from `GET /api/auth/me` and uses them only to decide what to render. Removing a check in the browser reveals an empty control, never data.
+Consequences for the web app: it receives the user's permissions from `GET /api/v1/auth/me` and uses them only to decide what to render. Removing a check in the browser reveals an empty control, never data.
 
 ## 4. Transport and deployment boundary
 
@@ -337,7 +339,18 @@ Immutability:
 Rules:
 
 - **Minimisation:** only the fields in the confirmed forms are collected. No national ID, date of birth or card numbers. The system never stores card data or wallet PINs and never talks to a payment provider.
-- **Retention:** financial documents and their customer snapshots are kept permanently, because invoices must stay reprintable. Customers are deactivated, never deleted. On a customer's request the Owner can blank the email, notes and address on the customer record; issued invoices keep their snapshot.
+- **Retention:** financial documents and their customer snapshots are kept permanently, because invoices must stay reprintable. Customers are deactivated, never deleted.
+- **Redaction on request `[ASSUMED Q-26]`:** the Owner can redact a customer (SRS FR-CUS-005 to 007). What it does and does not do must be stated honestly to the client and to the person asking:
+
+  | Place | After redaction |
+  |---|---|
+  | Customer record | Address, email and notes cleared; name and mobile kept; record inactive and unusable for sales |
+  | Issued invoices | Unchanged. The name, mobile, address and email printed on each invoice stay, because an invoice is a financial record that must remain reprintable |
+  | Audit history | Earlier entries that show the old values stay; audit cannot be edited. The redaction entry itself holds no personal values |
+  | CSV and Excel files exported earlier | Outside the system; the shop must delete its own copies |
+  | Backups | Still contain the data until they age out (30 days `[ASSUMED Q-20]`). A restore after a redaction must repeat the redaction; the runbook in document 11 says so |
+
+  The system therefore does not claim to erase a person's data. If the client needs true erasure, invoice retention and the audit design have to change, which is a client decision.
 - **Logs:** application logs record IDs and codes, not names, mobiles, addresses or request bodies.
 - **Backups:** encrypted at rest, stored in a separate account from the server, access limited to the operator. Restores to non-production environments must mask customer mobiles and addresses.
 - **Staff devices:** `/api` responses are `no-store`, so the browser cache holds no business data. The web app keeps no business data in `localStorage`; only per-user tab preferences.

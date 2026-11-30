@@ -150,7 +150,9 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | ID | Objective | Level | Verifies |
 |---|---|---|---|
 | TC-AUTH-01 | Valid login creates a session cookie (HttpOnly, Secure, SameSite); wrong password is rejected with a generic message | I | FR-AUTH |
-| TC-AUTH-02 | Repeated failed logins are rate limited and locked out | I | FR-AUTH, NFR-SEC |
+| TC-AUTH-02 | Five failed logins lock the account; the 21st attempt in 15 minutes from one address gets 429 | I | FR-AUTH, NFR-SEC |
+| TC-AUTH-13 | Unknown login, wrong password, inactive account and locked account (with the right password) return byte-identical responses with timing inside the same band; the audit history records the four different reasons | I | FR-AUTH, NFR-SEC |
+| TC-AUTH-14 | Changing the session pepper invalidates every session; the cookie is always named `__Host-bt_session` with its attributes whatever the environment variables say | I | NFR-SEC |
 | TC-AUTH-03 | Deactivating a user ends their sessions at once; the next request returns 401 | I | FR-AUTH |
 | TC-AUTH-04 | Session expires after the idle timeout; sign-out invalidates it | I | FR-AUTH |
 | TC-AUTH-05 | The last active Owner cannot be deactivated or demoted | I | FR-AUTH |
@@ -188,6 +190,7 @@ Levels: U = unit, I = API integration, C = concurrency, D = differential, E = e2
 | TC-CUS-03 | Customer needs name, valid mobile and address; email is validated when given (C-01) | I | FR-CUS |
 | TC-CUS-04 | Staff can create and edit customers but cannot change active status | I | FR-CUS, FR-AUTH |
 | TC-CUS-05 | Editing a customer leaves earlier invoices unchanged; new sales use the edited details | I, E | FR-CUS, FR-SAL |
+| TC-CUS-07 | Redaction clears address, email and notes, deactivates the customer and blocks sales; invoices are unchanged; the audit entry holds no personal values; restoring an address makes the customer usable again; staff cannot redact | I | FR-CUS, NFR-SEC |
 | TC-CUS-06 | Staff see only their own sales on a customer profile and no ledger or payments | I | FR-CUS, FR-AUTH |
 
 ### CAT: product catalog

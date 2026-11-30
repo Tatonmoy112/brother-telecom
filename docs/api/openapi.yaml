@@ -719,6 +719,29 @@ paths:
               schema: { type: string, format: binary }
         default:
           $ref: "#/components/responses/Problem"
+  "/customers/{id}/redact":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: api_cus_08
+      summary: "Redact a customer; body { \"reason\" }"
+      tags: ["Customers"]
+      x-api-id: API-CUS-08
+      x-permission: "owner"
+      x-requirements: "FR-CUS-005 to 007"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resource" }
+        default:
+          $ref: "#/components/responses/Problem"
   "/brands":
     get:
       operationId: api_cat_01

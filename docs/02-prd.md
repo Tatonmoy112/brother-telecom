@@ -10,7 +10,7 @@ This document describes the product from the user's side: who uses it, what they
 |---|---|---|---|
 | **Owner** | Runs the shop. Buys stock, sets prices, handles refunds and stock problems, reviews profit | Full control and full visibility | None |
 | **Sales Staff** | Sells at the counter | Find a phone, sell it, print the invoice | Sees only own invoices; never sees cost, supplier, purchase or profit; cannot refund, cancel or adjust stock |
-| **Sales Staff with purchase entry** | A trusted staff member who also records deliveries | Enter purchases using existing suppliers and products | Cannot create suppliers or products; still does not see device cost outside the purchase they are entering |
+| **Sales Staff with purchase entry** | A trusted staff member who also records deliveries | Enter purchases using existing suppliers and products | Cannot create suppliers or products. Sees supplier name, mobile and address when choosing a supplier, and the rates of purchases they enter. Does not see cost anywhere else, the supplier directory, stock value, payments or profit |
 
 ## 3. Product principles
 

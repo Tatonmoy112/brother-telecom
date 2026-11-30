@@ -247,8 +247,8 @@ These are the rules the business has confirmed. Each is detailed in the SRS unde
 | BR-AUTH-01 | Every user has their own account. There must always be at least one active Owner |
 | BR-AUTH-02 | The Owner can do and see everything |
 | BR-AUTH-03 | Sales Staff can sell, maintain customers and view stock, and can see only the invoices they created |
-| BR-AUTH-04 | Sales Staff never see cost, supplier, purchase or profit information, on screen or in exports |
-| BR-AUTH-05 | The Owner may grant a staff member permission to enter purchases |
+| BR-AUTH-04 | Sales Staff never see what stock cost in the past, the supplier directory, stock value, supplier payments or profit, on screen or in exports. **One stated exception:** a staff member whom the Owner has allowed to enter purchases sees what that task needs: the list of active suppliers with name, mobile and address, and the rates and totals of the purchases they enter themselves |
+| BR-AUTH-05 | The Owner may grant a staff member permission to enter purchases, accepting the exception in BR-AUTH-04 for that person |
 
 ### Reporting
 

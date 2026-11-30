@@ -181,7 +181,7 @@ Replaces demo cases `saleEntry` and `sale` up to the point of saving.
 | 1 | 1–50 lines; no `deviceId` repeated | `DEVICE_DUPLICATED` |
 | 2 | Payment method enabled | `METHOD_DISABLED` |
 | 3 | If `exchangeReturnId`: needs `sales.refund`; load the return (with `FOR UPDATE` when `lock` is true); it must exist and have no replacement sale; today ≥ `returned_on` | `FORBIDDEN`, `EXCHANGE_UNAVAILABLE` |
-| 4 | Customer. `{id}`: load; active; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code and audited | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
+| 4 | Customer. `{id}`: load; active and not redacted; name, valid mobile and address present. `{new}`: normalise and validate; mobile must not exist. In preview nothing is inserted; in confirm the customer is inserted with a `CUS-` code and audited | `CUSTOMER_INACTIVE`, `CUSTOMER_INCOMPLETE`, `MOBILE_INVALID`, `CUSTOMER_MOBILE_EXISTS` |
 | 5 | Devices: `Inventory.lockDevices` when `lock` is true, plain read otherwise. Each must be `in_stock`; `today ≥ device.last_event_on` | `DEVICE_NOT_AVAILABLE` (path of the line), `DATE_BEFORE_DEVICE_EVENT` |
 | 6 | `priceSale(lines, discountMinor)` | `DISCOUNT_TOO_LARGE` |
 | 7 | Build line snapshots: cost, target price, `variantDescription`, IMEI 1, warranty text from settings | |
@@ -298,7 +298,8 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | Service method | Extra rules |
 |---|---|
 | `Parties.saveSupplier` | Name, mobile, address required |
-| `Parties.saveCustomer` | Name, mobile, address required; email format; changing `isActive` needs role Owner |
+| `Parties.saveCustomer` | Name, mobile, address required; email format; changing `isActive` needs role Owner. Saving a redacted customer with an address clears `redacted_at` and `redaction_reason` (Owner only) |
+| `Parties.redactCustomer` | Owner only; reason required. One `UPDATE`: address `''`, email null, notes `''`, `is_active = false`, `redacted_at = now()`. Audit `customer.redact` with `after: {fields: ['address', 'email', 'notes'], reason}` and no `before` values |
 | `Catalog.saveBrand / saveModel / saveVariant` | ROM, RAM, colour required for a variant |
 | `Settings.updateBusiness` | `logoFileId` must reference an image file |
 | `Settings.updateInvoicing` | Prefix pattern; at least Cash enabled; `nextInvoiceNumber`: lock the `invoice` counter row, then check that no sale already has an invoice number with the new prefix and a number at or above the new next number; otherwise `INVOICE_NUMBER_IN_USE` |
@@ -311,17 +312,17 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 
 | Step | Detail |
 |---|---|
-| 1 | Rate limit by IP and by login |
+| 1 | Rate limit: 20 attempts per 15 minutes per network address (`RATE_LIMITED`) |
 | 2 | Load user by login. If none: verify against a dummy hash (constant time), audit `auth.login_failed`, return `AUTH_INVALID` |
-| 3 | If `locked_until > now`: audit, return `ACCOUNT_LOCKED` |
-| 4 | Verify the argon2id hash. On failure: increment `failed_login_count`; at 5 set `locked_until = now + 15 min`; audit; `AUTH_INVALID` |
-| 5 | If not active: `AUTH_INVALID` |
-| 6 | Reset the failure count; create a random 256-bit token; store its SHA-256 in `sessions` with absolute expiry; set the cookie; audit `auth.login` |
+| 3 | If `locked_until > now`: verify against a dummy hash (so timing matches), audit `auth.login_failed` with reason `locked`, return `AUTH_INVALID` |
+| 4 | Verify the argon2id hash. On failure: increment `failed_login_count` (counting failures in the last 15 minutes); at 5 set `locked_until = now + 15 min`; audit with reason `wrong_password`; `AUTH_INVALID` |
+| 5 | If not active: audit with reason `inactive`; `AUTH_INVALID` |
+| 6 | Reset the failure count; create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with absolute expiry; set the cookie `__Host-bt_session` (the name is a constant in code, not configuration); audit `auth.login` |
 | 7 | Return the user, permissions and `mustChangePassword` |
 
 ### 6.2 Session guard (every request)
 
-Hash the cookie token; load the session and user in one query; reject if missing, revoked, past absolute expiry, idle longer than the idle timeout, or the user is inactive. Update `last_seen_at` at most once a minute. If `must_change_password` is set, allow only API-AUTH-02, 03 and 04 (`PASSWORD_CHANGE_REQUIRED` otherwise).
+Compute `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` of the cookie token; load the session and user by that value in one query; reject if missing, revoked, past absolute expiry, idle longer than the idle timeout, or the user is inactive. Update `last_seen_at` at most once a minute. If `must_change_password` is set, allow only API-AUTH-02, 03 and 04 (`PASSWORD_CHANGE_REQUIRED` otherwise).
 
 ### 6.3 Permission guard
 
