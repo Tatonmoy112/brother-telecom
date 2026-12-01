@@ -15,6 +15,20 @@
       "when": 1796117783157,
       "tag": "0001_sequences_audit_seed_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796118686913,
+      "tag": "0002_baseline_parties_catalog_inventory_purchasing",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796118704972,
+      "tag": "0003_trigram_indexes_grants",
+      "breakpoints": true
     }
   ]
 }

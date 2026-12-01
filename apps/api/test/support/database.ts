@@ -69,3 +69,82 @@ export const insertUser = async (
   );
   return id;
 };
+
+// ---- Builders for the tables of Part 3b. Each returns the ID of the row it made. -----------------
+
+let counter = 0;
+/** A short unique suffix, so names and codes never collide between tests. */
+export const unique = (): string => `${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+/** A valid Bangladesh mobile number that no other test uses. */
+export const newMobile = (): string =>
+  `017${String(Math.floor(Math.random() * 100_000_000)).padStart(8, "0")}`;
+
+/** A 15-digit string that no other test uses. The database checks the shape, not the check digit. */
+export const newImei = (): string =>
+  `35${String(Math.floor(Math.random() * 10_000_000_000_000)).padStart(13, "0")}`;
+
+export const insertSupplier = async (createdBy: string): Promise<string> => {
+  const id = newId();
+  await app.query(
+    `insert into suppliers (id, code, name, phone, address, created_by)
+     values ($1, $2, $3, $4, 'Dhaka', $5)`,
+    [id, `SUP-${unique()}`, `Supplier ${unique()}`, newMobile(), createdBy],
+  );
+  return id;
+};
+
+export const insertVariant = async (createdBy: string): Promise<string> => {
+  const [brand, model, variant] = [newId(), newId(), newId()];
+  await app.query(`insert into brands (id, name, created_by) values ($1, $2, $3)`, [
+    brand,
+    `Brand ${unique()}`,
+    createdBy,
+  ]);
+  await app.query(`insert into models (id, brand_id, name, created_by) values ($1, $2, $3, $4)`, [
+    model,
+    brand,
+    `Model ${unique()}`,
+    createdBy,
+  ]);
+  await app.query(
+    `insert into variants (id, model_id, storage, ram, color, created_by)
+     values ($1, $2, '256 GB', '8 GB', 'Black', $3)`,
+    [variant, model, createdBy],
+  );
+  return variant;
+};
+
+export const insertPurchase = async (supplier: string, createdBy: string): Promise<string> => {
+  const id = newId();
+  await app.query(
+    `insert into purchases (id, purchase_no, supplier_id, purchased_on, bill_no, subtotal_minor, total_minor, created_by)
+     values ($1, $2, $3, '2026-11-20', $4, 9500000, 9500000, $5)`,
+    [id, `PUR-${unique()}`, supplier, `BILL-${unique()}`, createdBy],
+  );
+  return id;
+};
+
+export type PurchasedDevice = {
+  readonly user: string;
+  readonly supplier: string;
+  readonly variant: string;
+  readonly purchase: string;
+  readonly device: string;
+};
+
+/** A purchased phone in stock, with everything it depends on. */
+export const insertPurchasedDevice = async (): Promise<PurchasedDevice> => {
+  const user = await insertUser({ role: "owner" });
+  const supplier = await insertSupplier(user);
+  const variant = await insertVariant(user);
+  const purchase = await insertPurchase(supplier, user);
+  const device = newId();
+  await app.query(
+    `insert into devices (id, code, variant_id, source, supplier_id, purchase_id, cost_minor,
+                          target_price_minor, acquired_on, status, last_event_on, created_by)
+     values ($1, $2, $3, 'purchase', $4, $5, 9500000, 11000000, '2026-11-20', 'in_stock', '2026-11-20', $6)`,
+    [device, `DEV-${unique()}`, variant, supplier, purchase, user],
+  );
+  return { user, supplier, variant, purchase, device };
+};

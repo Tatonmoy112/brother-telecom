@@ -104,7 +104,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 
 1. Open the pull request from `docs/review-improvements` into `v2` and get CI green. The workflow has never run with the database roles, the locale setting, the OpenAPI check or the pinned action versions.
 2. **Done 2026-12-01.** Start the local database (`pnpm services:up`) on a fresh volume and confirm the init script: three roles, two extensions, the role defaults (`SHOW lock_timeout` as `bt_app` returns `5s`), the `C.UTF-8` locale.
-3. **In progress: 15 of 37 tables done (access, settings, system).** Write the baseline migration from document 06: all 37 tables, the sequences, every named constraint and index, the triggers, the views, the grants.
+3. **In progress: 30 of 37 tables done (access, settings, system, parties, catalog, inventory, purchasing, imports).** Write the baseline migration from document 06: all 37 tables, the sequences, every named constraint and index, the triggers, the views, the grants.
 4. Write and pass the schema test TC-DB-01 and the grants test TC-AUD-06 against it. Where PostgreSQL or Drizzle Kit disagrees with document 06, the document is corrected in the same pull request and the difference recorded in document 14.
 5. Only then: the API skeleton and the rest of this milestone.
 
