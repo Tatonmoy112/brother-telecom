@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { app } from "../support/database.js";
 
-import { EXPECTED_SEQUENCES, EXPECTED_TABLES, MIGRATION_JOURNAL } from "./expected-schema.js";
+import {
+  EXPECTED_SEQUENCES,
+  EXPECTED_TABLES,
+  EXPECTED_VIEWS,
+  MIGRATION_JOURNAL,
+} from "./expected-schema.js";
 
-// TC-DB-01 and TC-AUD-06 for the tables built so far. Everything is read from PostgreSQL's own
+// TC-DB-01 and TC-AUD-06 for the whole database. Everything is read from PostgreSQL's own
 // catalog, so an object nobody wrote down is found as surely as one that is missing.
 
 const sorted = (values: readonly string[]): string[] => [...values].sort();
@@ -15,6 +20,7 @@ const listOf = async (sql: string, table: string): Promise<string[]> => {
 };
 
 const TABLE_NAMES = Object.keys(EXPECTED_TABLES).sort();
+const VIEW_NAMES = Object.keys(EXPECTED_VIEWS).sort();
 
 describe("catalog: the database contains exactly what document 06 says", () => {
   it("has exactly the expected tables", async () => {
@@ -23,6 +29,54 @@ describe("catalog: the database contains exactly what document 06 says", () => {
       [MIGRATION_JOURNAL],
     );
     expect(rows.map((row) => row.name)).toEqual(TABLE_NAMES);
+  });
+
+  it("has 37 tables, as document 06 counts them", () => {
+    expect(TABLE_NAMES).toHaveLength(37);
+  });
+
+  it("has exactly the expected views", async () => {
+    const { rows } = await app.query<{ name: string }>(
+      `select viewname as name from pg_views where schemaname = 'public' order by 1`,
+    );
+    expect(rows.map((row) => row.name)).toEqual(VIEW_NAMES);
+  });
+
+  it("has no materialized view or function that nobody wrote down", async () => {
+    const { rows } = await app.query<{ item: string }>(
+      `select 'materialized view ' || matviewname as item from pg_matviews where schemaname = 'public'
+       union all
+       select 'function ' || p.proname from pg_proc p
+        where p.pronamespace = 'public'::regnamespace
+          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+       order by 1`,
+    );
+    expect(rows.map((row) => row.item)).toEqual([
+      "function audit_log_refuse_change",
+      "function audit_log_set_time",
+      "function payment_allocations_party_check",
+      "function payments_allocated_check",
+    ]);
+  });
+
+  it.each(VIEW_NAMES)("%s: columns and types", async (view) => {
+    const columns = await listOf(
+      `select a.attname || ' ' || format_type(a.atttypid, a.atttypmod) as item
+         from pg_attribute a
+        where a.attrelid = ('public.' || $1)::regclass and a.attnum > 0 and not a.attisdropped`,
+      view,
+    );
+    expect(columns).toEqual(sorted(EXPECTED_VIEWS[view] ?? []));
+  });
+
+  // A view checks the reader's own rights on the tables under it, so it can never show more than
+  // the tables themselves would.
+  it.each(VIEW_NAMES)("%s: runs with the rights of whoever reads it", async (view) => {
+    const { rows } = await app.query<{ options: string[] | null }>(
+      `select reloptions as options from pg_class where oid = ('public.' || $1)::regclass`,
+      [view],
+    );
+    expect(rows[0]?.options).toEqual(["security_invoker=true"]);
   });
 
   it("has exactly the expected sequences", async () => {
@@ -105,6 +159,10 @@ describe("grants: bt_app holds exactly the privileges of document 06 §8.1", () 
 
   it.each(TABLE_NAMES)("%s", async (table) => {
     expect(await actualGrants(table)).toEqual(sorted(EXPECTED_TABLES[table]?.grants ?? []));
+  });
+
+  it.each(VIEW_NAMES)("%s: may be read, and nothing more", async (view) => {
+    expect(await actualGrants(view)).toEqual(["SELECT"]);
   });
 
   it.each(EXPECTED_SEQUENCES)("%s: may be used, not reset", async (sequence) => {

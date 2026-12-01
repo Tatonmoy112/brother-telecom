@@ -67,7 +67,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | Method | Steps |
 |---|---|
 | `record(tx, {kind, party, amountMinor, paidOn, target})` | Every payment is Cash (C-23), so there is no method argument and the `method` column takes its default; `Numbering.next(tx, 'payment')`; inserts `payments` and one `payment_allocations` row for the full amount, copying the payment's kind. Before inserting it checks that the kind is allowed for the target and that the party equals the target document's party; the database repeats both checks (document 06 §4.8) |
-| `collectedForSale(tx, saleId)` | The `collected` column of `v_sale_settlement` (document 06 §5): Σ Cash receipts allocated to the sale + its own `exchange_credit_minor` − Σ Cash refunds allocated to its returns and cancellation (less their reversals) − Σ exchange credit that its returns carried over to replacement sales. Voided returns and their credit are not counted |
+| `collectedForSale(tx, saleId)` | The `collected_minor` column of `v_sale_settlement` (document 06 §5): Σ Cash receipts allocated to the sale + its own `exchange_credit_minor` − Σ Cash refunds allocated to its returns and cancellation (less their reversals) − Σ exchange credit that its returns carried over to replacement sales. Voided returns and their credit are not counted |
 
 ### 1.5 Error mapping
 

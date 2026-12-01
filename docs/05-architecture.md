@@ -362,7 +362,7 @@ For a list such as inventory, the presenter chooses the column set from the call
 
 | Feature | Where it plugs in | What is already in place |
 |---|---|---|
-| Credit sales and collections | `sales.confirm` accepts a received amount below total; new `payments` endpoints | `payments` + `payment_allocations`; `v_sale_settlement.due`; `sales.due_date` |
+| Credit sales and collections | `sales.confirm` accepts a received amount below total; new `payments` endpoints | `payments` + `payment_allocations`; `v_sale_settlement.due_minor`; `sales.due_date` |
 | Supplier dues and payments | `purchasing.create` accepts a paid amount; new `payments` endpoints | Same payment model; `v_purchase_settlement` |
 | Purchase discount and extra costs | `purchasing.create` | Columns on `purchases`; `distribute` in `packages/domain` |
 | Tax | `sales.confirm`, invoice document | `sales.tax_minor` |

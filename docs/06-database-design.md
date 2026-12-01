@@ -26,7 +26,7 @@ PostgreSQL 17. Extensions: `citext`, `pg_trgm`. The database is created with `EN
 | Display codes | Human-readable numbers such as `PUR-000123` in a `*_no` or `code` column, unique. Invoice numbers come from `document_counters`; every other code comes from a sequence (§4.2) |
 | Enumerations | `text` with a `CHECK (col in (...))` constraint, so values can be added by migration without type rewrites |
 | Text uniqueness | Functional unique index on `lower(btrim(col))` |
-| Checks over nullable columns | A `CHECK` passes when its condition is unknown, and a comparison with a null is unknown. Every check whose condition reads a nullable column therefore ends in `is true` (for example `device_events_move_ck` and `devices_source_ck`), so a null is a refusal, never a way through. Found while writing the device-move check for a real database |
+| Checks over nullable columns | A `CHECK` passes when its condition is unknown, and a comparison with a null is unknown. Every check whose condition reads a nullable column therefore ends in `is true` (for example `device_events_move_ck` and `devices_source_ck`), so a null is a refusal, never a way through. A check that allows a null on purpose says so itself (`col is null or …`), which is never unknown. Found while writing the device-move check for a real database |
 | Mobile numbers | Stored normalised; `CHECK (phone ~ '^01[3-9][0-9]{8}$')` |
 | Per-line money | Rate, price, cost and target price columns carry `CHECK (col <= 1000000000)`: 1,000,000,000 poisha, which is ৳1,00,00,000, the ceiling of SRS FR-GEN-018. Totals carry no ceiling |
 | Constraint names | Every constraint and index is named explicitly in the migration, never left to the tool: `<table>_pkey`; unique `<table>_<columns>_uq`; foreign key `<table>_<columns>_fk`; check `<table>_<what>_ck`; plain index `<table>_<columns>_idx`. The names the API maps to error codes are listed in document 08 §1.5 and must match |
@@ -57,11 +57,11 @@ Every table belongs to one class. The class fixes its standard columns and the s
 | `user_backup_codes` | Housekeeping | `(user_id, code_hash)` | |
 | `sessions`, `login_attempts`, `login_challenges`, `idempotency_keys`, `job_runs` | Housekeeping | `id`; `idempotency_keys`: `(user_id, key)` | No `created_by` |
 | `security_events` | Append-only, purged at 90 days | `id` | |
-| `devices`, `purchases`, `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `supplier_returns`, `import_batches`, `files`, `stock_verifications` | Document | `id` | Columns that may change are listed in §8.1 |
+| `devices`, `purchases`, `sales`, `sale_lines`, `sale_approvals`, `customer_returns`, `supplier_returns`, `import_batches`, `files`, `stock_verifications` | Document | `id` | Columns that may change are listed in §8.1. `sale_lines` and `sale_approvals` have no `created_by`: a line is written with its sale, which has one, and an approval names both its users (`approved_by`, `requested_by`) |
 | `stock_verification_scans` | Housekeeping while its session is open | `id` | |
 | `device_imeis` | Document | `id` | Only `released_at` changes |
-| `device_events`, `purchase_lines`, `stock_adjustments`, `payments`, `payment_allocations`, `audit_log` | Append-only | `id` | |
-| `sale_cancellations` | Append-only | `sale_id` | |
+| `device_events`, `purchase_lines`, `stock_adjustments`, `payments`, `payment_allocations`, `audit_log` | Append-only | `id` | `payments` has `created_by` (who recorded it). `purchase_lines` and `payment_allocations` are written with their parent and have none |
+| `sale_cancellations` | Append-only | `sale_id` | `created_by` is who cancelled the sale |
 
 ## 3. Entity-relationship diagrams
 
@@ -580,14 +580,14 @@ Index `(expires_at) where used_at is null` for the purge of expired unused appro
 | discount_minor | bigint | no | `CHECK (>= 0 and discount_minor <= price_minor)` |
 | amount_minor | bigint | no | generated, stored: `price_minor − discount_minor` |
 | cost_minor | bigint | no | snapshot of device cost; `CHECK (> 0)` |
-| target_price_minor | bigint | no | snapshot, for the below-target flag and the price-limit check |
+| target_price_minor | bigint | no | snapshot, for the below-target flag and the price-limit check; `CHECK (> 0)` |
 | description | text | no | snapshot |
 | imei1 | text | no | snapshot; same CHECK as `device_imeis.imei` |
 | warranty_text | text | no | snapshot |
 | closed_at | timestamptz | yes | set when returned or cancelled |
-| closed_reason | text | yes | `returned`, `cancelled`; `CHECK ((closed_at is null) = (closed_reason is null))` |
+| closed_reason | text | yes | `returned`, `cancelled`; `CHECK ((closed_at is null) = (closed_reason is null))`. Both are cleared when the return that closed the line is voided |
 
-`UNIQUE (id, sale_id, device_id, amount_minor)`: the target of the customer-return foreign key below.
+`UNIQUE (id, sale_id, device_id, amount_minor)`, named `sale_lines_return_target_uq`: the target of the customer-return foreign key below. PostgreSQL accepts a stored generated column (`amount_minor`) in a unique constraint and as the target of a foreign key; the schema test proves it.
 
 **Partial unique index** `sale_lines_open_device_uq` on `(device_id) where closed_at is null`: a device can be on only one open sale line. This is the last line of defence against selling a phone twice.
 
@@ -673,10 +673,14 @@ In v1 every payment has exactly one allocation, for its full amount, to one docu
 | Exactly one target | `CHECK (num_nonnulls(sale_id, purchase_id, customer_return_id, supplier_return_id, sale_cancellation_id) = 1)` |
 | The target matches the kind | `CHECK` : `sale_receipt` → `sale_id`; `purchase_payment` → `purchase_id`; `supplier_refund` → `supplier_return_id`; `customer_refund` → `customer_return_id` or `sale_cancellation_id`; `customer_refund_reversal` → `customer_return_id`; `purchase_payment_reversal` → `purchase_id`; `supplier_refund_reversal` → `supplier_return_id` |
 | The payment's party is the target document's party | Deferred constraint trigger `payment_allocations_party_check`: the payment's `customer_id` must equal the customer of the sale (directly, or through the return or cancellation); the payment's `supplier_id` must equal the supplier of the purchase or supplier return. Checked at commit |
-| Every payment has an allocation | Deferred constraint trigger `payments_allocated_check` on `payments`: at commit, a payment without an allocation is rejected |
+| Every payment has an allocation | Deferred constraint trigger `payments_allocated_check` on `payments`: at commit, a payment without an allocation is rejected. Allocations cannot be deleted by the application, so checking at insert is enough |
 | Payment and allocation are saved together | Both are written by `Payments.record` in the caller's transaction (document 08 §1.4) |
 
 A partial index on each target column where it is not null.
+
+Names: the checks on `payments` are `payments_party_ck` (exactly one party), `payments_kind_direction_ck` (which is also the list of kinds) and `payments_kind_party_ck`; on `payment_allocations`, `payment_allocations_payment_uq`, `payment_allocations_payment_fk`, `payment_allocations_one_target_ck` and `payment_allocations_target_kind_ck`.
+
+The two triggers report like a check: SQLSTATE `23514` with the trigger's own name as the constraint name, so the API handles them by the rule for check violations (document 08 §1.5): reaching one is a defect in the service, never a message for the user. Their functions are written with a fixed `search_path`. Because they fire at commit, a refused payment leaves nothing behind: the whole transaction is rolled back.
 
 ### 4.9 System
 
@@ -791,11 +795,21 @@ Index `(job, started_at)`. A failed reconciliation or digest run appears in the 
 
 | View | Purpose | Built from |
 |---|---|---|
-| `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, revenue_minor, cost_minor, units` | `sale_lines` + `sales` (kind `sale`); `customer_returns` that are not voided (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
-| `v_stock_losses` | `event_on, kind, device_id, loss_minor` | `stock_adjustments where loss_minor <> 0`; `supplier_returns` that are not voided, `where loss_minor > 0` |
-| `v_sale_settlement` | Per sale: `total, cash_received, exchange_credit_in, cash_refunded, exchange_credit_out, collected, fees_retained, net_revenue, cost, gross_profit, due` (formulas below) | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
-| `v_purchase_settlement` | Per purchase: `total, paid, returned, refunded, due` (formulas below) | `purchases`, `payment_allocations`, `supplier_returns` |
-| `v_stock_summary` | Per device in stock or quarantined: variant, model, brand, supplier, source and source number (purchase number or opening-stock number), IMEI 1, `acquired_on`, status, cost, target price. Status is always selected so that available and quarantined value are summed separately (SRS §13.4). The view has **no age column**: age is `$today − acquired_on`, computed by the report query from the business date the clock module supplies, because the database session runs in UTC and would be a day behind until 06:00 in Dhaka | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
+| `v_financial_events` | One row per revenue event (SRS §13.3): `event_on, kind, sale_id, sale_line_id, device_id, variant_id, supplier_id, customer_id, sold_by, revenue_minor, cost_minor, units`. `variant_id` and `supplier_id` are the phone's current ones, read from `devices`: a sale line keeps no copy of them | `sale_lines` + `sales` (kind `sale`); `customer_returns` that are not voided (kind `customer_return` and, when `fee_retained_minor > 0`, `return_fee`); `sale_cancellations` × `sale_lines` (kind `cancellation`) |
+| `v_stock_losses` | `event_on, kind, device_id, loss_minor`; `kind` is `write_off`, `recover` or `supplier_return` | `stock_adjustments where loss_minor <> 0`; `supplier_returns` that are not voided, `where loss_minor > 0` |
+| `v_sale_settlement` | Per sale (`sale_id`): `total, cash_received, exchange_credit_in, cash_refunded, exchange_credit_out, collected, fees_retained, net_revenue, cost, gross_profit, due`, each with the suffix `_minor` (formulas below) | `sales`, `sale_lines`, `payment_allocations`, `customer_returns` |
+| `v_purchase_settlement` | Per purchase (`purchase_id`): `total, paid, returned, refunded, due`, each with the suffix `_minor` (formulas below) | `purchases`, `payment_allocations`, `supplier_returns` |
+| `v_stock_summary` | Per device in stock or quarantined: `device_id, device_code, status, source, source_no` (purchase number or opening-stock number)`, imei1` (the one in force; null if none)`, acquired_on, cost_minor, target_price_minor, variant_id, storage, ram, color, region, model_id, model_name, brand_id, brand_name, supplier_id, supplier_name` (both null for opening stock of unknown origin). Status is always selected so that available and quarantined value are summed separately (SRS §13.4). The view has **no age column**: age is `$today − acquired_on`, computed by the report query from the business date the clock module supplies, because the database session runs in UTC and would be a day behind until 06:00 in Dhaka | `devices`, `device_imeis`, `purchases`, `import_batches`, catalog tables |
+
+How the views are built (hand-written SQL in migration `0005`):
+
+| Topic | Rule |
+|---|---|
+| Money type | Every money column of every view is `bigint`. PostgreSQL adds `bigint` values up into `numeric`, so every sum in a view is cast back; the schema test compares the column types of each view with a checked-in list and fails on a `numeric` |
+| Rights | Every view is created `WITH (security_invoker = true)`: it is read with the rights of whoever queries it, so a view can never show more than the tables under it would |
+| Naming | Money columns end in `_minor`, like every money column of a table |
+| Shape | Each settlement view is one row per document, with one small sub-query per figure, so a figure can be read against its definition below line by line |
+| Tests | `apps/api/test/schema/settlement-views.test.ts` builds each case below with real rows, in the order the commands write them, and reads the figures back: a plain sale, a refund return, the three exchange cases of SRS §11.2, an exchange of an exchanged phone, a cancellation, a voided return, a voided exchange in each of its three cases, and the purchase cases |
 
 **Sale settlement.** These are the only definitions; SRS §13.2 and `Payments.collectedForSale` (08 §1.4) use the same ones.
 
@@ -928,7 +942,7 @@ Rules:
 | Review | Every migration is read as SQL in the pull request |
 | Layout | Table definitions are Drizzle files in `apps/api/src/platform/db/schema/`, one per group. `pnpm db:generate` writes a numbered SQL file into `apps/api/drizzle/`; a hand-written file (`drizzle-kit generate --custom`) follows it for what the tool does not generate. The baseline is built in three such pairs: access, settings and system; then parties, catalog, inventory, purchasing and imports; then sales and payments |
 | Custom column types | `citext`, `bytea` and `inet` are declared once in `schema/columns.ts`; the tool has no built-in definition for them and writes the type name as given |
-| What the tool could and could not express | Expressed: composite foreign keys, partial and expression unique indexes, check constraints, stored generated columns. Not expressed, so hand-written: trigram (`gin_trgm_ops`) indexes, sequences, triggers, grants, seed rows. A `bigint` column default must be written as a SQL literal in the definition, because the tool cannot serialise a JavaScript `bigint` |
+| What the tool could and could not express | Expressed: composite foreign keys, partial and expression unique indexes, check constraints, stored generated columns. Not expressed, so hand-written: trigram (`gin_trgm_ops`) indexes, sequences, triggers, grants, seed rows. A `bigint` column default must be written as a SQL literal in the definition, because the tool cannot serialise a JavaScript `bigint`. Two tables that refer to each other (`sales` and `customer_returns`) need nothing special in the migration: the tool creates every table first and adds every foreign key afterwards. Views and constraint triggers are hand-written |
 | Schema test | TC-DB-01 runs against a freshly migrated database and compares the catalog with a checked-in expected list: every table, column and type; every constraint and index by name; every trigger; every generated column; every sequence. A constraint in this document that is missing from the database, or the reverse, fails the build |
 | Release | Migrations run as a release step before the new API version starts; they must be compatible with the previous API version |
 | Seed (all environments) | `business_settings` row; the `invoice` counter row; default `attribute_values` (ROM 64 GB, 128 GB, 256 GB, 512 GB, 1 TB; Colour Silver, Black, Blue, White, Titanium; Region Global, Indian, USA, Japanese, Chinese; RAM 6 GB, 8 GB, 12 GB, 16 GB) |
