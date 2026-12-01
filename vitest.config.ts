@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vitest/config";
 
 // One runner for the whole repository. Each project is a test level from docs/10-test-strategy.md.
@@ -45,6 +47,10 @@ export default defineConfig({
           root: "apps/api",
           include: ["test/**/*.test.ts"],
           environment: "node",
+          // Creates a throwaway database on a real PostgreSQL, migrates it, and drops it afterwards.
+          globalSetup: [
+            fileURLToPath(new URL("./apps/api/test/support/global-setup.ts", import.meta.url)),
+          ],
           testTimeout: 30_000,
           hookTimeout: 120_000,
         },

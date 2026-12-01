@@ -69,6 +69,8 @@ jobs:
     env:
       DATABASE_URL: postgres://bt_app:bt_app_local@localhost:5432/brother_telecom
       DATABASE_MIGRATION_URL: postgres://bt_migrator:bt_migrator_local@localhost:5432/brother_telecom
+      # The integration tests create and drop their own throwaway database with this account.
+      DATABASE_ADMIN_URL: postgres://postgres:postgres_ci@localhost:5432/postgres
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -80,7 +82,7 @@ jobs:
       - name: Create database roles and extensions
         env:
           PGPASSWORD: postgres_ci
-        run: psql --host localhost --username postgres --dbname brother_telecom --set ON_ERROR_STOP=1 --file infra/compose/postgres-init/01-roles-and-extensions.sql
+        run: psql --host localhost --username postgres --dbname brother_telecom --set ON_ERROR_STOP=1 --file infra/compose/postgres-init/01-roles-and-extensions.sql --file infra/compose/postgres-init/02-database.sql
       - name: The application role is not privileged
         env:
           PGPASSWORD: bt_app_local

@@ -16,7 +16,8 @@ services:
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8"
       TZ: Asia/Dhaka
     ports:
-      - "127.0.0.1:5432:5432"
+      # Set BT_POSTGRES_PORT in infra/compose/.env when 5432 is taken by another PostgreSQL on this machine.
+      - "127.0.0.1:${BT_POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres-init:/docker-entrypoint-initdb.d:ro

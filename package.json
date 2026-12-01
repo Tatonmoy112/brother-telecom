@@ -22,6 +22,7 @@
     "docs:check": "node tools/check-docs.mjs docs",
     "docs:openapi": "node tools/gen-openapi.mjs",
     "check": "prettier --check . && eslint . --max-warnings 0 && tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/domain && tsc --noEmit -p packages/contracts && tsc --noEmit -p apps/api && tsc --noEmit -p apps/web && vitest run --coverage && knip && node tools/check-docs.mjs docs && node tools/gen-sign-off-sheet.mjs --check && node tools/gen-openapi.mjs --check && node tools/check-test-floor.mjs",
+    "db:generate": "corepack pnpm --dir apps/api exec drizzle-kit generate",
     "services:up": "docker compose -f infra/compose/docker-compose.yml up -d",
     "services:down": "docker compose -f infra/compose/docker-compose.yml down",
     "prepare": "husky",

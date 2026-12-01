@@ -80,7 +80,7 @@ Configuration is by environment variable. Values are stored in the hosting provi
 
 ### 3.1 Database set-up
 
-Done once per database (production, staging, and every restored or rehearsal instance) by the operator with the provider's administrator account, before the first migration. The local equivalent is `infra/compose/postgres-init/01-roles-and-extensions.sql`.
+Done once per database (production, staging, and every restored or rehearsal instance) by the operator with the provider's administrator account, before the first migration. The local equivalent is the two files in `infra/compose/postgres-init/`: `01-roles-and-extensions.sql` (step 2 and the role defaults of step 5, once per server) and `02-database.sql` (steps 2 to 3 inside one database; it names no database, and the integration tests run the same file for the throwaway database they create). Both were run against PostgreSQL 17.12 for the first time on 2026-12-01 and behave as described.
 
 | Step | Detail |
 |---|---|

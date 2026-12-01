@@ -9,7 +9,7 @@ Principles:
 1. **The database refuses invalid data.** Uniqueness, required values, non-negative money, allowed status values and allowed status moves are constraints, not only application checks.
 2. **Money is `bigint` poisha.** Money columns end in `_minor`. No `numeric`, no floating point. `SUM` over `bigint` returns `numeric` in PostgreSQL, so every view casts its sums back to `bigint`.
 3. **Two kinds of time.** A business date (`date`, shop-local, chosen by the rule in SRS FR-GEN-005) and a system timestamp (`created_at timestamptz`). The database never works out "today": every business date and every age is computed from a date the application passes in (§7.1).
-4. **Nothing is deleted.** No `ON DELETE CASCADE` on business tables; foreign keys are `RESTRICT`.
+4. **Nothing is deleted.** No `ON DELETE CASCADE` on business tables. Foreign keys are created with `ON DELETE NO ACTION`, which is what the migration tool writes and refuses the delete of a referenced row exactly as `RESTRICT` does for a constraint that is not deferred.
 5. **Derived figures are not stored.** Settlement, sale revenue and profit are computed by views from documents and payments.
 6. **Snapshots are stored.** What an invoice showed at the time of sale is copied onto the sale.
 7. **A copied column is tied to its source.** Where a row repeats a value held by its parent (a return's sale, a device's supplier), a composite foreign key makes disagreement impossible.
@@ -925,6 +925,8 @@ Rules:
 | Journal | Drizzle's migration journal table lives in schema `public` (`migrationsSchema: 'public'`), and `bt_app` may `SELECT` it, so the readiness check can compare the applied version with the one the image expects |
 | Safety | Every migration starts with `SET lock_timeout = '5s'`. Migrations run in a transaction, so `CREATE INDEX CONCURRENTLY` is not used: the tables are small and releases happen outside shop hours. A column is changed in two releases: add and fill first, remove the old one in a later release |
 | Review | Every migration is read as SQL in the pull request |
+| Layout | Table definitions are Drizzle files in `apps/api/src/platform/db/schema/`, one per group. `pnpm db:generate` writes a numbered SQL file into `apps/api/drizzle/`; a hand-written file (`drizzle-kit generate --custom`) follows it for what the tool does not generate. The baseline is built in three such pairs: access, settings and system; then parties, catalog, inventory, purchasing and imports; then sales and payments |
+| Custom column types | `citext`, `bytea` and `inet` are declared once in `schema/columns.ts`; the tool has no built-in definition for them and writes the type name as given |
 | Schema test | TC-DB-01 runs against a freshly migrated database and compares the catalog with a checked-in expected list: every table, column and type; every constraint and index by name; every trigger; every generated column; every sequence. A constraint in this document that is missing from the database, or the reverse, fails the build |
 | Release | Migrations run as a release step before the new API version starts; they must be compatible with the previous API version |
 | Seed (all environments) | `business_settings` row; the `invoice` counter row; default `attribute_values` (ROM 64 GB, 128 GB, 256 GB, 512 GB, 1 TB; Colour Silver, Black, Blue, White, Titanium; Region Global, Indian, USA, Japanese, Chinese; RAM 6 GB, 8 GB, 12 GB, 16 GB) |
@@ -939,7 +941,7 @@ Rules:
 | Tables | `bt_app` may |
 |---|---|
 | Every table and view, and the migration journal | `SELECT` |
-| Every sequence in §4.2 | `USAGE` |
+| Every sequence in §4.2 | `USAGE`, granted on each sequence by name. Not `ALL SEQUENCES`: the migration journal has a sequence of its own, which the application must not be able to advance (found by the grants test on the first real run) |
 | `audit_log` | `INSERT` only |
 | `payments`, `payment_allocations`, `device_events`, `purchase_lines`, `sale_cancellations`, `stock_adjustments` | `INSERT` only |
 | `device_imeis` | `INSERT`; `UPDATE (released_at)` |

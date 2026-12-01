@@ -1,4 +1,4 @@
 {
   "extends": "@bt/config/tsconfig/nest.json",
-  "include": ["src", "test"]
+  "include": ["src", "test", "drizzle.config.ts"]
 }
