@@ -6,9 +6,12 @@ export default defineConfig({
     passWithNoTests: true,
     coverage: {
       provider: "v8",
-      include: ["packages/*/src/**", "apps/api/src/**"],
-      // Raised to 90% for packages/domain when its first rules land (docs/16, section 11).
-      thresholds: {},
+      include: ["packages/*/src/**/*.ts", "apps/api/src/**/*.ts"],
+      exclude: ["**/*.test.ts"],
+      // The pure rules are where a mistake costs money: they stay almost fully covered (docs/16, section 11).
+      thresholds: {
+        "packages/domain/src/**": { statements: 90, branches: 90, functions: 90, lines: 90 },
+      },
     },
     projects: [
       {

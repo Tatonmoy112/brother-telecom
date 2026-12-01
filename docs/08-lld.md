@@ -19,11 +19,16 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | `formatMoney` | `(minor: bigint, style: 'screen' \| 'document') => string` | `engine.ts`, `invoice-document.ts` | `৳ 1,10,000.00` / `BDT 110,000.00` |
 | `allocate` | `(total: bigint, weights: bigint[]) => bigint[]` | `engine.ts` `distribute` | SRS §13.1 |
 | `priceSale` | `(lines: {priceMinor}[], discountMinor) => {lines: {discountMinor, amountMinor}[], subtotalMinor, totalMinor}` | `engine.ts` sale case | Validates discount < subtotal; calls `allocate` |
-| `nextDeviceStatus` | `(from: DeviceStatus, trigger: Trigger) => DeviceStatus` | `engine.ts` adjust and others | The state machine of SRS §4; throws `INVALID_DEVICE_STATE` |
+| `nextDeviceStatus`, `eventTypeFor` | `(from: DeviceStatus, trigger: DeviceTrigger) => DeviceStatus`; `(trigger) => DeviceEventType` | `engine.ts` adjust and others | The state machine of SRS §4 as one table of moves; throws `INVALID_DEVICE_STATE`. Each trigger has one fixed result per starting status, so a supplier-return void is two triggers, `supplier_return_voided_to_stock` and `supplier_return_voided_to_quarantine`, both recorded as the event `supplier_return_voided` |
 | `saleStatusAfter` | `(lines: {closedReason}[]) => SaleStatus` | `engine.ts` | SRS §10.4 |
-| `assertDateAllowed` | `(date, today, role, lastEventOn?, kind) => void` | `engine.ts` | FR-GEN-004 to 006 |
-| `variantDescription` | `(model, storage, color, region, ram) => string` | `engine.ts` | `Model · ROM / Colour / Region / RAM`, skipping empty parts |
-| `buildInvoiceDocument` | `(sale, lines, payments, returns, cancellation) => InvoiceDocument` | `lib/invoice-document.ts` | The JSON of document 07 §3.3 |
+| `assertDateAllowed` | `({date, today, canBackdate, lastEventOn?}) => void` | `engine.ts` | FR-GEN-004 to 006. The service passes `canBackdate` (true for an Owner); the function knows nothing about roles. Rules are reported in order: not a date or in the future, backdating without the right, before the device's latest event |
+| `isBusinessDate`, `compareDates`, `addDays`, `daysBetween`, `latestDate` | on `YYYY-MM-DD` strings | new | Calendar arithmetic with no clock and no time zone (ADR-0008). "Today" is always passed in |
+| `variantDescription` | `({model, storage, color, region, ram}) => string` | `engine.ts` | `Model · ROM / Colour / Region / RAM`, skipping empty parts |
+| `settleExchange` | `(returnValueMinor, replacementTotalMinor) => {creditMinor, customerPaysMinor, shopPaysMinor}` | new | FR-RET-007; the three worked examples of SRS §11.2 |
+| `linesBelowStaffLimit` | `(lines: {amountMinor, targetPriceMinor}[], limitPercent) => number[]` | new | FR-SAL-033, in whole-number arithmetic; returns the positions of the failing lines |
+| `formatInvoiceNo` | `(prefix, sequence: bigint) => string` | `engine.ts` sale case | FR-SAL-017. Five digits is the minimum width; a longer number is never cut |
+| `outageSaleDate` | `({paperDate, today, deviceLastEventOn}) => BusinessDate` | new | FR-SAL-028: the paper date, or the earliest later date the rules allow |
+| `buildInvoiceDocument` | `(sale, lines, payments, returns, cancellation) => InvoiceDocument` | `lib/invoice-document.ts` | The JSON of document 07 §3.3. Built with the sales module, when the invoice type exists in `packages/contracts` |
 | `ageBand` | `(ageDays, boundaries) => string` | `reports.tsx` | SRS §13.4 |
 
 ### 1.2 Infrastructure services
@@ -193,7 +198,7 @@ New in production (C-35). Undoes a supplier return on the day it was entered.
 | 1 | Read the return to learn its device; `Inventory.lockDevices([device])`; read the return again. It must not be voided, must have been entered today, and the device must be `returned_to_supplier` with this return's event as its latest | `NOT_FOUND`, `SUPPLIER_RETURN_NOT_VOIDABLE` |
 | 2 | Reason not blank | `VALIDATION_FAILED` |
 | 3 | `UPDATE supplier_returns SET voided_at = now(), … WHERE id = $1 AND voided_at IS NULL`; one row required | `SUPPLIER_RETURN_NOT_VOIDABLE` |
-| 4 | `Inventory.transition(device, 'supplier_return_voided', returned_on, ref)` → the return's `from_status` | |
+| 4 | `Inventory.transition(device, trigger, returned_on, ref)` → the return's `from_status`, where the trigger is `supplier_return_voided_to_stock` or `supplier_return_voided_to_quarantine` according to that status | |
 | 5 | `Payments.record({kind: 'supplier_refund_reversal', party: supplier, amount: the refund, paidOn: returned_on, target: supplierReturn})` | |
 | 6 | Audit `supplier_return.void` with the reason | |
 
