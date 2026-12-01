@@ -104,6 +104,44 @@ console.log("not in the traceability matrix:", orphans.length, orphans.join(" ")
 console.log("tables in no milestone:", homeless.length, homeless.join(" "));
 if (orphans.length > 0 || homeless.length > 0) failed = true;
 
+// The error catalogue in code and the table in SRS §15 must be the same list: code, status and message.
+const cataloguePath = "packages/contracts/src/errors/error-catalogue.ts";
+if (fs.existsSync(cataloguePath)) {
+  const srsText = texts["03-srs.md"] ?? "";
+  const section = srsText.slice(
+    srsText.indexOf("## 15. Error catalogue"),
+    srsText.indexOf("## 16."),
+  );
+  const inSrs = new Map(
+    [...section.matchAll(/^\| `([A-Z_]+)` \| (\d{3}) \| (.*) \|$/gm)].map(
+      ([, code, status, message]) => [code, `${status} ${message}`],
+    ),
+  );
+  // Prettier writes a message in single quotes when it contains double quotes; read both forms.
+  const unquote = (literal) =>
+    literal.startsWith('"') ? JSON.parse(literal) : literal.slice(1, -1).replaceAll("\\'", "'");
+  const entry =
+    /^\s*([A-Z_]+):\s*\{\s*status:\s*(\d{3}),\s*message:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'),?\s*\},/gm;
+  const inCode = new Map(
+    [...fs.readFileSync(cataloguePath, "utf8").matchAll(entry)].map(([, code, status, message]) => [
+      code,
+      `${status} ${unquote(message)}`,
+    ]),
+  );
+  const differences = [...new Set([...inSrs.keys(), ...inCode.keys()])].filter(
+    (code) => inSrs.get(code) !== inCode.get(code),
+  );
+  console.log(
+    "error codes in SRS:",
+    inSrs.size,
+    "in code:",
+    inCode.size,
+    "different:",
+    differences.join(" ") || "none",
+  );
+  if (differences.length > 0 || inCode.size === 0) failed = true;
+}
+
 // assumption markers must reference open questions; contradictions referenced in SRS
 const srs = texts["03-srs.md"];
 const cMissing = [];

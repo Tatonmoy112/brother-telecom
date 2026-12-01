@@ -57,7 +57,7 @@ components:
       description: Bangladesh mobile; normalised by the API to 01XXXXXXXXX.
     DeviceStatus:
       type: string
-      enum: [in_stock, sold, quarantined, written_off, returned_to_supplier]
+      enum: [in_stock, sold, quarantined, written_off, returned_to_supplier, voided]
     SaleStatus:
       type: string
       enum: [completed, partially_returned, returned, cancelled]

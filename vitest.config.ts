@@ -11,6 +11,7 @@ export default defineConfig({
       // The pure rules are where a mistake costs money: they stay almost fully covered (docs/16, section 11).
       thresholds: {
         "packages/domain/src/**": { statements: 90, branches: 90, functions: 90, lines: 90 },
+        "packages/contracts/src/**": { statements: 90, branches: 90, functions: 90, lines: 90 },
       },
     },
     projects: [

@@ -701,7 +701,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `APPROVAL_BLOCKED` | 429 | Too many failed approvals were sent from this account. Try again in 15 minutes. |
 | `OWNER_REQUIRED_FOR_NEW_MASTER` | 403 | Only the owner may create suppliers or products during a purchase. |
 | `LAST_OWNER` | 409 | At least one owner must remain active. |
-| `VALIDATION_FAILED` | 422 | (field-level messages) |
+| `VALIDATION_FAILED` | 422 | Some fields need attention. Check the message beside each one. |
 | `MOBILE_INVALID` | 422 | Use a valid Bangladesh mobile number. |
 | `MONEY_INVALID` | 422 | Enter an amount in taka with at most two decimal places. |
 | `DATE_INVALID` | 422 | Use a valid date that is not in the future. |
@@ -740,7 +740,7 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `EXCHANGE_NOT_CANCELLABLE` | 409 | A replacement sale is reversed by returning its device. |
 | `RETURN_NOT_VOIDABLE` | 409 | This return can no longer be undone. A return can be voided only on the day it was entered and before anything else happens to the phone. |
 | `INVOICE_NUMBER_IN_USE` | 409 | Invoice number already exists. Choose a higher number. |
-| `SETTINGS_INVALID` | 422 | (field-level messages, e.g. "Use a valid stock threshold and three increasing age boundaries.") |
+| `SETTINGS_INVALID` | 422 | Some settings need attention. Check the message beside each one. |
 | `IMPORT_INVALID` | 422 | The file has errors. Download the error report, correct the rows and try again. |
 | `IMPORT_DUPLICATE` | 409 | This file has already been imported. |
 | `IMPORT_TOO_LARGE` | 413 | The file is too large. Split it into files of at most 5,000 rows. |
@@ -759,6 +759,8 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `NOT_FOUND` | 404 | Record not found. |
 | `RATE_LIMITED` | 429 | Too many attempts. Try again shortly. |
 | `BUSY` | 409 | Someone else is changing this record. Try again. |
+| `SERVICE_UNAVAILABLE` | 503 | The system is busy or restarting. Try again in a moment. |
+| `INTERNAL_ERROR` | 500 | Something went wrong on our side. Try again; if it happens again, give support the reference shown. |
 
 ## 16. Demo behaviour not carried into version 1
 
