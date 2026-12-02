@@ -186,7 +186,8 @@ flowchart TD
 | `numbering` | `document_counters`, the code sequences | The gapless invoice number; every other display code from a sequence |
 | `idempotency` | `idempotency_keys` | Owns the transaction of every keyed command |
 | `clock` | — | Current instant and current business date in Asia/Dhaka; replaceable in tests |
-| `db` | `job_runs` | Connection pool, transaction and snapshot helpers, Drizzle schema, UUIDv7, scheduled-job runner |
+| `db` | — | Connection pool, transaction and snapshot helpers, Drizzle schema, UUIDv7, the migrate command |
+| `jobs` | `job_runs` | The scheduled-job runner, the schedules, the failure alert, the rule behind `/api/health/jobs`. A job's own work belongs to the module that owns the data it touches |
 
 Dependency rules, checked in CI:
 

@@ -614,6 +614,17 @@ This table is the only list of scheduled jobs; document 11 refers to it. Every r
 
 Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the same job at once.
 
+**How jobs run** (`platform/jobs`, `src/worker`).
+
+- The worker is the same program started with `APP_MODE=worker`: no HTTP server. Every 30 seconds it runs the jobs that are due, one after another.
+- A job is due when it has no run started since it last fell due (the start of the hour, or its time of day in Asia/Dhaka). This is read from `job_runs`; nothing is remembered in the process. A worker that was down at the scheduled time runs the job when it returns, and a restart never runs a job twice.
+- A failed run is recorded as `failed`, logged and alerted, and is not repeated until the job's next period.
+- The alert is a `POST` of JSON (`job`, `status`, `runId`, `release`, `detail`) to `ALERT_WEBHOOK_URL`, with a 5-second limit; an alert that cannot be delivered is logged and changes nothing else. `detail` holds counts and kinds only, never the contents of a row.
+- The advisory lock is held on its own connection for the length of the job; a second worker that finds it taken skips the job.
+- The clock check fails its run when the clocks are more than 10 seconds apart, so the alert and `/api/health/jobs` report it like any other failed job.
+
+**Built so far:** idempotency purge and clock check. Each other job is added with the module that owns its data: session and attempt purge and security event purge with `iam` (M1), which also writes the `clock_drift` security event; reconciliation next; audit digest, import file removal and backup dump with file storage and operations. `/api/health/jobs` checks the jobs the running build contains.
+
 ## 10. Demo case to implementation index
 
 | Demo `transact()` case | Implemented by |

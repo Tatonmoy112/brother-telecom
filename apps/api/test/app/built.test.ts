@@ -7,10 +7,11 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { applyMigrations } from "../../src/platform/db/migrate.js";
 import { testEnv } from "../support/app.js";
 import { pause } from "../support/platform.js";
 import type { PreparedDatabase } from "../support/test-database.js";
-import { createPreparedDatabase } from "../support/test-database.js";
+import { createPreparedDatabase, MIGRATIONS_FOLDER } from "../support/test-database.js";
 
 // The program as it will run in production: the one built file, started by Node.js with nothing but
 // environment variables. Everything else is tested inside the test process; this proves that the
@@ -125,13 +126,6 @@ describe("the built program", () => {
       expect(running.output()).not.toContain(secret);
     }
     expect(running.output()).not.toContain("    at ");
-  }, 30_000);
-
-  it("refuses worker mode until the job runner exists", async () => {
-    const running = start({ ...testEnv({ APP_MODE: "worker" }) });
-
-    expect(await running.exited).toBe(1);
-    expect(running.output()).toContain("worker");
   }, 30_000);
 
   it("exits with a failure when its port is already taken", async () => {
@@ -301,4 +295,136 @@ describe("the migrate command", () => {
     expect(result.output).toContain("DATABASE_MIGRATION_URL");
     expect(result.output).not.toContain("hunter2secret");
   }, 30_000);
+});
+
+// The same program started with APP_MODE=worker (docs/08-lld.md §9): no HTTP server, only jobs.
+describe("the worker", () => {
+  const databases: PreparedDatabase[] = [];
+  afterAll(async () => {
+    await Promise.all(databases.map((database) => database.drop()));
+  });
+
+  const migratedDatabase = async (): Promise<PreparedDatabase> => {
+    const database = await createPreparedDatabase();
+    databases.push(database);
+    await applyMigrations(database.migratorUrl, MIGRATIONS_FOLDER);
+    return database;
+  };
+
+  type RunRow = { job: string; status: string };
+  const runsIn = async (connectionString: string): Promise<RunRow[]> => {
+    const client = new pg.Client({ connectionString });
+    await client.connect();
+    try {
+      const result = await client.query<RunRow>("select job, status from job_runs order by job");
+      return result.rows;
+    } finally {
+      await client.end();
+    }
+  };
+
+  const waitForRuns = async (database: PreparedDatabase, running: Running): Promise<RunRow[]> => {
+    for (let attempt = 0; attempt < 150; attempt += 1) {
+      if (running.child.exitCode !== null) {
+        throw new Error(`the worker stopped:
+${running.output()}`);
+      }
+      const runs = await runsIn(database.appUrl);
+      if (runs.filter((run) => run.status !== "running").length >= 2) {
+        return runs;
+      }
+      await pause(100);
+    }
+    throw new Error(`the worker ran no jobs in time:
+${running.output()}`);
+  };
+
+  it("runs every job that is due soon after it starts, and serves no HTTP", async () => {
+    const database = await migratedDatabase();
+    const port = await freePort();
+    const worker = start(
+      testEnv({
+        APP_MODE: "worker",
+        PORT: String(port),
+        DATABASE_URL: database.appUrl,
+        LOG_LEVEL: "info",
+      }),
+    );
+    try {
+      const runs = await waitForRuns(database, worker);
+
+      expect(runs).toEqual([
+        { job: "clock_check", status: "succeeded" },
+        { job: "purge_idempotency", status: "succeeded" },
+      ]);
+      const isListening = await fetch(`http://127.0.0.1:${String(port)}/api/health/live`).then(
+        () => true,
+        () => false,
+      );
+      expect(isListening).toBe(false);
+      expect(worker.output()).toContain('"msg":"worker started"');
+    } finally {
+      worker.child.kill();
+      await worker.exited;
+    }
+  }, 60_000);
+
+  it("runs nothing again when it is restarted, or when a second worker joins", async () => {
+    const database = await migratedDatabase();
+    const env = testEnv({ APP_MODE: "worker", DATABASE_URL: database.appUrl, LOG_LEVEL: "info" });
+    const first = start(env);
+    try {
+      await waitForRuns(database, first);
+      const second = start(env);
+      try {
+        await pause(3000);
+
+        expect(second.child.exitCode).toBeNull();
+        expect(await runsIn(database.appUrl)).toHaveLength(2);
+      } finally {
+        second.child.kill();
+        await second.exited;
+      }
+    } finally {
+      first.child.kill();
+      await first.exited;
+    }
+  }, 60_000);
+
+  it("makes the jobs health endpoint of the API answer ok", async () => {
+    const database = await migratedDatabase();
+    const worker = start(testEnv({ APP_MODE: "worker", DATABASE_URL: database.appUrl }));
+    const port = await freePort();
+    const api = start(testEnv({ PORT: String(port), DATABASE_URL: database.appUrl }));
+    try {
+      await waitUntilLive(port, api);
+      const before = await fetch(`http://127.0.0.1:${String(port)}/api/health/jobs`);
+      await waitForRuns(database, worker);
+      const after = await fetch(`http://127.0.0.1:${String(port)}/api/health/jobs`);
+
+      expect(["ok", "unavailable"]).toContain(await before.text());
+      expect(await after.text()).toBe("ok");
+    } finally {
+      worker.child.kill();
+      api.child.kill();
+      await Promise.all([worker.exited, api.exited]);
+    }
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")(
+    "stops cleanly on SIGTERM, with exit code 0",
+    async () => {
+      const database = await migratedDatabase();
+      const worker = start(
+        testEnv({ APP_MODE: "worker", DATABASE_URL: database.appUrl, LOG_LEVEL: "info" }),
+      );
+      await waitForRuns(database, worker);
+
+      worker.child.kill("SIGTERM");
+
+      expect(await worker.exited).toBe(0);
+      expect(worker.output()).toContain('"msg":"stopped"');
+    },
+    60_000,
+  );
 });

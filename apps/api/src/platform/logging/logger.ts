@@ -21,6 +21,9 @@ export const createLogger = (settings: LoggerSettings, destination?: Destination
       // No process ID or host name: the platform that collects the lines already knows them.
       base: { release: settings.release },
       timestamp: pino.stdTimeFunctions.isoTime,
+      // An error is logged as the description `describeError` made of it, unchanged. The library's
+      // own treatment of the `err` key would add the error's message back.
+      serializers: { err: (description: unknown) => description },
     },
     destination,
   );

@@ -12,3 +12,5 @@ Connection pool, transaction helpers and the Drizzle schema (docs/06-database-de
 | `schema/`             | The tables, as Drizzle definitions                                                                        |
 
 Tests that need PostgreSQL are in `apps/api/test/platform/`.
+
+Reading values: through the pool directly, `int8` arrives as `bigint`, `date` as text and `timestamptz` as a `Date`. Through the query builder's raw `execute`, a timestamp arrives as text: ask for what you need in SQL (for example epoch milliseconds), or select through the table definitions, which convert it.

@@ -19,7 +19,7 @@ const API_PREFIX = "api/v1";
 /** The largest JSON body accepted. Uploads and imports have their own limits (docs/09, T-21). */
 const JSON_BODY_LIMIT_BYTES = 1_048_576;
 
-const HEALTH_ROUTES = ["api/health/live", "api/health/ready"].map((path) => ({
+const HEALTH_ROUTES = ["api/health/live", "api/health/ready", "api/health/jobs"].map((path) => ({
   path,
   method: RequestMethod.GET,
 }));
