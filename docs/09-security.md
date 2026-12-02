@@ -76,6 +76,10 @@ Stated so nobody assumes otherwise:
 | A new phone | The Owner replaces their own authenticator from their profile with the password **and** a current code or a backup code. The password alone is never enough, so an open session plus a known password cannot take the account over. The new authenticator comes with a new set of backup codes |
 | If the server clock is wrong | Every authenticator code fails. Backup codes still work, because they do not depend on time. The server must run time synchronisation, and a clock more than 10 seconds off raises an alert (document 11) |
 
+- **Built and tested (2026-12-02):** enrolment, backup codes, the second sign-in step, single use of a code, a backup code and a pending token (also when two requests arrive at the same moment), a backup code after a change of the session secret, and a server clock two minutes fast. Still to come: reset by another Owner and by the recovery tool, replacing one's own authenticator, and regenerating backup codes (document 08 §6.2b).
+- **A code is used once across both uses:** the code that completes enrolment cannot also sign in.
+- **If `TOTP_ENCRYPTION_KEY` is changed without re-encryption,** no stored secret opens and no backup code matches: every Owner's second step is refused (recorded as `secret_unreadable` or `wrong_code`) until the authenticator is reset. This is why §9 allows that change only as a planned re-encryption or after a leak.
+
 ### 2.4 Sessions
 
 Sessions are held on the server, not in a JWT, so deactivating a user or changing their permissions takes effect on their very next request (ADR-0011).

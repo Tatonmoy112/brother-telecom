@@ -230,12 +230,17 @@ paths:
   "/auth/login/verify":
     post:
       operationId: api_auth_10
-      summary: "Owner second step: pending token plus an authenticator or backup code; sets the session cookie"
+      summary: "Owner second step: pendingToken plus code (an authenticator or backup code); sets the session cookie and returns the user as API-AUTH-01 does. A code already used answers 409 CODE_ALREADY_USED"
       tags: ["Access"]
       x-api-id: API-AUTH-10
       x-permission: "public"
       x-requirements: "FR-AUTH-014 to 016"
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginVerifyRequest" }
       responses:
         "200":
           description: Success
@@ -300,7 +305,7 @@ paths:
   "/auth/totp/enrol":
     post:
       operationId: api_auth_14
-      summary: "Start enrolment: returns the secret and QR data once. Replacing a confirmed authenticator needs currentPassword and code (authenticator or backup code) in the body"
+      summary: "Start enrolment: returns the secret and QR data once (secret in base32, otpauthUri). Replacing a confirmed authenticator needs currentPassword and code (authenticator or backup code) in the body"
       tags: ["Access"]
       x-api-id: API-AUTH-14
       x-permission: "owner"
@@ -321,11 +326,16 @@ paths:
   "/auth/totp/confirm":
     post:
       operationId: api_auth_15
-      summary: "Complete enrolment with a valid code; returns the 10 backup codes once"
+      summary: "Complete enrolment with a valid code; returns the 10 backupCodes once. A wrong code answers 422 VALIDATION_FAILED on code"
       tags: ["Access"]
       x-api-id: API-AUTH-15
       x-permission: "owner"
       x-requirements: "FR-AUTH-014, 015"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TotpConfirmRequest" }
       responses:
         "200":
           description: Success
@@ -2502,6 +2512,21 @@ components:
       properties:
         currentPassword: { type: string, maxLength: 128 }
         code: { type: string, description: A current authenticator code or a backup code. }
+    LoginVerifyRequest:
+      type: object
+      additionalProperties: false
+      required: [pendingToken, code]
+      properties:
+        pendingToken:
+          { type: string, description: The token the first step returned. Valid 5 minutes. }
+        code:
+          { type: string, description: The 6 digits of the authenticator app, or a backup code. }
+    TotpConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, pattern: "^[0-9]{6}$" }
     CurrentUser:
       type: object
       required: [id, name, role, permissions, mustChangePassword]

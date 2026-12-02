@@ -1,38 +1,31 @@
-import { PERMISSIONS } from "@bt/contracts";
-import type { LoginRequest, SessionUser } from "@bt/contracts";
+import type { LoginRequest } from "@bt/contracts";
 import { Inject, Injectable } from "@nestjs/common";
 
 import type { Clock } from "../../../platform/clock/clock.js";
 import { CLOCK } from "../../../platform/clock/clock.module.js";
 import { addMs, subtractMs } from "../../../platform/clock/shop-time.js";
-import type { Config } from "../../../platform/config/config.js";
-import { CONFIG } from "../../../platform/config/config.module.js";
-import { currentRequest, setRequestActor } from "../../../platform/context/request-context.js";
+import { currentRequest } from "../../../platform/context/request-context.js";
 import type { Database, Tx } from "../../../platform/db/database.js";
 import { DATABASE, NEW_ID } from "../../../platform/db/db.module.js";
 import type { IdGenerator } from "../../../platform/db/id-generator.js";
 import { AppError } from "../../../platform/errors/app-error.js";
-import { AuditService } from "../../audit/services/audit.service.js";
 import { CHALLENGE_LIFETIME_MS, THROTTLE } from "../iam.constants.js";
 import { PASSWORD_HASHER, SIGN_IN_DELAY } from "../iam.tokens.js";
 import {
   countFailures,
   findAccountByLogin,
-  findPermissions,
-  hasSignedInBefore,
-  hasSignedInFrom,
   insertAttempt,
   insertChallenge,
   insertSecurityEvent,
-  insertSession,
   pauseStaff,
-  recordSignIn,
   updatePasswordHash,
 } from "../repositories/sign-in.repository.js";
 import type { Account, FailureCounts, SecurityEvent } from "../repositories/sign-in.repository.js";
 
 import type { PasswordHasher } from "./password-hasher.js";
-import { hashToken, newSessionToken, sessionExpiresAt } from "./session-token.js";
+import { SessionIssuer } from "./session-issuer.service.js";
+import type { IssuedSession } from "./session-issuer.service.js";
+import { newSessionToken } from "./session-token.js";
 
 // Sign-in (docs/08-lld.md §6.1, docs/09-security.md §2.5). The steps run in the order of that
 // table. Every refusal ends in the same `AUTH_INVALID`; why it was refused goes to the security
@@ -49,12 +42,7 @@ type Reason =
 
 export type SignInResult =
   /** A session was created: `token` goes into the cookie, and nowhere else. */
-  | {
-      readonly kind: "signed_in";
-      readonly user: SessionUser;
-      readonly token: string;
-      readonly expiresAt: Date;
-    }
+  | ({ readonly kind: "signed_in" } & IssuedSession)
   /** An Owner with an authenticator: the code is asked for in a second request. */
   | { readonly kind: "code_required"; readonly pendingToken: string };
 
@@ -74,8 +62,6 @@ type Admission = {
   readonly now: Date;
   readonly newPasswordHash: string | undefined;
 };
-
-type SessionInput = Admission & { readonly userAgent: string | undefined };
 
 const REFUSED_WITHOUT_CHECK: ReadonlySet<Reason> = new Set(["paused", "too_many_failures"]);
 
@@ -110,15 +96,6 @@ const reasonAfterCheck = (
   return expiry !== null && expiry.getTime() <= now.getTime() ? "temp_password_expired" : undefined;
 };
 
-const toSessionUser = (account: Account, permissions: SessionUser["permissions"]): SessionUser => ({
-  id: account.id,
-  name: account.name,
-  login: account.login,
-  role: account.role,
-  permissions,
-  mustChangePassword: account.mustChangePassword,
-});
-
 @Injectable()
 export class SignInService {
   // eslint-disable-next-line max-params -- NestJS injects by constructor parameter, one for each thing sign-in needs
@@ -126,10 +103,9 @@ export class SignInService {
     @Inject(DATABASE) private readonly database: Database,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(NEW_ID) private readonly newId: IdGenerator,
-    @Inject(CONFIG) private readonly config: Config,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
     @Inject(SIGN_IN_DELAY) private readonly delay: (ms: number) => Promise<void>,
-    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(SessionIssuer) private readonly issuer: SessionIssuer,
   ) {}
 
   async signIn(request: LoginRequest, client: Client): Promise<SignInResult> {
@@ -266,7 +242,7 @@ export class SignInService {
       }
       await insertChallenge(tx, {
         id: this.newId(),
-        tokenHash: this.hash(pendingToken),
+        tokenHash: this.issuer.hash(pendingToken),
         userId: account.id,
         ip: admission.ip,
         createdAt: now,
@@ -277,63 +253,11 @@ export class SignInService {
   }
 
   /** Step 10: the session, the successful attempt and the audit entry, together. */
-  private async createSession(account: Account, input: SessionInput): Promise<SignInResult> {
-    const token = newSessionToken();
-    const expiresAt = sessionExpiresAt(account.role, input.now);
-    // From here on the request is this user's: the audit entry and the log line carry them.
-    setRequestActor(account.id);
-
-    const permissions = await this.database.transaction(async (tx) => {
-      await this.writeSession(tx, account, { ...input, tokenHash: this.hash(token), expiresAt });
-      return account.role === "owner" ? [...PERMISSIONS].sort() : findPermissions(tx, account.id);
-    });
-    return { kind: "signed_in", token, expiresAt, user: toSessionUser(account, permissions) };
-  }
-
-  private async writeSession(
-    tx: Tx,
+  private async createSession(
     account: Account,
-    input: SessionInput & { readonly tokenHash: Buffer; readonly expiresAt: Date },
-  ): Promise<void> {
-    const { ip, now } = input;
-    // An Owner signing in from an address they never used before is worth telling the Owners.
-    const isNewAddress =
-      account.role === "owner" &&
-      (await hasSignedInBefore(tx, account.id)) &&
-      !(await hasSignedInFrom(tx, account.id, ip));
-    await insertSession(tx, {
-      id: this.newId(),
-      tokenHash: input.tokenHash,
-      userId: account.id,
-      createdAt: now,
-      expiresAt: input.expiresAt,
-      ip,
-      userAgent: input.userAgent,
-    });
-    await insertAttempt(tx, { id: this.newId(), userId: account.id, ip, at: now, succeeded: true });
-    await recordSignIn(tx, { userId: account.id, at: now, newPasswordHash: input.newPasswordHash });
-    if (isNewAddress) {
-      await insertSecurityEvent(tx, {
-        id: this.newId(),
-        kind: "new_address",
-        userId: account.id,
-        ip,
-        at: now,
-      });
-    }
-    await this.audit.record(tx, {
-      action: "auth.login",
-      entityType: "user",
-      entityId: account.id,
-      reference: account.login,
-    });
-  }
-
-  private hash(token: string): Buffer {
-    const pepper = this.config.sessionTokenPepper;
-    if (pepper === undefined) {
-      throw new Error("SESSION_TOKEN_PEPPER is not configured: sign-in runs only in api mode.");
-    }
-    return hashToken(pepper, token);
+    input: Admission & { readonly userAgent: string | undefined },
+  ): Promise<SignInResult> {
+    const session = await this.database.transaction((tx) => this.issuer.issue(tx, account, input));
+    return { kind: "signed_in", ...session };
   }
 }

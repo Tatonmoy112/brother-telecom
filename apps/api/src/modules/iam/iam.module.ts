@@ -6,10 +6,14 @@ import { APP_GUARD } from "@nestjs/core";
 import { AuditModule } from "../audit/audit.module.js";
 
 import { AuthController } from "./controllers/auth.controller.js";
+import { TotpController } from "./controllers/totp.controller.js";
 import { SessionGuard } from "./guards/session.guard.js";
 import { PASSWORD_HASHER, SIGN_IN_DELAY } from "./iam.tokens.js";
 import { createPasswordHasher } from "./services/password-hasher.js";
+import { SecondFactorService } from "./services/second-factor.service.js";
+import { SessionIssuer } from "./services/session-issuer.service.js";
 import { SessionService } from "./services/session.service.js";
+import { SignInVerifyService } from "./services/sign-in-verify.service.js";
 import { SignInService } from "./services/sign-in.service.js";
 
 /**
@@ -19,12 +23,15 @@ import { SignInService } from "./services/sign-in.service.js";
  */
 @Module({
   imports: [AuditModule],
-  controllers: [AuthController],
+  controllers: [AuthController, TotpController],
   providers: [
     { provide: PASSWORD_HASHER, useFactory: () => createPasswordHasher() },
     { provide: SIGN_IN_DELAY, useValue: (ms: number): Promise<void> => sleep(ms) },
     SessionService,
+    SessionIssuer,
     SignInService,
+    SignInVerifyService,
+    SecondFactorService,
     { provide: APP_GUARD, useClass: SessionGuard },
   ],
   exports: [SessionService, PASSWORD_HASHER],

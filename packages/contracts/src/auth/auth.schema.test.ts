@@ -3,8 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   loginRequestSchema,
   loginResponseSchema,
+  loginVerifyRequestSchema,
   PERMISSIONS,
   sessionUserSchema,
+  totpConfirmRequestSchema,
+  totpConfirmResponseSchema,
+  totpEnrolRequestSchema,
+  totpEnrolResponseSchema,
 } from "./auth.schema.js";
 
 const USER = {
@@ -107,5 +112,102 @@ describe("loginResponseSchema", () => {
       loginResponseSchema.safeParse({ codeRequired: false, pendingToken: "t".repeat(43) }).success,
     ).toBe(false);
     expect(loginResponseSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("loginVerifyRequestSchema (API-AUTH-10)", () => {
+  it("accepts a pending token with an authenticator code or a backup code", () => {
+    expect(
+      loginVerifyRequestSchema.parse({ pendingToken: "t".repeat(43), code: "123456" }),
+    ).toEqual({ pendingToken: "t".repeat(43), code: "123456" });
+    expect(
+      loginVerifyRequestSchema.safeParse({ pendingToken: "t".repeat(43), code: "k7mq2-xprt9" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("does not judge either value: a wrong one is refused by sign-in, like every other refusal", () => {
+    for (const [pendingToken, code] of [
+      ["not-a-token", "123456"],
+      ["t".repeat(43), "000"],
+      ["<script>", "' or 1=1 --"],
+    ]) {
+      expect(loginVerifyRequestSchema.safeParse({ pendingToken, code }).success).toBe(true);
+    }
+  });
+
+  it.each([
+    ["no code", { pendingToken: "t" }],
+    ["no token", { code: "123456" }],
+    ["an empty code", { pendingToken: "t", code: "" }],
+    ["an empty token", { pendingToken: "", code: "123456" }],
+    ["a number as code", { pendingToken: "t", code: 123456 }],
+    ["a token over 200 characters", { pendingToken: "t".repeat(201), code: "123456" }],
+    ["a code over 64 characters", { pendingToken: "t", code: "1".repeat(65) }],
+    ["an extra field", { pendingToken: "t", code: "123456", login: "owner" }],
+    ["nothing", undefined],
+  ])("refuses %s", (_name, body) => {
+    expect(loginVerifyRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("totpEnrolRequestSchema (API-AUTH-14)", () => {
+  it("is empty for a first enrolment", () => {
+    expect(totpEnrolRequestSchema.parse({})).toEqual({});
+  });
+
+  it("carries the password and a code when a confirmed authenticator is replaced", () => {
+    expect(
+      totpEnrolRequestSchema.safeParse({ currentPassword: "tk7-Mango!", code: "123456" }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["a password over 128 characters", { currentPassword: "x".repeat(129) }],
+    ["a number as code", { code: 123456 }],
+    ["an unknown field", { secret: "GEZDGNBVGY3TQOJQ" }],
+    ["nothing", undefined],
+  ])("refuses %s", (_name, body) => {
+    expect(totpEnrolRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("totpEnrolResponseSchema", () => {
+  it("is the secret and the address for the QR code, and nothing else", () => {
+    const answer = { secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", otpauthUri: "otpauth://totp/x" };
+
+    expect(totpEnrolResponseSchema.parse(answer)).toEqual(answer);
+    expect(totpEnrolResponseSchema.safeParse({ ...answer, userId: "x" }).success).toBe(false);
+    expect(totpEnrolResponseSchema.safeParse({ secret: answer.secret }).success).toBe(false);
+  });
+});
+
+describe("totpConfirmRequestSchema (API-AUTH-15)", () => {
+  it("accepts six digits, with spaces around them removed", () => {
+    expect(totpConfirmRequestSchema.parse({ code: " 012345 " })).toEqual({ code: "012345" });
+  });
+
+  it.each([
+    ["five digits", { code: "12345" }],
+    ["seven digits", { code: "1234567" }],
+    ["letters", { code: "abcdef" }],
+    ["a backup code", { code: "K7MQ2XPRT9" }],
+    ["a number", { code: 123456 }],
+    ["no code", {}],
+    ["an extra field", { code: "123456", confirmed: true }],
+  ])("refuses %s", (_name, body) => {
+    expect(totpConfirmRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("totpConfirmResponseSchema", () => {
+  it("is exactly ten backup codes", () => {
+    const backupCodes = Array.from({ length: 10 }, (_, index) => `K7MQ2XPRT${String(index)}`);
+
+    expect(totpConfirmResponseSchema.parse({ backupCodes })).toEqual({ backupCodes });
+    expect(totpConfirmResponseSchema.safeParse({ backupCodes: backupCodes.slice(1) }).success).toBe(
+      false,
+    );
+    expect(totpConfirmResponseSchema.safeParse({ backupCodes, secret: "x" }).success).toBe(false);
   });
 });

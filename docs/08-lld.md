@@ -491,7 +491,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | 10 | Create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with the role's absolute expiry; set the cookie `__Host-bt_session` (name and attributes are constants); insert a successful `login_attempts` row; audit `auth.login`. If the address is new for this Owner, raise `new_address` |
 | 11 | Return the user, permissions, `mustChangePassword`, and for an Owner the pending security notice |
 
-**As built** (`modules/iam`, Part 6b). Steps 2 to 8, 10 and 11 are in `SignInService.signIn`; step 9 comes with the second factor.
+**As built** (`modules/iam`). Steps 2 to 8 are in `SignInService.signIn`, step 9 in `SignInVerifyService.verify`, and steps 10 and 11 in `SessionIssuer.issue`, which both of them end in.
 
 - The request body is checked only for the presence of both values (`loginRequestSchema`). A login that cannot exist and a password that is too long are refused by sign-in itself with `AUTH_INVALID`, like every other refusal; a schema that judged them would answer differently.
 - A refused attempt (step 4) is recorded as an attempt too, with the security event `login_refused`; a failed one as `login_failed`. The event's detail holds the reason: `unknown_login`, `wrong_password`, `inactive`, `temp_password_expired`, `paused` or `too_many_failures`.
@@ -500,6 +500,15 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - `new_address` is raised for an Owner who has signed in before and never from this address; not for the very first sign-in.
 - The attempt and event rows are written without waiting for a standby (06 §7.1); the session, the successful attempt and the audit entry are one ordinary transaction.
 - The session cookie's `Expires` is the session's absolute expiry.
+
+**Step 9 as built.**
+
+- The request body is checked only for the presence of `pendingToken` and `code`. Six digits are treated as an authenticator code; anything else is read as a backup code, in any letter case, with spaces and hyphens ignored.
+- The limits of steps 2 to 5 apply to the second step as well: the address limit (`429`), five failures for the account from the address, and the 3-second delay for an Owner with 30 recent failures. Without them the six digits could be guessed without end.
+- A refusal is recorded like a refusal of the first step: a failed `login_attempts` row and a `login_failed` event whose detail holds the reason, `challenge_invalid` (unknown, expired, used, from another address, or the user is no longer an active Owner with an authenticator), `wrong_code`, or `secret_unreadable` (the stored secret does not open under the current `TOTP_ENCRYPTION_KEY`); `login_refused` with `too_many_failures`. The user is named when the pending token belonged to one.
+- A wrong code does not use the challenge up: the Owner may try again with the same pending token until it expires or the fifth failure.
+- The claim of the code, the consumption of the challenge, the session, the successful attempt and the audit entry are one transaction. When two requests race for one challenge, the loser's transaction is undone, so a backup code it had claimed is not spent.
+- The audit entry `auth.login` of a second step carries `after: { signedInWith: "authenticator" | "backup_code" }`, so the Owner can see when a backup code was used. The code itself is recorded nowhere.
 
 ### 6.2 Session guard (every request)
 
@@ -521,10 +530,20 @@ Downloads (exports, files, invoice data) additionally require `Sec-Fetch-Site: s
 
 | Method | Steps |
 |---|---|
-| `enrol` | Owner only. Generate a 160-bit secret; store it encrypted with `confirmed_at` null (replacing any unconfirmed one); return the secret and the `otpauth://` URI once. When a confirmed authenticator already exists (a new phone), the request must carry `currentPassword` and a current authenticator code or a backup code; the old secret keeps working until the new one is confirmed, and confirmation replaces it and all old backup codes |
+| `enrol` | Owner only (`FORBIDDEN` for staff). Generate a 160-bit secret; store it encrypted with `confirmed_at` null (replacing any unconfirmed one); return the secret and the `otpauth://` URI once. When a confirmed authenticator already exists (a new phone), the request must carry `currentPassword` and a current authenticator code or a backup code; the old secret keeps working until the new one is confirmed, and confirmation replaces it and all old backup codes |
 | `confirm` | Check a code against the stored secret; set `confirmed_at`; generate 10 backup codes (each 10 random characters), store their keyed hashes (key derived from `TOTP_ENCRYPTION_KEY`, not the session secret), return them once; audit `auth.totp_enrolled` |
 | `regenerateBackupCodes` | ⚿. Delete the old set, create a new one, audit |
 | `resetTotp(userId)` | ⚿, `users.manage`, not on oneself. Delete the target's `user_totp` and backup codes and all their sessions; audit `user.totp_reset`; the target must enrol again at next sign-in |
+
+**As built** (`SecondFactorService`, Part 6c: `enrol` for a first enrolment and `confirm`).
+
+- Codes are RFC 6238 with HMAC-SHA-1, 6 digits and a 30-second step, computed with the platform's own cryptography (`services/totp.ts`) and proved against the RFC's published values. The `otpauth://` URI names the issuer "Brother Telecom" and the Owner's login name.
+- The stored secret is nonce (12 bytes), ciphertext and tag (16 bytes). The user's ID is bound in as associated data, so a stored value copied onto another user's row does not open.
+- A backup code is 10 characters from capital letters and digits without `0`, `O`, `1`, `I` and `L`.
+- `confirm` uses up the step of the code that completed enrolment, so the same code cannot then sign in. It confirms only the secret the code was checked against: of two confirmations at the same moment one succeeds and one set of backup codes exists.
+- A wrong code at `confirm`, or a `confirm` with no enrolment started, answers `422 VALIDATION_FAILED` on the field `code`. These are not counted or throttled: the secret being confirmed was just shown to that same session, so guessing its code gains nothing.
+- Both routes are marked for an Owner who has no authenticator yet, and not for a user who must first change the password: the password change comes first.
+- **Not built yet:** replacing a confirmed authenticator and `regenerateBackupCodes` need the password re-entry of §6.2a and come with it; until then `enrol` for an Owner who has a confirmed authenticator answers `FORBIDDEN` and changes nothing. `resetTotp` comes with user management. **Open point for that part:** `user_totp` holds one secret per user, so keeping the old authenticator working until the new one is confirmed needs a place for the pending secret (a column and a migration).
 
 ### 6.2c Owner recovery tool
 

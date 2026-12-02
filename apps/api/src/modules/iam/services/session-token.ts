@@ -23,6 +23,13 @@ const TOKEN_BYTES = 32;
 /** The pepper is at least 32 bytes, written in hex (docs/11-deployment-operations.md §3). */
 const USABLE_PEPPER = /^[0-9a-f]{64,}$/i;
 
+/** The shape of a token, so that nothing else is ever hashed or looked up. */
+const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+
+/** True when a value a client sent can be a token at all. */
+export const isTokenShaped = (value: unknown): value is string =>
+  typeof value === "string" && TOKEN_SHAPE.test(value);
+
 /** A new session token: 256 bits from the system's random source, in URL-safe text. */
 export const newSessionToken = (): string => randomBytes(TOKEN_BYTES).toString("base64url");
 

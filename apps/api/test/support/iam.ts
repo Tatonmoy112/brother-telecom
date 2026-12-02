@@ -1,9 +1,13 @@
 import type { Response } from "supertest";
 
+import { hashBackupCode, newBackupCodes } from "../../src/modules/iam/services/backup-codes.js";
 import type { PasswordHasher } from "../../src/modules/iam/services/password-hasher.js";
+import { sealSecret } from "../../src/modules/iam/services/secret-box.js";
+import { codeAt, newTotpSecret, stepAt } from "../../src/modules/iam/services/totp.js";
 import type { Clock } from "../../src/platform/clock/clock.js";
 import { fixedClock } from "../../src/platform/clock/fixed-clock.js";
 
+import { testEnv } from "./app.js";
 import type { TestApp } from "./app.js";
 import { app as database, newId } from "./database.js";
 
@@ -118,3 +122,58 @@ export const setCookieLine = (response: Response): string => {
   const cookies = header === undefined ? [] : [header].flat();
   return cookies.find((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`)) ?? "";
 };
+
+/** An Owner who has finished enrolment, with what only their phone and their paper would hold. */
+export type EnrolledOwner = TestUser & {
+  readonly secret: Buffer;
+  readonly backupCodes: readonly string[];
+};
+
+/**
+ * An Owner with a confirmed authenticator and ten backup codes, written straight into the database
+ * under the test environment's key. Enrolment through the API has its own tests.
+ */
+export const createEnrolledOwner = async (input: NewUser): Promise<EnrolledOwner> => {
+  const user = await createUser({ ...input, role: "owner" });
+  const key = testEnv()["TOTP_ENCRYPTION_KEY"] ?? "";
+  const secret = newTotpSecret();
+  const backupCodes = newBackupCodes();
+  await database.query(
+    "insert into user_totp (user_id, secret_encrypted, confirmed_at) values ($1, $2, now())",
+    [user.id, sealSecret(key, user.id, secret)],
+  );
+  for (const code of backupCodes) {
+    await database.query("insert into user_backup_codes (user_id, code_hash) values ($1, $2)", [
+      user.id,
+      hashBackupCode(key, code),
+    ]);
+  }
+  return { ...user, secret, backupCodes };
+};
+
+/** The code an authenticator app shows at this moment, or a number of 30-second steps away. */
+export const codeFor = (secret: Buffer, now: Date, stepsAway = 0): string =>
+  codeAt(secret, stepAt(now) + BigInt(stepsAway));
+
+/** The first step of an Owner's sign-in: the pending token the second step needs. */
+export const pendingTokenOf = async (
+  server: TestApp,
+  credentials: Credentials,
+): Promise<string> => {
+  const response = await signIn(server, credentials);
+  const { pendingToken } = response.body as { pendingToken?: string };
+  if (response.status !== 200 || pendingToken === undefined) {
+    throw new Error(`Sign-in did not ask for a code: ${String(response.status)}`);
+  }
+  return pendingToken;
+};
+
+type Verification = { readonly pendingToken: string; readonly code: string; readonly ip: string };
+
+/** The second step of an Owner's sign-in (API-AUTH-10). */
+export const verifyCode = (server: TestApp, input: Verification): Promise<Response> =>
+  server
+    .http()
+    .post("/api/v1/auth/login/verify")
+    .set("X-Forwarded-For", input.ip)
+    .send({ pendingToken: input.pendingToken, code: input.code });

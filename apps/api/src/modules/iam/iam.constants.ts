@@ -31,5 +31,8 @@ export const THROTTLE = {
 /** The pending token of an Owner's second step is valid this long. */
 export const CHALLENGE_LIFETIME_MS = 5 * MINUTE_MS;
 
+/** The name an authenticator app shows above the Owner's login name. */
+export const TOTP_ISSUER = "Brother Telecom";
+
 /** `sessions.last_seen_at` is written at most this often. */
 export const LAST_SEEN_INTERVAL_MS = MINUTE_MS;

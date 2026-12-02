@@ -57,3 +57,51 @@ export const loginResponseSchema = z.union([
 ]);
 
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+/**
+ * The body of `POST /auth/login/verify` (API-AUTH-10): the pending token of the first step, and
+ * the code from the authenticator app or a backup code. Like the first step, the schema checks
+ * only that both are there; a wrong one gets the answer every refused sign-in gets.
+ */
+export const loginVerifyRequestSchema = z.strictObject({
+  pendingToken: z.string().min(1).max(200),
+  code: z.string().min(1).max(64),
+});
+
+export type LoginVerifyRequest = z.infer<typeof loginVerifyRequestSchema>;
+
+/**
+ * The body of `POST /auth/totp/enrol` (API-AUTH-14). Empty for a first enrolment. To replace a
+ * confirmed authenticator both fields are required (SRS FR-AUTH-024).
+ */
+export const totpEnrolRequestSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(128).optional(),
+  code: z.string().min(1).max(64).optional(),
+});
+
+export type TotpEnrolRequest = z.infer<typeof totpEnrolRequestSchema>;
+
+/** What the Owner's authenticator app needs, shown once: the secret, and the same as a QR address. */
+export const totpEnrolResponseSchema = z.strictObject({
+  secret: z.string().min(1),
+  otpauthUri: z.string().min(1),
+});
+
+export type TotpEnrolResponse = z.infer<typeof totpEnrolResponseSchema>;
+
+/** The body of `POST /auth/totp/confirm` (API-AUTH-15): the six digits the app shows. */
+export const totpConfirmRequestSchema = z.strictObject({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/),
+});
+
+export type TotpConfirmRequest = z.infer<typeof totpConfirmRequestSchema>;
+
+/** The ten backup codes, shown once (SRS FR-AUTH-015). */
+export const totpConfirmResponseSchema = z.strictObject({
+  backupCodes: z.array(z.string().min(1)).length(10),
+});
+
+export type TotpConfirmResponse = z.infer<typeof totpConfirmResponseSchema>;

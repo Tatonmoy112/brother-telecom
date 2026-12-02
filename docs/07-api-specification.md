@@ -130,12 +130,12 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-AUTH-07 | `PATCH /users/{id}` | Edit name, role, active, purchase entry ⚿. The body carries `currentPassword` | `users.manage` | | FR-AUTH-006, 007 |
 | API-AUTH-08 | `POST /users/{id}/reset-password` | Set a temporary password ⚿ (expires in 72 hours). The body carries `currentPassword` | `users.manage` | | FR-AUTH-012 |
 | API-AUTH-09 | `POST /users/{id}/release` | Release a staff account paused by throttling ⚿. The body carries `currentPassword` | `users.manage` | | FR-AUTH-012 |
-| API-AUTH-10 | `POST /auth/login/verify` | Owner second step: pending token plus an authenticator or backup code; sets the session cookie | public | | FR-AUTH-014 to 016 |
+| API-AUTH-10 | `POST /auth/login/verify` | Owner second step: `pendingToken` plus `code` (an authenticator or backup code); sets the session cookie and returns the user as API-AUTH-01 does. A code already used answers `409 CODE_ALREADY_USED` | public | | FR-AUTH-014 to 016 |
 | API-AUTH-11 | `POST /auth/step-up` | Re-enter the password; valid 10 minutes for this session | any | | FR-GEN-020 |
 | API-AUTH-12 | `GET /auth/sessions` | The caller's own sessions | any | | FR-AUTH-018 |
 | API-AUTH-13 | `DELETE /auth/sessions` | End all the caller's other sessions ⚿ | any | | FR-AUTH-018 |
-| API-AUTH-14 | `POST /auth/totp/enrol` | Start enrolment: returns the secret and QR data once. Replacing a confirmed authenticator needs `currentPassword` and `code` (authenticator or backup code) in the body | owner | | FR-AUTH-014, 024 |
-| API-AUTH-15 | `POST /auth/totp/confirm` | Complete enrolment with a valid code; returns the 10 backup codes once | owner | | FR-AUTH-014, 015 |
+| API-AUTH-14 | `POST /auth/totp/enrol` | Start enrolment: returns the secret and QR data once (`secret` in base32, `otpauthUri`). Replacing a confirmed authenticator needs `currentPassword` and `code` (authenticator or backup code) in the body | owner | | FR-AUTH-014, 024 |
+| API-AUTH-15 | `POST /auth/totp/confirm` | Complete enrolment with a valid `code`; returns the 10 `backupCodes` once. A wrong code answers `422 VALIDATION_FAILED` on `code` | owner | | FR-AUTH-014, 015 |
 | API-AUTH-16 | `POST /auth/totp/backup-codes` | Regenerate backup codes ⚿ | owner | | FR-AUTH-015 |
 | API-AUTH-17 | `POST /users/{id}/reset-totp` | Clear another Owner's authenticator ⚿. The body carries `currentPassword` | `users.manage` | | FR-AUTH-016 |
 | API-AUTH-18 | `GET /auth/notices` | Security notice for the signed-in Owner | owner | | FR-AUTH-019 |

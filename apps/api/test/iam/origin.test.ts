@@ -106,12 +106,17 @@ describe("the origin check", () => {
       .set("X-Forwarded-For", ip)
       .send({ password: "secret-body-value" });
 
-    // Written just after the answer is sent.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const events = await database.query<{ kind: string; detail: unknown }>(
-      "select kind, detail from security_events where ip = $1::inet",
-      [ip],
-    );
+    // Written just after the answer is sent: looked for until it is there, however busy the machine.
+    const readEvents = () =>
+      database.query<{ kind: string; detail: unknown }>(
+        "select kind, detail from security_events where ip = $1::inet",
+        [ip],
+      );
+    let events = await readEvents();
+    for (let waited = 0; events.rows.length === 0 && waited < 50; waited += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      events = await readEvents();
+    }
     expect(events.rows).toHaveLength(1);
     expect(events.rows[0]?.kind).toBe("forbidden");
     expect(JSON.stringify(events.rows[0])).not.toContain("secret");

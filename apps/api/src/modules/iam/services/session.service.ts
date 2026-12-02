@@ -13,7 +13,7 @@ import type { RequestUser } from "../guards/current-user.decorator.js";
 import { LAST_SEEN_INTERVAL_MS } from "../iam.constants.js";
 import { deleteSession, loadSession, touchSession } from "../repositories/session.repository.js";
 
-import { hashToken, isSessionLive } from "./session-token.js";
+import { hashToken, isSessionLive, isTokenShaped } from "./session-token.js";
 
 /** The signed-in user of a session, and what they must still do before using the application. */
 export type AuthenticatedSession = {
@@ -21,9 +21,6 @@ export type AuthenticatedSession = {
   /** True for an Owner who has not yet confirmed an authenticator. */
   readonly needsSecondFactor: boolean;
 };
-
-/** What a session cookie may hold: the shape of a token, so nothing else is ever hashed or looked up. */
-const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
 @Injectable()
 export class SessionService {
@@ -41,7 +38,7 @@ export class SessionService {
    */
   async authenticate(token: unknown): Promise<AuthenticatedSession | undefined> {
     const pepper = this.config.sessionTokenPepper;
-    if (typeof token !== "string" || !TOKEN_SHAPE.test(token) || pepper === undefined) {
+    if (!isTokenShaped(token) || pepper === undefined) {
       return undefined;
     }
     const tokenHash = hashToken(pepper, token);

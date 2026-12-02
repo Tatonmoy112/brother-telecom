@@ -127,6 +127,21 @@ components:
       properties:
         currentPassword: { type: string, maxLength: 128 }
         code: { type: string, description: A current authenticator code or a backup code. }
+    LoginVerifyRequest:
+      type: object
+      additionalProperties: false
+      required: [pendingToken, code]
+      properties:
+        pendingToken:
+          { type: string, description: The token the first step returned. Valid 5 minutes. }
+        code:
+          { type: string, description: The 6 digits of the authenticator app, or a backup code. }
+    TotpConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, pattern: "^[0-9]{6}$" }
     CurrentUser:
       type: object
       required: [id, name, role, permissions, mustChangePassword]
