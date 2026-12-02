@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { currentRequest, findRequest, runInRequest } from "./request-context.js";
+import {
+  currentRequest,
+  findRequest,
+  findRequestActor,
+  runInRequest,
+  setRequestActor,
+} from "./request-context.js";
 
 const first = { requestId: "first-request", ip: "203.0.113.1" };
 const second = { requestId: "second-request", ip: "203.0.113.2" };
@@ -73,6 +79,65 @@ describe("the request context", () => {
   it("cannot be changed by the code that reads it", () => {
     runInRequest(first, () => {
       expect(Object.isFrozen(currentRequest())).toBe(true);
+    });
+  });
+
+  describe("the signed-in user", () => {
+    it("is unknown until the session guard names them", () => {
+      runInRequest(first, () => {
+        expect(findRequestActor()).toBeUndefined();
+      });
+      expect(findRequestActor()).toBeUndefined();
+    });
+
+    it("is known to everything that runs later in the same request", async () => {
+      const seen = await runInRequest(first, async () => {
+        setRequestActor("user-1");
+        await tick();
+        return findRequestActor();
+      });
+
+      expect(seen).toBe("user-1");
+    });
+
+    it("is not visible to another request running at the same time", async () => {
+      const one = runInRequest(first, async () => {
+        setRequestActor("user-1");
+        await tick();
+        await tick();
+        return findRequestActor();
+      });
+      const two = runInRequest(second, async () => {
+        await tick();
+        return findRequestActor();
+      });
+
+      expect(await Promise.all([one, two])).toEqual(["user-1", undefined]);
+    });
+
+    it("cannot be named outside a request", () => {
+      expect(() => {
+        setRequestActor("user-1");
+      }).toThrow(/outside a request/);
+    });
+
+    it("cannot be changed once named: one request serves one user", () => {
+      runInRequest(first, () => {
+        setRequestActor("user-1");
+
+        expect(() => {
+          setRequestActor("user-2");
+        }).toThrow(/already/);
+        expect(findRequestActor()).toBe("user-1");
+      });
+    });
+
+    it("leaves the request's ID and address untouched", () => {
+      runInRequest(first, () => {
+        setRequestActor("user-1");
+
+        expect(currentRequest()).toEqual(first);
+      });
     });
   });
 });

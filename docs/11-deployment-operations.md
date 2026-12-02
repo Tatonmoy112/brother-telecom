@@ -137,7 +137,7 @@ flowchart LR
 | Build | `web` and `api` images, tagged with the commit hash, pushed to the registry | Build fails |
 | Deploy | Section 6 | Migration or smoke test fails |
 
-Migrations run as a separate release step with `DATABASE_MIGRATION_URL`, before the new containers start. The application never changes the schema at start-up.
+Migrations run as a separate release step with `DATABASE_MIGRATION_URL`, before the new containers start. The application never changes the schema at start-up. The step is `node dist/migrate.js` from the API image (`pnpm --filter @bt/api migrate` in the repository), with the committed `drizzle/` folder beside `dist/`. It reads only `DATABASE_MIGRATION_URL` and never falls back to the application's address. All pending migrations run in one transaction: either all are applied or the database is left as it was. It prints one JSON line with the number applied and exits with code 0, or with code 1 on any failure, without printing the address or the password. Running it again applies nothing. The tests' own database is built by the same function.
 
 ### 4.1 How a release reaches the server (SEC-19)
 

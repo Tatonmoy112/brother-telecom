@@ -1,4 +1,5 @@
-// Builds the API into one file, apps/api/dist/main.js, which Node.js runs directly.
+// Builds the API into apps/api/dist: main.js, the server, and migrate.js, the release step that
+// applies migrations. Node.js runs each directly.
 //
 // Third-party packages stay outside the file and are loaded from node_modules at run time. The
 // workspace's own packages (@bt/domain, @bt/contracts) are TypeScript sources, so they are compiled
@@ -30,8 +31,8 @@ const externalPackages = {
 };
 
 await build({
-  entryPoints: [fromRoot("apps/api/src/main.ts")],
-  outfile: fromRoot("apps/api/dist/main.js"),
+  entryPoints: [fromRoot("apps/api/src/main.ts"), fromRoot("apps/api/src/migrate.ts")],
+  outdir: fromRoot("apps/api/dist"),
   tsconfig: fromRoot("apps/api/tsconfig.json"),
   bundle: true,
   platform: "node",

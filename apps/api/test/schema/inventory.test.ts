@@ -299,15 +299,20 @@ describe("device_events: the life cycle as a database check (document 06 §4.5, 
     );
     const forbidden = everyMove.filter((move) => !allowed.has(key(move)));
 
-    for (const move of forbidden) {
-      await expect(record(device, user, move), key(move)).rejects.toMatchObject({
-        code: CHECK,
-        constraint: "device_events_move_ck",
-      });
+    // Several hundred statements: sent a few at a time, so the test stays quick on a busy server.
+    for (let start = 0; start < forbidden.length; start += 12) {
+      await Promise.all(
+        forbidden.slice(start, start + 12).map((move) =>
+          expect(record(device, user, move), key(move)).rejects.toMatchObject({
+            code: CHECK,
+            constraint: "device_events_move_ck",
+          }),
+        ),
+      );
     }
     expect(forbidden).toHaveLength(everyMove.length - allowed.size);
     expect(everyMove).toHaveLength(DEVICE_EVENT_TYPES.length * 7 * DEVICE_STATUSES.length);
-  });
+  }, 90_000);
 
   it("refuses an event type that does not exist", async () => {
     const { device, user } = await insertPurchasedDevice();

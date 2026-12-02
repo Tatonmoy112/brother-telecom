@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import type { DynamicModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 
+import { AuditModule } from "./modules/audit/audit.module.js";
 import { ClockModule } from "./platform/clock/clock.module.js";
 import type { Config } from "./platform/config/config.js";
 import { ConfigModule } from "./platform/config/config.module.js";
@@ -19,7 +20,14 @@ export class AppModule {
   static forRoot(config: Config): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(config), LoggingModule, ClockModule, DbModule, HealthModule],
+      imports: [
+        ConfigModule.forRoot(config),
+        LoggingModule,
+        ClockModule,
+        DbModule,
+        HealthModule,
+        AuditModule,
+      ],
       // The one exception filter, for every route of every module.
       providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
     };

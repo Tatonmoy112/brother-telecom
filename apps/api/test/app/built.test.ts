@@ -4,10 +4,13 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { beforeAll, describe, expect, it } from "vitest";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { testEnv } from "../support/app.js";
 import { pause } from "../support/platform.js";
+import type { PreparedDatabase } from "../support/test-database.js";
+import { createPreparedDatabase } from "../support/test-database.js";
 
 // The program as it will run in production: the one built file, started by Node.js with nothing but
 // environment variables. Everything else is tested inside the test process; this proves that the
@@ -15,6 +18,7 @@ import { pause } from "../support/platform.js";
 
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const builtFile = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
+const migrateFile = fileURLToPath(new URL("../../dist/migrate.js", import.meta.url));
 
 const freePort = async (): Promise<number> => {
   const probe = createServer();
@@ -34,10 +38,10 @@ type Running = {
   readonly exited: Promise<number | null>;
 };
 
-const start = (env: Record<string, string>): Running => {
+const start = (env: Record<string, string>, file = builtFile): Running => {
   // Only what the program is documented to need: nothing is inherited from the test's environment
   // except what the operating system requires to start a process.
-  const child = spawn(process.execPath, [builtFile], {
+  const child = spawn(process.execPath, [file], {
     env: { PATH: process.env["PATH"], SystemRoot: process.env["SystemRoot"], ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -65,17 +69,18 @@ const waitUntilLive = async (port: number, running: Running): Promise<void> => {
   throw new Error(`the program did not answer in time:\n${running.output()}`);
 };
 
-describe("the built program", () => {
-  beforeAll(() => {
-    const build = spawnSync(process.execPath, ["tools/build-api.mjs"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-    });
-    if (build.status !== 0) {
-      throw new Error(`the build failed:\n${build.stdout}\n${build.stderr}`);
-    }
-  }, 120_000);
+// Both built files are made once, before either group of tests.
+beforeAll(() => {
+  const build = spawnSync(process.execPath, ["tools/build-api.mjs"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (build.status !== 0) {
+    throw new Error(`the build failed:\n${build.stdout}\n${build.stderr}`);
+  }
+}, 120_000);
 
+describe("the built program", () => {
   it("starts from environment variables alone and reports its health", async () => {
     const port = await freePort();
     const running = start(testEnv({ PORT: String(port), LOG_LEVEL: "info" }));
@@ -164,4 +169,136 @@ describe("the built program", () => {
     },
     60_000,
   );
+});
+
+// The release step (docs/11-deployment-operations.md §6): migrate first, as the schema owner, and
+// start the new containers afterwards.
+describe("the migrate command", () => {
+  const databases: PreparedDatabase[] = [];
+  const freshDatabase = async (): Promise<PreparedDatabase> => {
+    const database = await createPreparedDatabase();
+    databases.push(database);
+    return database;
+  };
+
+  afterAll(async () => {
+    await Promise.all(databases.map((database) => database.drop()));
+  });
+
+  const migrate = async (
+    env: Record<string, string>,
+  ): Promise<{ code: number | null; output: string }> => {
+    const running = start(env, migrateFile);
+    const code = await running.exited;
+    return { code, output: running.output() };
+  };
+
+  const tableCount = async (connectionString: string): Promise<number> => {
+    const client = new pg.Client({ connectionString });
+    await client.connect();
+    try {
+      const result = await client.query<{ count: number }>(
+        "select count(*)::int as count from pg_tables where schemaname = 'public'",
+      );
+      return result.rows[0]?.count ?? -1;
+    } finally {
+      await client.end();
+    }
+  };
+
+  it("builds the whole schema on an empty database, after which the API is ready", async () => {
+    const database = await freshDatabase();
+
+    const first = await migrate({ DATABASE_MIGRATION_URL: database.migratorUrl });
+
+    expect(first.output).toContain('"msg":"migrated"');
+    expect(first.code).toBe(0);
+    expect(JSON.parse(first.output.trim().split("\n").at(-1) ?? "{}")).toMatchObject({
+      applied: 6,
+      total: 6,
+    });
+    // The 37 tables and the migration journal.
+    expect(await tableCount(database.migratorUrl)).toBe(38);
+
+    const port = await freePort();
+    const api = start(testEnv({ PORT: String(port), DATABASE_URL: database.appUrl }));
+    try {
+      await waitUntilLive(port, api);
+      const ready = await fetch(`http://127.0.0.1:${String(port)}/api/health/ready`);
+      expect(await ready.text()).toBe("ok");
+    } finally {
+      api.child.kill();
+      await api.exited;
+    }
+  }, 90_000);
+
+  it("applies nothing the second time", async () => {
+    const database = await freshDatabase();
+    await migrate({ DATABASE_MIGRATION_URL: database.migratorUrl });
+
+    const second = await migrate({ DATABASE_MIGRATION_URL: database.migratorUrl });
+
+    expect(second.code).toBe(0);
+    expect(JSON.parse(second.output.trim().split("\n").at(-1) ?? "{}")).toMatchObject({
+      applied: 0,
+      total: 6,
+    });
+  }, 60_000);
+
+  it("fails without the address of the schema owner, naming the variable", async () => {
+    const result = await migrate({});
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("DATABASE_MIGRATION_URL");
+  }, 30_000);
+
+  it("does not fall back to the application's address", async () => {
+    const database = await freshDatabase();
+
+    const result = await migrate({ DATABASE_URL: database.migratorUrl });
+
+    expect(result.code).toBe(1);
+    expect(await tableCount(database.migratorUrl)).toBe(0);
+  }, 30_000);
+
+  it("fails with a wrong password and prints neither the password nor the address", async () => {
+    const database = await freshDatabase();
+    const wrong = new URL(database.migratorUrl);
+    wrong.password = "wrong-password-xyz";
+
+    const result = await migrate({ DATABASE_MIGRATION_URL: wrong.toString() });
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('"msg":"migration failed"');
+    expect(result.output).not.toContain("wrong-password-xyz");
+    expect(result.output).not.toContain(wrong.host);
+    expect(await tableCount(database.migratorUrl)).toBe(0);
+  }, 30_000);
+
+  it("fails when the server cannot be reached, without printing where it looked", async () => {
+    const result = await migrate({
+      DATABASE_MIGRATION_URL: "postgres://bt_migrator:invented-secret@127.0.0.1:1/brother_telecom",
+    });
+
+    expect(result.code).toBe(1);
+    expect(result.output).not.toContain("invented-secret");
+    expect(result.output).not.toContain("127.0.0.1");
+  }, 30_000);
+
+  it("fails as the application role, which may not change the schema, and leaves nothing behind", async () => {
+    const database = await freshDatabase();
+
+    const result = await migrate({ DATABASE_MIGRATION_URL: database.appUrl });
+
+    expect(result.code).toBe(1);
+    expect(await tableCount(database.migratorUrl)).toBe(0);
+  }, 30_000);
+
+  it("refuses an address that is not a PostgreSQL address, without repeating it", async () => {
+    const result = await migrate({ DATABASE_MIGRATION_URL: "mysql://root:hunter2secret@db/shop" });
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("DATABASE_MIGRATION_URL");
+    expect(result.output).not.toContain("hunter2secret");
+  }, 30_000);
 });

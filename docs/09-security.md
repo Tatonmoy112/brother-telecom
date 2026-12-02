@@ -446,6 +446,8 @@ There are two stores, because they have different lifetimes.
 
 **`security_events`: kept 90 days, for things that may come from anyone (SEC-17).** Failed sign-ins, refused attempts, paused accounts, `403` refusals on mutations, policy-violation reports. A failed sign-in stores the login name **only when it matches an existing account**; otherwise it stores only the address and the time, because people sometimes type their password into the login box. Nothing an unauthenticated caller does creates a permanent row.
 
+**What an entry may never hold.** A service leaves passwords, hashes, secrets, tokens and codes out of `before` and `after`. Behind that rule the audit writer refuses any entry in which a key, at any depth, names one (`password`, `passwordHash`, `totp_secret`, `sessionToken`, `backupCodes` and the like): the command fails and nothing is written, so a mistake is found in testing instead of being stored for ever in a table that cannot be edited.
+
 Each audit entry records: timestamp (set by the database, UTC, displayed in Asia/Dhaka), actor, action, entity type and ID, human reference (for example the invoice number), reason, before and after JSON, request ID and IP address.
 
 ### How far immutability goes (SEC-09)

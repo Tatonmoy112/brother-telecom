@@ -9,6 +9,11 @@ export { allocate } from "./money/allocate.js";
 
 export { isValidImei } from "./identifiers/imei.js";
 export { isValidMobile, normalizeMobile } from "./identifiers/mobile.js";
+export {
+  DOCUMENT_CODE_PREFIXES,
+  type DocumentCodeKind,
+  formatDocumentCode,
+} from "./identifiers/document-code.js";
 
 export {
   addDays,

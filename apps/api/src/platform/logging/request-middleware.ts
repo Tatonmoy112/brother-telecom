@@ -1,6 +1,8 @@
+import { AsyncResource } from "node:async_hooks";
+
 import type { NextFunction, Request, Response } from "express";
 
-import { runInRequest } from "../context/request-context.js";
+import { findRequestActor, runInRequest } from "../context/request-context.js";
 
 import type { Logger } from "./logger.js";
 import { requestIdFrom } from "./request-id.js";
@@ -39,8 +41,9 @@ export const requestMiddleware =
     const startedAt = performance.now();
     response.setHeader("X-Request-Id", requestId);
 
-    response.once("close", () => {
+    const writeLine = (): void => {
       const route = routeOf(request);
+      const userId = findRequestActor();
       const code: unknown = response.locals[ERROR_CODE_LOCAL];
       logger[levelFor(response.statusCode, route)](
         {
@@ -49,14 +52,20 @@ export const requestMiddleware =
           route,
           status: response.statusCode,
           durationMs: Math.round(performance.now() - startedAt),
+          ...(userId === undefined ? {} : { userId }),
           ...(typeof code === "string" ? { code } : {}),
           // The client went away before the response was complete.
           ...(response.writableFinished ? {} : { aborted: true }),
         },
         "request",
       );
-    });
+    };
 
     // `request.ip` is the address the one trusted proxy reported (docs/09-security.md §2.5).
-    runInRequest({ requestId, ip: request.ip ?? "" }, next);
+    runInRequest({ requestId, ip: request.ip ?? "" }, () => {
+      // Bound to this request, so that the line can name the user the session guard found: the
+      // "close" event itself is raised from outside the request's context.
+      response.once("close", AsyncResource.bind(writeLine));
+      next();
+    });
   };
