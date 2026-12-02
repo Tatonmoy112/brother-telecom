@@ -9,6 +9,7 @@ import { ConfigModule } from "./platform/config/config.module.js";
 import { DbModule } from "./platform/db/db.module.js";
 import { ProblemFilter } from "./platform/errors/problem.filter.js";
 import { HealthModule } from "./platform/health/health.module.js";
+import { IdempotencyModule } from "./platform/idempotency/idempotency.module.js";
 import { LoggingModule } from "./platform/logging/logging.module.js";
 
 /**
@@ -26,6 +27,7 @@ export class AppModule {
         ClockModule,
         DbModule,
         HealthModule,
+        IdempotencyModule,
         AuditModule,
       ],
       // The one exception filter, for every route of every module.

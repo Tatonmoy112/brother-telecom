@@ -64,10 +64,10 @@ sequenceDiagram
 | Same key, same body | The stored response is returned; nothing new is created |
 | Same key, different body | `422 IDEMPOTENCY_CONFLICT` |
 | Key missing | `400 IDEMPOTENCY_KEY_REQUIRED` |
-| Same key sent twice at the same moment | One command runs. The other waits for it and returns the same response |
+| Same key sent twice at the same moment | One command runs. The other waits for it and returns the same response. The wait is a database lock wait and ends after 5 seconds (document 06 §7.1): a duplicate of a command that takes longer, such as a large import, is answered `409 BUSY`, and sent again once the first has finished it receives the stored response. At most 3 requests of one user wait on one key; a further one is answered `429 RATE_LIMITED` |
 | Same key value used by another user | Treated as a different key; keys belong to the user who sent them |
 
-Only successful outcomes are stored. A request that failed validation can be corrected and sent again with the same key.
+Only successful outcomes are stored. A request that failed validation can be corrected and sent again with the same key. "The same body" means the same content: the order of a JSON object's properties and of the query parameters does not matter, the order of a list does. A request for another record's address under a used key is a different request (`IDEMPOTENCY_CONFLICT`).
 
 ### 1.3 Editing master data
 
