@@ -106,7 +106,7 @@ Each row lists the work for the API (`apps/api`), the web app (`apps/web`) and t
 2. **Done 2026-12-01.** Start the local database (`pnpm services:up`) on a fresh volume and confirm the init script: three roles, two extensions, the role defaults (`SHOW lock_timeout` as `bt_app` returns `5s`), the `C.UTF-8` locale.
 3. **Done 2026-12-01: six migrations, 37 tables, 5 views, 11 sequences.** Write the baseline migration from document 06: all 37 tables, the sequences, every named constraint and index, the triggers, the views, the grants.
 4. **Done 2026-12-01: 612 database tests.** Write and pass the schema test TC-DB-01 and the grants test TC-AUD-06 against it. Where PostgreSQL or Drizzle Kit disagrees with document 06, the document is corrected in the same pull request; each difference is recorded in document 06 at the rule it changed.
-5. Only then: the API skeleton and the rest of this milestone.
+5. Only then: the API skeleton and the rest of this milestone. **Part done 2026-12-02:** configuration, the clock, the error mapping, the connection pool and the `transaction` and `snapshot` helpers, with their tests on the real database (TC-DB-13, and the helper's share of TC-DB-06, TC-DB-11 and TC-DB-15). Next: the NestJS application around them, then idempotency, numbering, audit and the job runner.
 
 Needed from the owner before step 1 can finish: branch protection on `v2` (O-11). Before staging can be built: the hosting and database providers and the account holders (O-01, O-02, O-10).
 

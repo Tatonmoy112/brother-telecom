@@ -61,12 +61,12 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `API_INTERNAL_URL` | web | No | Address of the API inside the Docker network |
 | `PORT` | web, api | No | Listening port |
 | `TZ` | web, api | No | `Asia/Dhaka` |
-| `DATABASE_URL` | api | Yes | Application database account (no rights to change or delete audit rows) |
+| `DATABASE_URL` | api, worker | Yes | Application database account (no rights to change or delete audit rows) |
 | `DATABASE_MIGRATION_URL` | release step | Yes | Schema-owner account, used only by migrations |
 | `DATABASE_POOL_MAX` | api, worker | No | Connection pool size: 10 for the API, 3 for the worker. Together they must stay under half the cluster's connection limit (document 06 §7.1) |
 | `SESSION_TOKEN_PEPPER` | api | Yes | Key for the stored session-token HMAC (at least 32 random bytes). Changing it signs every user out |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | api | No | File storage location |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api | Yes | File storage credentials |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | api, worker | No | File storage location |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api, worker | Yes | File storage credentials |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET` | worker | No | Backup location |
 | `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | worker | Yes | Backup credentials limited to adding objects (no read, list or delete) |
 | `BACKUP_PUBLIC_KEY` | worker | No | Public key the dumps are encrypted to. The private key is **never on the server**: the client and the developer each hold a copy offline |
@@ -77,6 +77,17 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `ALERT_WEBHOOK_URL` | worker | Yes | Where job failures are posted |
 | `RELEASE_VERSION` | web, api | No | Git commit of the image, shown in logs only. The health endpoints return no version |
 | `INITIAL_OWNER_LOGIN`, `INITIAL_OWNER_PASSWORD` | release step, first deploy only | Yes | Creates the first Owner account; removed afterwards |
+
+**What the start-up check requires** (`platform/config`; the worker runs the same check):
+
+| Variables | Required |
+|---|---|
+| `NODE_ENV` (`development`, `test` or `production`), `APP_MODE`, `APP_BASE_URL`, `PORT`, `DATABASE_URL`, the five `S3_*` | Always. The worker needs file storage for the import-file removal job |
+| `SESSION_TOKEN_PEPPER`, `TOTP_ENCRYPTION_KEY` | When `APP_MODE` is `api` |
+| The five `BACKUP_*`, `ALERT_WEBHOOK_URL` | For the worker in production. Elsewhere the backup variables are either all set or all absent |
+| `DATABASE_POOL_MAX`, `LOG_LEVEL`, `RELEASE_VERSION`, `IDEMPOTENCY_RETENTION_DAYS`, `ERROR_TRACKING_DSN` | Never; the defaults are 10 for the API and 3 for the worker, `info`, `unknown`, 30, and none |
+
+`APP_BASE_URL` is an origin with no path, and must be `https` in production. A variable left empty counts as absent. Every fault is reported in one message that names the variables and never prints a value.
 
 ### 3.1 Database set-up
 

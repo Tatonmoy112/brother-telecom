@@ -35,7 +35,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 | Service | Method | Behaviour |
 |---|---|---|
-| `Db` | `transaction(fn)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error; retries up to 3 times on deadlock or serialisation failure. Idempotent commands use `Idempotency.run` instead, which wraps this. On a lost connection, a server shutdown (`57P01`) or a read-only node (`25006`) the connection is destroyed; the command is retried once only when it carries an idempotency key, otherwise the request ends with `503` (document 06 §7.1). A timeout is never retried |
+| `Db` | `transaction(fn, options?)` | Runs `fn(tx)` in a `READ COMMITTED` transaction; rolls back on any thrown error and passes that error on unchanged; retries up to 3 times on deadlock or serialisation failure (four attempts in all, so `fn` must be safe to run again). `options.timeouts` is `'import'` or `'job'`, the longer limits of document 06 §7.1; `options.relaxedDurability` is for the writes whose loss costs nothing. While the connection is lent out the helper listens for errors on it, because the server can end it at any moment and an unheard error would stop the process. Idempotent commands use `Idempotency.run` instead, which wraps this. On a lost connection, a server shutdown (`57P01`) or a read-only node (`25006`) the connection is destroyed; the command is retried once only when it carries an idempotency key, otherwise the request ends with `503` (document 06 §7.1). A timeout is never retried |
 | `Db` | connection `options` | Every connection the pool opens carries the session settings of document 06 §7.1 (`lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout`, `transaction_timeout`, `timezone`), defined once as constants beside the pool |
 | `Db` | `snapshot(fn)` | Runs `fn(tx)` in one `REPEATABLE READ, READ ONLY` transaction with the longer read timeout. At most 3 run at once; a further one waits up to 10 seconds, then `503`, so reports can never take the connections commands need. Used by the Dashboard, reports and exports, whose statements must agree with each other |
 | `Clock` | `now()`, `today()` | Instant, and business date in Asia/Dhaka. A command reads `today()` once, at its start, and passes that date to every step |
@@ -71,18 +71,19 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 ### 1.5 Error mapping
 
-One exception filter converts errors to the problem format.
+One exception filter converts errors to the problem format. The conversion itself is a pure function, `toProblem(error, requestId)` in `platform/errors`, which also says how to log the error and whether to alert; the body is built from the catalogue alone, so nothing of the original error can reach a response.
 
 | Source | Result |
 |---|---|
 | `DomainError(code, path)` | Status and message from SRS §15 |
-| Zod validation failure | `422 VALIDATION_FAILED` with one entry per field |
+| Zod validation failure | `422 VALIDATION_FAILED` with one entry per field. An entry carries the error code its schema names (for example `IMEI_INVALID`), otherwise `VALIDATION_FAILED`; the schema library's own wording is never sent |
 | PostgreSQL unique violation (`23505`) | Mapped by constraint name, table below. A name not in the table is `500` and an alert |
 | PostgreSQL check or foreign-key violation (`23514`, `23503`) | `500` and an alert: a rule reached the database without being caught by the service, which is a defect |
 | Deadlock or serialisation failure | The transaction is retried up to 3 times, then `409` |
 | Lock wait timed out (`55P03`) | `409 BUSY`: another user is changing the same record; the screen offers "Try again" |
 | Statement, idle-transaction or transaction timed out (`57014`, `25P03`, `25P04`) | `503` and an alert. Never retried, although the last two also close the connection |
 | Connection lost, shutdown or read-only node | Retried once for a keyed command, otherwise `503` (§1.2) |
+| The pool gives no connection within 5 seconds | `503` and an alert: every connection is busy |
 | Anything else | `500` with the request ID; details only in logs |
 
 Unique constraints and their error codes. The names are those of document 06 and are asserted by the schema test (TC-DB-01).
