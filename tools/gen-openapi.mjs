@@ -74,6 +74,8 @@ const bodies = {
 const responses = {
   "API-AUTH-01": "CurrentUser",
   "API-AUTH-03": "CurrentUser",
+  "API-AUTH-06": "ManagedUser",
+  "API-AUTH-07": "ManagedUser",
   "API-SAL-02": "SalePreview",
   "API-RET-03": "ExchangeSettlement",
   "API-RET-04": "ExchangeSettlement",

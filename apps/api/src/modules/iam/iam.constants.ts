@@ -31,6 +31,9 @@ export const THROTTLE = {
 /** The pending token of an Owner's second step is valid this long. */
 export const CHALLENGE_LIFETIME_MS = 5 * MINUTE_MS;
 
+/** A password someone else has seen is temporary: it must be changed within this time (09 §2.2). */
+export const TEMPORARY_PASSWORD_MS = 72 * 3_600_000;
+
 /** A password entered again is good for this long, in that session (docs/09-security.md §2.6). */
 export const STEP_UP_WINDOW_MS = 10 * MINUTE_MS;
 

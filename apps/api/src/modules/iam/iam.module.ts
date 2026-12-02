@@ -8,6 +8,7 @@ import { AuditModule } from "../audit/audit.module.js";
 import { AuthController } from "./controllers/auth.controller.js";
 import { SessionsController } from "./controllers/sessions.controller.js";
 import { TotpController } from "./controllers/totp.controller.js";
+import { UsersController } from "./controllers/users.controller.js";
 import { PermissionGuard } from "./guards/permission.guard.js";
 import { SessionGuard } from "./guards/session.guard.js";
 import { StepUpGuard } from "./guards/step-up.guard.js";
@@ -22,6 +23,8 @@ import { SessionIssuer } from "./services/session-issuer.service.js";
 import { SessionService } from "./services/session.service.js";
 import { SignInVerifyService } from "./services/sign-in-verify.service.js";
 import { SignInService } from "./services/sign-in.service.js";
+import { UserCredentialsService } from "./services/user-credentials.service.js";
+import { UsersService } from "./services/users.service.js";
 
 /**
  * Access: sign-in, sessions and the guard every request passes (docs/08-lld.md §6). Importing this
@@ -30,7 +33,7 @@ import { SignInService } from "./services/sign-in.service.js";
  */
 @Module({
   imports: [AuditModule, DiscoveryModule],
-  controllers: [AuthController, TotpController, SessionsController],
+  controllers: [AuthController, TotpController, SessionsController, UsersController],
   providers: [
     { provide: PASSWORD_HASHER, useFactory: () => createPasswordHasher() },
     { provide: SIGN_IN_DELAY, useValue: (ms: number): Promise<void> => sleep(ms) },
@@ -42,6 +45,8 @@ import { SignInService } from "./services/sign-in.service.js";
     PasswordReentry,
     PasswordService,
     OwnSessionsService,
+    UsersService,
+    UserCredentialsService,
     RouteDeclarationsCheck,
     // The three guards run in this order for every request: who is it, may they, and was the
     // password entered recently enough (docs/09-security.md §3.5).

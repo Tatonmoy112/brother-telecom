@@ -9,6 +9,7 @@ import type { IdGenerator } from "../../platform/db/id-generator.js";
 import { users } from "../../platform/db/schema/index.js";
 import type { AuditService } from "../audit/services/audit.service.js";
 
+import { TEMPORARY_PASSWORD_MS } from "./iam.constants.js";
 import { findShopName } from "./repositories/password.repository.js";
 import { isCommonPassword } from "./services/common-passwords.js";
 import type { PasswordHasher } from "./services/password-hasher.js";
@@ -45,9 +46,6 @@ type Parts = {
 };
 
 type Input = { readonly login: string; readonly password: string };
-
-/** A password someone else has seen is temporary: it must be changed within this time. */
-const TEMPORARY_PASSWORD_MS = 72 * 3_600_000;
 
 /** Creates the first Owner and returns the new user's ID. Throws `BootstrapRefused` otherwise. */
 export const bootstrapOwner = async (parts: Parts, input: Input): Promise<{ id: string }> => {

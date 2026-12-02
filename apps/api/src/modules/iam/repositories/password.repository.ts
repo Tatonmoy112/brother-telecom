@@ -27,6 +27,7 @@ type Replacement = {
   /** The hash the current password was checked against: a password changed meanwhile is kept. */
   readonly oldHash: string;
   readonly newHash: string;
+  readonly now: Date;
 };
 
 /**
@@ -36,7 +37,12 @@ type Replacement = {
 export const replaceOwnPassword = async (tx: Tx, input: Replacement): Promise<boolean> => {
   const changed = await tx
     .update(users)
-    .set({ passwordHash: input.newHash, mustChangePassword: false, tempPasswordExpiresAt: null })
+    .set({
+      passwordHash: input.newHash,
+      mustChangePassword: false,
+      tempPasswordExpiresAt: null,
+      passwordChangedAt: input.now,
+    })
     .where(and(eq(users.id, input.userId), eq(users.passwordHash, input.oldHash)))
     .returning({ id: users.id });
   return changed.length === 1;

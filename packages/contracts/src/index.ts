@@ -70,3 +70,20 @@ export {
   type TotpEnrolResponse,
   totpEnrolResponseSchema,
 } from "./auth/auth.schema.js";
+
+export {
+  type ManagedUser,
+  managedUserSchema,
+  type PasswordConfirmRequest,
+  passwordConfirmRequestSchema,
+  type ResetPasswordRequest,
+  resetPasswordRequestSchema,
+  type UserCreateRequest,
+  userCreateRequestSchema,
+  type UserListQuery,
+  userListQuerySchema,
+  type UserListResponse,
+  userListResponseSchema,
+  type UserUpdateRequest,
+  userUpdateRequestSchema,
+} from "./users/users.schema.js";

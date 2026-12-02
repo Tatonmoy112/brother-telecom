@@ -103,7 +103,7 @@ paths:
   "/users":
     get:
       operationId: api_auth_05
-      summary: "List users"
+      summary: "List users. q searches the name and the login name; sort is name or login. Each item: id, name, login, role, isActive, allowPurchaseEntry, mustChangePassword, isPaused, hasSecondFactor, lastLoginAt, version"
       tags: ["Access"]
       x-api-id: API-AUTH-05
       x-permission: "users.manage"
@@ -123,12 +123,12 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: api_auth_06
-      summary: "Create a user. The body carries currentPassword on every call (FR-AUTH-023)"
+      summary: "Create a user: name, login, role, temporaryPassword, allowPurchaseEntry, isActive. The body carries currentPassword on every call (FR-AUTH-023). The password is temporary: it must be changed at first sign-in and expires in 72 hours. Returns 201 with the user"
       tags: ["Access"]
       x-api-id: API-AUTH-06
       x-permission: "users.manage"
       x-step-up: true
-      x-requirements: "FR-AUTH-006"
+      x-requirements: "FR-AUTH-006, 011"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -141,7 +141,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/ManagedUser" }
         default:
           $ref: "#/components/responses/Problem"
   "/users/{id}":
@@ -152,12 +152,12 @@ paths:
         schema: { type: string, format: uuid }
     patch:
       operationId: api_auth_07
-      summary: "Edit name, role, active, purchase entry. The body carries currentPassword"
+      summary: "Edit name, role, active, purchase entry, with If-Match (the version from the list). The body carries currentPassword. LAST_OWNER when no active Owner would remain. A change of role, active or purchase entry ends the user's sessions. Returns the user. The login name cannot be changed"
       tags: ["Access"]
       x-api-id: API-AUTH-07
       x-permission: "users.manage"
       x-step-up: true
-      x-requirements: "FR-AUTH-006, 007"
+      x-requirements: "FR-AUTH-003, 006, 007"
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -170,7 +170,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/ManagedUser" }
         default:
           $ref: "#/components/responses/Problem"
   "/users/{id}/reset-password":
@@ -181,12 +181,12 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_08
-      summary: "Set a temporary password (expires in 72 hours). The body carries currentPassword"
+      summary: "Set a temporaryPassword (expires in 72 hours, must be changed at sign-in). The body carries currentPassword. Ends the user's sessions. Not on oneself. Answers 204"
       tags: ["Access"]
       x-api-id: API-AUTH-08
       x-permission: "users.manage"
       x-step-up: true
-      x-requirements: "FR-AUTH-012"
+      x-requirements: "FR-AUTH-006, 011, 023"
       requestBody:
         required: true
         content:
@@ -208,7 +208,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_09
-      summary: "Release a staff account paused by throttling. The body carries currentPassword"
+      summary: "Release a staff account paused by throttling. The body carries currentPassword. Answers 204, also when the account was not paused"
       tags: ["Access"]
       x-api-id: API-AUTH-09
       x-permission: "users.manage"
@@ -369,7 +369,7 @@ paths:
         schema: { type: string, format: uuid }
     post:
       operationId: api_auth_17
-      summary: "Clear another Owner's authenticator. The body carries currentPassword"
+      summary: "Clear another Owner's authenticator and backup codes. The body carries currentPassword. Ends that Owner's sessions. Not on oneself, and only for an Owner. Answers 204"
       tags: ["Access"]
       x-api-id: API-AUTH-17
       x-permission: "users.manage"
@@ -2542,23 +2542,56 @@ components:
         role: { type: string, enum: [owner, staff] }
         permissions: { type: array, items: { type: string } }
         mustChangePassword: { type: boolean }
+    ManagedUser:
+      description: A user as the Users screen shows them. Nothing here can be used to sign in.
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          name,
+          login,
+          role,
+          isActive,
+          allowPurchaseEntry,
+          mustChangePassword,
+          isPaused,
+          hasSecondFactor,
+          lastLoginAt,
+          version,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        login: { type: string }
+        role: { type: string, enum: [owner, staff] }
+        isActive: { type: boolean }
+        allowPurchaseEntry: { type: boolean }
+        mustChangePassword: { type: boolean }
+        isPaused: { type: boolean }
+        hasSecondFactor: { type: boolean }
+        lastLoginAt: { type: [string, "null"], format: date-time }
+        version: { type: integer, minimum: 1 }
     UserCreate:
       type: object
+      additionalProperties: false
       required: [name, login, role, temporaryPassword, currentPassword]
       properties:
-        name: { type: string, maxLength: 80 }
-        login: { type: string, minLength: 3, maxLength: 40 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        login: { type: string, minLength: 3, maxLength: 40, pattern: "^[A-Za-z0-9._-]+$" }
         role: { type: string, enum: [owner, staff] }
-        temporaryPassword: { type: string, minLength: 10 }
-        currentPassword: { type: string, maxLength: 128 }
+        temporaryPassword: { type: string, minLength: 10, maxLength: 128 }
+        currentPassword: { type: string }
         allowPurchaseEntry: { type: boolean, default: false }
         isActive: { type: boolean, default: true }
     UserUpdate:
+      description: Only the fields to change, and at least one of them.
       type: object
+      additionalProperties: false
       required: [currentPassword]
       properties:
-        currentPassword: { type: string, maxLength: 128 }
-        name: { type: string, maxLength: 80 }
+        currentPassword: { type: string }
+        name: { type: string, minLength: 1, maxLength: 80 }
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }

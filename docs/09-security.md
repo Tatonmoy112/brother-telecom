@@ -55,7 +55,7 @@ Stated so nobody assumes otherwise:
 | Blocklist, as built | The list is the SecLists `10k-most-common` file (MIT licence), unchanged, in `apps/api/src/modules/iam/data/`. It is matched exactly, ignoring letter case. **Finding (2026-12-02): only 51 of its 10,001 entries are 10 characters or longer.** The rest are shorter than the minimum length and are refused by the length rule anyway, so with a 10-character minimum this list blocks 51 passwords. A longer list filtered to entries of 10 characters and more would do what this rule intends; that is a decision for the owner (document 14) |
 | Length, as built | Counted in Unicode code points: a Bengali letter or an emoji counts once, a joined sign (a vowel sign, a skin tone) once more. A password of spaces only is refused |
 | Change | A user changes their own password by giving the current one. The current one is checked like a re-entry (§2.6): five wrong ones end the session. The new one may not be the same as the current one. The user stays signed in on that device with a new session token |
-| Reset | An Owner sets a temporary password for another user. It expires after 72 hours and must be changed at first use (`must_change_password`). There is no email or SMS reset |
+| Reset | An Owner sets a temporary password for another user. It expires after 72 hours and must be changed at first use (`must_change_password`). The first password of a new account is temporary in the same way. An Owner cannot reset their own password this way: they change it by giving the current one. There is no email or SMS reset |
 | After change or reset | All other sessions of that user are ended |
 | Hashing load (SEC-06) | At most 4 password verifications run at once; up to 20 more wait; beyond that the request gets `429`. This bounds memory to about 80 MiB however many sign-ins arrive |
 | Hashing, as built | Hashing a new password takes a place in the same limit as verifying one. A password over 128 characters is refused before any hashing. When no user matches a login, a verification is still carried out against a hash no password can match, so the time a sign-in takes does not show whether the login exists. A stored hash made with other parameters than the current ones is reported by `needsRehash`, and sign-in then hashes the password again |
@@ -76,7 +76,7 @@ Stated so nobody assumes otherwise:
 | A new phone | The Owner replaces their own authenticator from their profile with the password **and** a current code or a backup code. The password alone is never enough, so an open session plus a known password cannot take the account over. The new authenticator comes with a new set of backup codes |
 | If the server clock is wrong | Every authenticator code fails. Backup codes still work, because they do not depend on time. The server must run time synchronisation, and a clock more than 10 seconds off raises an alert (document 11) |
 
-- **Built and tested (2026-12-02):** enrolment, backup codes, the second sign-in step, single use of a code, a backup code and a pending token (also when two requests arrive at the same moment), a backup code after a change of the session secret, and a server clock two minutes fast. Still to come: reset by another Owner and by the recovery tool, replacing one's own authenticator, and regenerating backup codes (document 08 §6.2b).
+- **Built and tested (2026-12-02):** enrolment, backup codes, the second sign-in step, single use of a code, a backup code and a pending token (also when two requests arrive at the same moment), a backup code after a change of the session secret, and a server clock two minutes fast. Regenerating backup codes and reset by another Owner are built too (document 08 §6.2b). Still to come: reset by the recovery tool, and replacing one's own authenticator.
 - **A code is used once across both uses:** the code that completes enrolment cannot also sign in.
 - **If `TOTP_ENCRYPTION_KEY` is changed without re-encryption,** no stored secret opens and no backup code matches: every Owner's second step is refused (recorded as `secret_unreadable` or `wrong_code`) until the authenticator is reset. This is why §9 allows that change only as a planned re-encryption or after a leak.
 
@@ -93,7 +93,7 @@ Sessions are held on the server, not in a JWT, so deactivating a user or changin
 | Absolute lifetime | **Owner: 12 hours. Staff: 7 days.** Then sign-in is required again |
 | Rotation | A new token is issued at sign-in, after the second factor, and after a password change |
 | Logout | Deletes the session row and clears the cookie |
-| Revocation | Deactivating a user, resetting their password or authenticator, or changing their role or permissions deletes all their sessions. There is no "revoked" flag: a session exists or it does not |
+| Revocation | Deactivating a user, resetting their password or authenticator, or changing their role or permissions deletes all their sessions. There is no "revoked" flag: a session exists or it does not. Built: all of these but the recovery tool; a change of name alone ends no session |
 | Own sessions (SEC-22) | A user can list their sessions (when created, last used, address, browser) and end all others ("sign out everywhere") |
 | Housekeeping | Expired rows are deleted hourly |
 | Pepper rotation | Replacing `SESSION_TOKEN_PEPPER` makes every stored session unreadable, which signs every user out. Done yearly, when anyone with access leaves, and after any suspected leak of the environment |
@@ -135,6 +135,7 @@ Some actions need the password again even inside a valid session, because a sess
 | Asked every time | Creating or editing a user, resetting a password or an authenticator, releasing a paused account. The request itself carries the password; the 10-minute window does not cover these, so an Owner who re-entered the password for a refund and stepped away has not left user management open |
 
 - **Built and tested (2026-12-02):** the re-entry, its ten minutes per session, the failure count, and the routes that exist so far and need it (ending other sessions, regenerating backup codes). Each later ⚿ route gets the marking `@StepUp()` and its own test when it is built.
+- **Asked every time, built and tested (2026-12-02):** the six user-management routes take the password in the request body (`currentPassword`) and are not opened by the ten-minute window; a missing one answers `422`. Wrong ones are counted in the session with every other re-entry, across these routes.
 - **Order of checks:** permission first, then the re-entry, so a person who may not do something is never asked for a password for it.
 
 ### 2.7 Security notices to the Owner (SEC-22)

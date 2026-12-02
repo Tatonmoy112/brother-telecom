@@ -61,7 +61,7 @@ const reach = async (cookie: string): Promise<{ status: number; code: unknown }>
 
 const userRow = async (user: TestUser): Promise<Record<string, unknown>> => {
   const result = await database.query<Record<string, unknown>>(
-    "select password_hash, must_change_password, temp_password_expires_at from users where id = $1",
+    "select password_hash, must_change_password, temp_password_expires_at, password_changed_at from users where id = $1",
     [user.id],
   );
   return result.rows[0] ?? {};
@@ -320,10 +320,10 @@ describe("a password set by someone else (FR-AUTH-011)", () => {
       (response.body as { user: { mustChangePassword: boolean } }).user.mustChangePassword,
     ).toBe(false);
     expect(await reach(cookieOf(response))).toEqual({ status: 200, code: undefined });
-    expect(await userRow(user)).toMatchObject({
-      must_change_password: false,
-      temp_password_expires_at: null,
-    });
+    const row = await userRow(user);
+    expect(row).toMatchObject({ must_change_password: false, temp_password_expires_at: null });
+    // When the password was last changed is recorded.
+    expect(row["password_changed_at"]).toBeInstanceOf(Date);
   });
 
   it("can be changed by an Owner who has no authenticator yet, who is then asked to enrol", async () => {

@@ -15,7 +15,7 @@ Requirements come from [03-srs.md](03-srs.md); permissions from [09-security.md]
 | Authentication | Session cookie set by `POST /auth/login`. No tokens in JavaScript |
 | Origin check | Every non-GET request, including sign-in, must carry an `Origin` header equal to the application's origin |
 | Download check | Exports, files and invoice data must carry `Sec-Fetch-Site: same-origin`, so a link on another site cannot trigger a download |
-| Step-up | Endpoints marked ⚿ need the password to have been re-entered in the last 10 minutes (`POST /auth/step-up`); otherwise `403 STEP_UP_REQUIRED`. The client then asks for the password and repeats the request with the same idempotency key |
+| Step-up | Endpoints marked ⚿ need the password to have been re-entered in the last 10 minutes (`POST /auth/step-up`); otherwise `403 STEP_UP_REQUIRED`. The client then asks for the password and repeats the request with the same idempotency key. **User management is stricter:** API-AUTH-06 to 09 and 17 carry the acting user's `currentPassword` in the body of every request and do not use the 10-minute window; a missing or wrong one answers `422` on `currentPassword`, and the fifth wrong one ends the session |
 | IDs | UUID strings. Display codes (`invoiceNo`, `purchaseNo`, `code`) are separate fields |
 | Money | Integer poisha in fields ending `Minor`, e.g. `totalMinor: 11000000` for ৳110,000.00 |
 | Dates | Business dates as `YYYY-MM-DD`. Timestamps as ISO 8601 UTC |
@@ -125,11 +125,11 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-AUTH-02 | `POST /auth/logout` | End the session | any | | FR-AUTH-004 |
 | API-AUTH-03 | `GET /auth/me` | Current user, role, permissions, `mustChangePassword` | any | | FR-AUTH-005, 011 |
 | API-AUTH-04 | `POST /auth/password` | Change own password: `currentPassword` and `newPassword`. Ends the user's other sessions, sets a new session cookie and returns the user | any | | FR-AUTH-008, 011 |
-| API-AUTH-05 | `GET /users` | List users | `users.manage` | | FR-AUTH-006 |
-| API-AUTH-06 | `POST /users` | Create a user ⚿. The body carries `currentPassword` on every call (FR-AUTH-023) | `users.manage` | ✔ | FR-AUTH-006 |
-| API-AUTH-07 | `PATCH /users/{id}` | Edit name, role, active, purchase entry ⚿. The body carries `currentPassword` | `users.manage` | | FR-AUTH-006, 007 |
-| API-AUTH-08 | `POST /users/{id}/reset-password` | Set a temporary password ⚿ (expires in 72 hours). The body carries `currentPassword` | `users.manage` | | FR-AUTH-012 |
-| API-AUTH-09 | `POST /users/{id}/release` | Release a staff account paused by throttling ⚿. The body carries `currentPassword` | `users.manage` | | FR-AUTH-012 |
+| API-AUTH-05 | `GET /users` | List users. `q` searches the name and the login name; `sort` is `name` or `login`. Each item: `id`, `name`, `login`, `role`, `isActive`, `allowPurchaseEntry`, `mustChangePassword`, `isPaused`, `hasSecondFactor`, `lastLoginAt`, `version` | `users.manage` | | FR-AUTH-006 |
+| API-AUTH-06 | `POST /users` | Create a user ⚿: `name`, `login`, `role`, `temporaryPassword`, `allowPurchaseEntry`, `isActive`. The body carries `currentPassword` on every call (FR-AUTH-023). The password is temporary: it must be changed at first sign-in and expires in 72 hours. Returns 201 with the user | `users.manage` | ✔ | FR-AUTH-006, 011 |
+| API-AUTH-07 | `PATCH /users/{id}` | Edit name, role, active, purchase entry ⚿, with `If-Match` (the `version` from the list). The body carries `currentPassword`. `LAST_OWNER` when no active Owner would remain. A change of role, active or purchase entry ends the user's sessions. Returns the user. The login name cannot be changed | `users.manage` | | FR-AUTH-003, 006, 007 |
+| API-AUTH-08 | `POST /users/{id}/reset-password` | Set a `temporaryPassword` ⚿ (expires in 72 hours, must be changed at sign-in). The body carries `currentPassword`. Ends the user's sessions. Not on oneself. Answers 204 | `users.manage` | | FR-AUTH-006, 011, 023 |
+| API-AUTH-09 | `POST /users/{id}/release` | Release a staff account paused by throttling ⚿. The body carries `currentPassword`. Answers 204, also when the account was not paused | `users.manage` | | FR-AUTH-012 |
 | API-AUTH-10 | `POST /auth/login/verify` | Owner second step: `pendingToken` plus `code` (an authenticator or backup code); sets the session cookie and returns the user as API-AUTH-01 does. A code already used answers `409 CODE_ALREADY_USED` | public | | FR-AUTH-014 to 016 |
 | API-AUTH-11 | `POST /auth/step-up` | Re-enter the `password`; valid 10 minutes for this session. Answers 204. A wrong password answers `422` on `password`; the fifth ends the session (`401 AUTH_REQUIRED`) | any | | FR-GEN-020 |
 | API-AUTH-12 | `GET /auth/sessions` | The caller's own sessions, most recently used first: `id`, `createdAt`, `lastSeenAt`, `ip`, `userAgent`, `isCurrent`. Not paged | any | | FR-AUTH-018 |
@@ -137,7 +137,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-AUTH-14 | `POST /auth/totp/enrol` | Start enrolment: returns the secret and QR data once (`secret` in base32, `otpauthUri`). Replacing a confirmed authenticator needs `currentPassword` and `code` (authenticator or backup code) in the body | owner | | FR-AUTH-014, 024 |
 | API-AUTH-15 | `POST /auth/totp/confirm` | Complete enrolment with a valid `code`; returns the 10 `backupCodes` once. A wrong code answers `422 VALIDATION_FAILED` on `code` | owner | | FR-AUTH-014, 015 |
 | API-AUTH-16 | `POST /auth/totp/backup-codes` | Regenerate backup codes ⚿: returns the 10 new `backupCodes` once and cancels the old set | owner | | FR-AUTH-015 |
-| API-AUTH-17 | `POST /users/{id}/reset-totp` | Clear another Owner's authenticator ⚿. The body carries `currentPassword` | `users.manage` | | FR-AUTH-016 |
+| API-AUTH-17 | `POST /users/{id}/reset-totp` | Clear another Owner's authenticator and backup codes ⚿. The body carries `currentPassword`. Ends that Owner's sessions. Not on oneself, and only for an Owner. Answers 204 | `users.manage` | | FR-AUTH-016 |
 | API-AUTH-18 | `GET /auth/notices` | Security notice for the signed-in Owner | owner | | FR-AUTH-019 |
 | API-AUTH-19 | `POST /auth/notices/acknowledge` | Mark the notice as read | owner | | FR-AUTH-019 |
 

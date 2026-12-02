@@ -207,3 +207,14 @@ export const consumeChallenge = async (tx: Tx, id: string, now: Date): Promise<b
     .returning({ id: loginChallenges.id });
   return consumed.length === 1;
 };
+
+/** Removes a user's authenticator and backup codes: they must set one up again (FR-AUTH-016). */
+export const deleteSecondFactor = async (tx: Tx, userId: string): Promise<void> => {
+  await tx.delete(userBackupCodes).where(eq(userBackupCodes.userId, userId));
+  await tx.delete(userTotp).where(eq(userTotp.userId, userId));
+};
+
+/** Removes a user's sign-ins that are waiting for their code, so none can be finished. */
+export const deleteChallenges = async (tx: Tx, userId: string): Promise<void> => {
+  await tx.delete(loginChallenges).where(eq(loginChallenges.userId, userId));
+};

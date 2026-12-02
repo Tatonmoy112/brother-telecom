@@ -1,5 +1,4 @@
 import type { ChangePasswordRequest } from "@bt/contracts";
-import { assertPasswordAllowed, DomainError } from "@bt/domain";
 import { Inject, Injectable } from "@nestjs/common";
 
 import type { Clock } from "../../../platform/clock/clock.js";
@@ -10,19 +9,16 @@ import { AppError } from "../../../platform/errors/app-error.js";
 import { AuditService } from "../../audit/services/audit.service.js";
 import type { RequestUser } from "../guards/current-user.decorator.js";
 import { PASSWORD_HASHER } from "../iam.tokens.js";
-import { findShopName, replaceOwnPassword } from "../repositories/password.repository.js";
+import { replaceOwnPassword } from "../repositories/password.repository.js";
 import { deleteOtherSessions, rotateSession } from "../repositories/session.repository.js";
 
-import { isCommonPassword } from "./common-passwords.js";
 import type { PasswordHasher } from "./password-hasher.js";
 import { PasswordReentry } from "./password-reentry.service.js";
+import { assertPasswordRule } from "./password-rule.js";
 import { SessionIssuer } from "./session-issuer.service.js";
 import { newSessionToken } from "./session-token.js";
 
 const NEW_PASSWORD_FIELD = "newPassword";
-
-const notAllowed = (code: "VALIDATION_FAILED" | "PASSWORD_TOO_COMMON"): AppError =>
-  new AppError(code, [{ path: NEW_PASSWORD_FIELD, code }]);
 
 /** The session after the change: a new token for the same session. */
 export type RotatedSession = { readonly token: string; readonly expiresAt: Date };
@@ -54,7 +50,7 @@ export class PasswordService {
     const token = newSessionToken();
     const now = this.clock.now();
     const expiresAt = await this.database.transaction(async (tx) => {
-      if (!(await replaceOwnPassword(tx, { userId: user.id, oldHash, newHash }))) {
+      if (!(await replaceOwnPassword(tx, { userId: user.id, oldHash, newHash, now }))) {
         return undefined;
       }
       await deleteOtherSessions(tx, user.id, user.sessionId);
@@ -83,24 +79,14 @@ export class PasswordService {
   private async assertAllowed(user: RequestUser, request: ChangePasswordRequest): Promise<void> {
     if (request.newPassword === request.currentPassword) {
       // Otherwise a temporary password could be "changed" to itself.
-      throw notAllowed("VALIDATION_FAILED");
+      throw new AppError("VALIDATION_FAILED", [
+        { path: NEW_PASSWORD_FIELD, code: "VALIDATION_FAILED" },
+      ]);
     }
-    const shopName = await this.database.transaction(findShopName);
-    try {
-      assertPasswordAllowed({
-        password: request.newPassword,
-        login: user.login,
-        name: user.name,
-        shopName,
-        isCommon: isCommonPassword,
-      });
-    } catch (error) {
-      if (error instanceof DomainError) {
-        throw notAllowed(
-          error.code === "PASSWORD_TOO_COMMON" ? "PASSWORD_TOO_COMMON" : "VALIDATION_FAILED",
-        );
-      }
-      throw error;
-    }
+    await assertPasswordRule(
+      this.database,
+      { password: request.newPassword, login: user.login, name: user.name },
+      NEW_PASSWORD_FIELD,
+    );
   }
 }

@@ -155,6 +155,11 @@ export const deleteOtherSessions = async (
   return deleted.length;
 };
 
+/** Deletes every session of a user: they are signed out everywhere, at once (09 §2.4). */
+export const deleteAllSessions = async (tx: Tx, userId: string): Promise<void> => {
+  await tx.delete(sessions).where(eq(sessions.userId, userId));
+};
+
 /**
  * Gives a session a new token, and counts the password as just entered. Returns when the session
  * ends, or `undefined` when it no longer exists.
