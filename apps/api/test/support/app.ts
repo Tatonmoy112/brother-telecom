@@ -106,7 +106,13 @@ export const startApp = async (options: Options = {}): Promise<TestApp> => {
   // The application writes its own structured log; the framework's console output is off.
   app.useLogger(false);
   configureApp(app);
-  await app.init();
+  try {
+    await app.init();
+  } catch (error) {
+    // An application that refuses to start must still let go of its database connections.
+    await app.close();
+    throw error;
+  }
 
   const logText = (): string => chunks.join("");
   let isClosed = false;

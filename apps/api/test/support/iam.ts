@@ -177,3 +177,27 @@ export const verifyCode = (server: TestApp, input: Verification): Promise<Respon
     .post("/api/v1/auth/login/verify")
     .set("X-Forwarded-For", input.ip)
     .send({ pendingToken: input.pendingToken, code: input.code });
+
+/** Both steps of an Owner's sign-in; gives the session cookie. `now` is the server's time. */
+export const signInOwner = async (
+  server: TestApp,
+  owner: EnrolledOwner,
+  input: { readonly password: string; readonly now: Date; readonly stepsAway?: number },
+): Promise<string> => {
+  const ip = newAddress();
+  const pendingToken = await pendingTokenOf(server, {
+    login: owner.login,
+    password: input.password,
+    ip,
+  });
+  const response = await verifyCode(server, {
+    pendingToken,
+    code: codeFor(owner.secret, input.now, input.stepsAway ?? 0),
+    ip,
+  });
+  const cookie = cookieOf(response);
+  if (cookie === "") {
+    throw new Error(`The Owner's second step failed: ${String(response.status)}`);
+  }
+  return cookie;
+};

@@ -4,9 +4,9 @@ import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 
 import {
+  accessOf,
   BEFORE_PASSWORD_CHANGE,
   BEFORE_SECOND_FACTOR,
-  IS_PUBLIC,
 } from "../../../platform/access/route-access.decorators.js";
 import { setRequestActor } from "../../../platform/context/request-context.js";
 import { AppError } from "../../../platform/errors/app-error.js";
@@ -28,7 +28,8 @@ export class SessionGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (this.isMarked(IS_PUBLIC, context)) {
+    const access = accessOf(context.getHandler(), context.getClass());
+    if (access.some((declared) => declared.kind === "public")) {
       return true;
     }
     const request = context.switchToHttp().getRequest<Request>();

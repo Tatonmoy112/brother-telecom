@@ -14,6 +14,7 @@ import { TOTP_ISSUER } from "../iam.constants.js";
 import {
   confirmTotp,
   findTotp,
+  lockConfirmedTotp,
   replaceBackupCodes,
   saveUnconfirmedSecret,
 } from "../repositories/second-factor.repository.js";
@@ -25,13 +26,6 @@ import { matchingStep, newTotpSecret, otpauthUri, toBase32 } from "./totp.js";
 // Setting up an Owner's authenticator app (docs/08-lld.md §6.2b, docs/09-security.md §2.3).
 // Enrolment has two halves: the server hands out a secret, and it counts only once the Owner has
 // proved, with a valid code, that the app really holds it.
-
-/** The second factor is for Owners; staff accounts do not use it (SRS FR-AUTH-014). */
-const assertOwner = (user: RequestUser): void => {
-  if (user.role !== "owner") {
-    throw new AppError("FORBIDDEN");
-  }
-};
 
 const wrongCode = (): AppError =>
   new AppError("VALIDATION_FAILED", [
@@ -56,7 +50,6 @@ export class SecondFactorService {
    * earlier unconfirmed one. The secret is returned here and never again.
    */
   async enrol(user: RequestUser): Promise<TotpEnrolResponse> {
-    assertOwner(user);
     const secret = newTotpSecret();
     const secretEncrypted = sealSecret(this.key(), user.id, secret);
     const now = this.clock.now();
@@ -79,7 +72,6 @@ export class SecondFactorService {
    * They are returned here and never again: only their keyed hashes are stored.
    */
   async confirm(user: RequestUser, code: string): Promise<TotpConfirmResponse> {
-    assertOwner(user);
     const now = this.clock.now();
     const key = this.key();
 
@@ -113,6 +105,37 @@ export class SecondFactorService {
     if (!isConfirmed) {
       // Confirmed by another request a moment ago, or the secret was replaced meanwhile.
       throw wrongCode();
+    }
+    return { backupCodes };
+  }
+
+  /**
+   * A new set of backup codes (API-AUTH-16), which cancels the old one. Returned here and never
+   * again.
+   */
+  async regenerateBackupCodes(user: RequestUser): Promise<TotpConfirmResponse> {
+    const now = this.clock.now();
+    const key = this.key();
+    const backupCodes = newBackupCodes();
+    const hashes = backupCodes.map((backupCode) => hashBackupCode(key, backupCode));
+
+    const isReplaced = await this.database.transaction(async (tx) => {
+      // The authenticator's row is locked first, so two requests at once leave one set, not two.
+      if (!(await lockConfirmedTotp(tx, user.id))) {
+        return false;
+      }
+      await replaceBackupCodes(tx, { userId: user.id, hashes, now });
+      await this.audit.record(tx, {
+        action: "auth.backup_codes_regenerated",
+        entityType: "user",
+        entityId: user.id,
+        reference: user.login,
+      });
+      return true;
+    });
+    if (!isReplaced) {
+      // Backup codes belong to a confirmed authenticator; without one there is nothing to renew.
+      throw new AppError("SECOND_FACTOR_REQUIRED");
     }
     return { backupCodes };
   }

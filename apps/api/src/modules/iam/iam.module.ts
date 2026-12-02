@@ -1,15 +1,22 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { Module } from "@nestjs/common";
-import { APP_GUARD } from "@nestjs/core";
+import { APP_GUARD, DiscoveryModule } from "@nestjs/core";
 
 import { AuditModule } from "../audit/audit.module.js";
 
 import { AuthController } from "./controllers/auth.controller.js";
+import { SessionsController } from "./controllers/sessions.controller.js";
 import { TotpController } from "./controllers/totp.controller.js";
+import { PermissionGuard } from "./guards/permission.guard.js";
 import { SessionGuard } from "./guards/session.guard.js";
+import { StepUpGuard } from "./guards/step-up.guard.js";
 import { PASSWORD_HASHER, SIGN_IN_DELAY } from "./iam.tokens.js";
+import { RouteDeclarationsCheck } from "./route-declarations.check.js";
+import { OwnSessionsService } from "./services/own-sessions.service.js";
 import { createPasswordHasher } from "./services/password-hasher.js";
+import { PasswordReentry } from "./services/password-reentry.service.js";
+import { PasswordService } from "./services/password.service.js";
 import { SecondFactorService } from "./services/second-factor.service.js";
 import { SessionIssuer } from "./services/session-issuer.service.js";
 import { SessionService } from "./services/session.service.js";
@@ -22,8 +29,8 @@ import { SignInService } from "./services/sign-in.service.js";
  * marked `@Public()`.
  */
 @Module({
-  imports: [AuditModule],
-  controllers: [AuthController, TotpController],
+  imports: [AuditModule, DiscoveryModule],
+  controllers: [AuthController, TotpController, SessionsController],
   providers: [
     { provide: PASSWORD_HASHER, useFactory: () => createPasswordHasher() },
     { provide: SIGN_IN_DELAY, useValue: (ms: number): Promise<void> => sleep(ms) },
@@ -32,8 +39,16 @@ import { SignInService } from "./services/sign-in.service.js";
     SignInService,
     SignInVerifyService,
     SecondFactorService,
+    PasswordReentry,
+    PasswordService,
+    OwnSessionsService,
+    RouteDeclarationsCheck,
+    // The three guards run in this order for every request: who is it, may they, and was the
+    // password entered recently enough (docs/09-security.md §3.5).
     { provide: APP_GUARD, useClass: SessionGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_GUARD, useClass: StepUpGuard },
   ],
-  exports: [SessionService, PASSWORD_HASHER],
+  exports: [SessionService, PasswordReentry, PASSWORD_HASHER],
 })
 export class IamModule {}

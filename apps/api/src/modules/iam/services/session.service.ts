@@ -66,6 +66,7 @@ export class SessionService {
         permissions: session.role === "owner" ? [...PERMISSIONS].sort() : session.permissions,
         mustChangePassword: session.mustChangePassword,
         sessionId: session.sessionId,
+        steppedUpAt: session.steppedUpAt,
       },
     };
   }

@@ -1,17 +1,70 @@
+import "reflect-metadata";
+
+import type { Permission } from "@bt/contracts";
 import { SetMetadata } from "@nestjs/common";
 
-// How a route is marked for the session guard. A route with no marking needs a signed-in user who
-// has nothing left to do first: that is the default, so forgetting a marking closes a route, never
-// opens it (docs/09-security.md §3.5).
+// How a route says who may use it (docs/09-security.md §3.5, layer 2). Every route carries exactly
+// one declaration: `@Public()`, `@SignedIn()`, `@Requires(permission)` or `@OwnerOnly()`. A route
+// with none, or with two, stops the application from starting, so forgetting one closes a route
+// and never opens it.
 
-export const IS_PUBLIC = "bt:is-public";
+/** Who may use a route. */
+export type RouteAccess =
+  | { readonly kind: "public" }
+  | { readonly kind: "signed_in" }
+  | { readonly kind: "permission"; readonly permission: Permission }
+  | { readonly kind: "owner" };
+
+const ACCESS = "bt:access";
+const STEP_UP = "bt:step-up";
 export const BEFORE_PASSWORD_CHANGE = "bt:before-password-change";
 export const BEFORE_SECOND_FACTOR = "bt:before-second-factor";
 
 type RouteDecorator = MethodDecorator & ClassDecorator;
 
+const declaredOn = (holder: object): readonly RouteAccess[] =>
+  (Reflect.getOwnMetadata(ACCESS, holder) as readonly RouteAccess[] | undefined) ?? [];
+
+/**
+ * Adds a declaration to the method or the controller. It is added, not replaced: a route declared
+ * twice keeps both, and the start-up check refuses it.
+ */
+const declare =
+  (access: RouteAccess): RouteDecorator =>
+  (target: object, _key?: string | symbol, descriptor?: PropertyDescriptor): void => {
+    const holder = (descriptor?.value as object | undefined) ?? target;
+    Reflect.defineMetadata(ACCESS, [...declaredOn(holder), access], holder);
+  };
+
 /** The route needs no session: sign-in itself, and the health endpoints. */
-export const Public = (): RouteDecorator => SetMetadata(IS_PUBLIC, true);
+export const Public = (): RouteDecorator => declare({ kind: "public" });
+
+/** Any signed-in user may use the route ("any" in docs/07-api-specification.md). */
+export const SignedIn = (): RouteDecorator => declare({ kind: "signed_in" });
+
+/** The route needs this permission. An Owner holds every permission. */
+export const Requires = (permission: Permission): RouteDecorator =>
+  declare({ kind: "permission", permission });
+
+/** Only an Owner may use the route, whatever permissions a staff account holds (SEC-12). */
+export const OwnerOnly = (): RouteDecorator => declare({ kind: "owner" });
+
+/**
+ * What was declared for a route: on its method, or else on its controller. Exactly one entry is a
+ * proper declaration; none or several is a mistake the start-up check reports.
+ */
+export const accessOf = (handler: object, controller: object): readonly RouteAccess[] => {
+  const own = declaredOn(handler);
+  return own.length > 0 ? own : declaredOn(controller);
+};
+
+/** The password must have been entered again in the last ten minutes (docs/09-security.md §2.6). */
+export const StepUp = (): RouteDecorator => SetMetadata(STEP_UP, true);
+
+/** True when the route, or its controller, is marked `@StepUp()`. */
+export const needsStepUp = (handler: object, controller: object): boolean =>
+  Reflect.getMetadata(STEP_UP, handler) === true ||
+  Reflect.getMetadata(STEP_UP, controller) === true;
 
 /** The route may be used by a user who must still change their password (FR-AUTH-011). */
 export const AllowedBeforePasswordChange = (): RouteDecorator =>

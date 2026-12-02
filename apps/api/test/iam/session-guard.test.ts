@@ -8,6 +8,7 @@ import {
   AllowedBeforePasswordChange,
   AllowedBeforeSecondFactor,
   Public,
+  SignedIn,
 } from "../../src/platform/access/route-access.decorators.js";
 import { CLOCK } from "../../src/platform/clock/clock.module.js";
 import { findRequestActor } from "../../src/platform/context/request-context.js";
@@ -28,6 +29,7 @@ import type { TestUser } from "../support/iam.js";
 @Controller("guarded")
 class GuardedController {
   @Get("whoami")
+  @SignedIn()
   whoami(@CurrentUser() user: RequestUser): {
     id: string;
     role: string;
@@ -37,6 +39,7 @@ class GuardedController {
   }
 
   @Post("action")
+  @SignedIn()
   action(): { done: true } {
     return { done: true };
   }
@@ -48,12 +51,14 @@ class GuardedController {
   }
 
   @Get("enrolment")
+  @SignedIn()
   @AllowedBeforeSecondFactor()
   enrolment(): { step: string } {
     return { step: "enrolment" };
   }
 
   @Post("password")
+  @SignedIn()
   @AllowedBeforePasswordChange()
   @AllowedBeforeSecondFactor()
   password(): { step: string } {
@@ -401,7 +406,7 @@ describe("deny by default (TC-AUTH-06)", () => {
     expect((await server.http().get("/api/health/live")).status).toBe(200);
   });
 
-  it("refuses a route with no marking at all", async () => {
+  it("refuses a route that is declared for signed-in users only", async () => {
     expect((await server.http().get("/api/v1/guarded/whoami")).status).toBe(401);
     expect((await server.http().post("/api/v1/guarded/action")).status).toBe(401);
   });

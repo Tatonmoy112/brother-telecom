@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { PASSWORD_HASHER } from "../../src/modules/iam/iam.tokens.js";
 import { fromBase32 } from "../../src/modules/iam/services/totp.js";
+import { SignedIn } from "../../src/platform/access/route-access.decorators.js";
 import { CLOCK } from "../../src/platform/clock/clock.module.js";
 import { startApp } from "../support/app.js";
 import { app as database } from "../support/database.js";
@@ -25,6 +26,7 @@ import type { TestUser } from "../support/iam.js";
 @Controller("shop")
 class ShopController {
   @Get("anything")
+  @SignedIn()
   anything(): { reached: true } {
     return { reached: true };
   }

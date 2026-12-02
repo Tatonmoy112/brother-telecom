@@ -26,6 +26,16 @@ export const findTotp = async (tx: Tx, userId: string): Promise<StoredTotp | und
   return row;
 };
 
+/** Locks the user's confirmed authenticator until the transaction ends. `false` when there is none. */
+export const lockConfirmedTotp = async (tx: Tx, userId: string): Promise<boolean> => {
+  const rows = await tx
+    .select({ userId: userTotp.userId })
+    .from(userTotp)
+    .where(and(eq(userTotp.userId, userId), isNotNull(userTotp.confirmedAt)))
+    .for("update");
+  return rows.length === 1;
+};
+
 type NewSecret = {
   readonly userId: string;
   readonly secretEncrypted: Buffer;

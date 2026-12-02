@@ -127,6 +127,12 @@ components:
       properties:
         currentPassword: { type: string, maxLength: 128 }
         code: { type: string, description: A current authenticator code or a backup code. }
+    StepUpRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string }
     LoginVerifyRequest:
       type: object
       additionalProperties: false

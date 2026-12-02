@@ -54,7 +54,7 @@ Stated so nobody assumes otherwise:
 | Blocklist | Reject the login name, the display name, the shop name, and any entry in a bundled list of the 10,000 most common passwords (`PASSWORD_TOO_COMMON`) |
 | Blocklist, as built | The list is the SecLists `10k-most-common` file (MIT licence), unchanged, in `apps/api/src/modules/iam/data/`. It is matched exactly, ignoring letter case. **Finding (2026-12-02): only 51 of its 10,001 entries are 10 characters or longer.** The rest are shorter than the minimum length and are refused by the length rule anyway, so with a 10-character minimum this list blocks 51 passwords. A longer list filtered to entries of 10 characters and more would do what this rule intends; that is a decision for the owner (document 14) |
 | Length, as built | Counted in Unicode code points: a Bengali letter or an emoji counts once, a joined sign (a vowel sign, a skin tone) once more. A password of spaces only is refused |
-| Change | A user changes their own password by giving the current one |
+| Change | A user changes their own password by giving the current one. The current one is checked like a re-entry (§2.6): five wrong ones end the session. The new one may not be the same as the current one. The user stays signed in on that device with a new session token |
 | Reset | An Owner sets a temporary password for another user. It expires after 72 hours and must be changed at first use (`must_change_password`). There is no email or SMS reset |
 | After change or reset | All other sessions of that user are ended |
 | Hashing load (SEC-06) | At most 4 password verifications run at once; up to 20 more wait; beyond that the request gets `429`. This bounds memory to about 80 MiB however many sign-ins arrive |
@@ -129,9 +129,13 @@ Some actions need the password again even inside a valid session, because a sess
 | How | `POST /auth/step-up` with the current password sets `sessions.stepped_up_at` |
 | Valid for | 10 minutes |
 | Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return, void of a purchase or supplier return, device correction, target-price change, editing a variant that has phones; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import and the undoing of one; customer redaction; ending other sessions; regenerating backup codes |
+| A wrong password | `422` on the password field; counted in the session. The fifth ends the session, and the user signs in again (§2.5, last row) |
 | When missing | `403 STEP_UP_REQUIRED`; the web app asks for the password and repeats the request with the same idempotency key |
 | Not required for | Sales, purchases, customer edits, reading anything |
 | Asked every time | Creating or editing a user, resetting a password or an authenticator, releasing a paused account. The request itself carries the password; the 10-minute window does not cover these, so an Owner who re-entered the password for a refund and stepped away has not left user management open |
+
+- **Built and tested (2026-12-02):** the re-entry, its ten minutes per session, the failure count, and the routes that exist so far and need it (ending other sessions, regenerating backup codes). Each later ⚿ route gets the marking `@StepUp()` and its own test when it is built.
+- **Order of checks:** permission first, then the re-entry, so a person who may not do something is never asked for a password for it.
 
 ### 2.7 Security notices to the Owner (SEC-22)
 
@@ -318,7 +322,7 @@ The browser is treated as untrusted. Hiding a menu item is a convenience; the la
 | Layer | What it does | Where |
 |---|---|---|
 | 1. Session guard | Global. Rejects any request without a valid session (401). Only sign-in and the liveness check are exempt | `iam` module |
-| 2. Permission guard | Every controller method declares the permission or role it needs with a decorator. A method with no declaration is denied by default and fails a start-up check | `iam` module, all controllers |
+| 2. Permission guard | Every controller method declares the permission or role it needs with a decorator. A method with no declaration is denied by default and fails a start-up check (built: document 08 §6.3) | `iam` module, all controllers |
 | 3. Step-up guard | Methods marked ⚿ require a recent step-up | `iam` module |
 | 4. Query scoping | Repositories take the current user as a required argument and add `sold_by = :me`, `created_by = :me` and status restrictions in SQL. There is no "fetch then filter" | `sales`, `purchasing`, `inventory`, `parties` |
 | 5. Response shaping | Each resource has one response schema per permission view (for example `DeviceOwnerView`, `DeviceStaffView`). Restricted columns are not selected from the database at all | all modules, schemas in `packages/contracts` |

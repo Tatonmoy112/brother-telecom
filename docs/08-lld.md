@@ -518,6 +518,8 @@ Downloads (exports, files, invoice data) additionally require `Sec-Fetch-Site: s
 
 **As built.** The guard is registered for every route (`APP_GUARD`). A route is marked with `@Public()`, `@AllowedBeforePasswordChange()` or `@AllowedBeforeSecondFactor()` (`platform/access`); a route with no marking needs a signed-in user with nothing left to do first, so a forgotten marking closes a route and never opens one. A cookie value that does not have the shape of a token is refused without a database query. The guard names the user in the request context (audit entries, the log line) and attaches them to the request for `@CurrentUser()`. When both restrictions apply, the password change is asked for first. An Owner without a confirmed authenticator may also sign out and read `GET /auth/me`, so that the web application can show the enrolment screen.
 
+**Three guards, in this order, for every request** (`modules/iam/guards`): the session guard (who is it), the permission guard of §6.3 (may they), and the step-up guard of §6.2a (was the password entered recently enough). A user who may not do something is therefore told `FORBIDDEN` and is not asked for a password first.
+
 **Origin check.** An Express middleware placed before the body is read: a request that is not `GET`, `HEAD` or `OPTIONS` must carry an `Origin` header exactly equal to `APP_BASE_URL`; otherwise `403 FORBIDDEN`, and a `forbidden` security event with the reason and the method. It applies to sign-in and to every other route, public or not.
 
 ### 6.2a Step-up guard — API-AUTH-11
@@ -526,13 +528,37 @@ Downloads (exports, files, invoice data) additionally require `Sec-Fetch-Site: s
 
 **Asked every time.** User management (API-AUTH-06 to 09 and API-AUTH-17) does not rely on the 10-minute window: each request carries `currentPassword`, which is verified and counted exactly as a re-entry. An Owner who re-entered the password for a refund and stepped away has therefore not left user creation or password resets open.
 
+**As built** (`PasswordReentry`, `StepUpGuard`).
+
+- A route is marked `@StepUp()`. The guard reads `stepped_up_at` from the session row the session guard loaded for this request; nothing is cached between requests.
+- `POST /auth/step-up` answers 204. A wrong password answers `422 VALIDATION_FAILED` on the field `password` and leaves an earlier re-entry of the session valid. The fifth wrong one deletes the session in the same transaction that counts it and answers `401 AUTH_REQUIRED`; the dead cookie is refused from then on.
+- The count is raised by one conditional statement (`step_up_failures = step_up_failures + 1 … RETURNING`), so several wrong passwords sent at the same moment are each counted and the session ends once.
+- The verification goes through the same hashing limit as sign-in (`429` beyond it).
+- `PasswordReentry.confirm(user, password, field)` is the one implementation, used by step-up, by the password change, and by the requests that carry the password every time.
+
+### 6.2a-1 Changing one's own password — API-AUTH-04
+
+| Step | Detail |
+|---|---|
+| 1 | Guard: signed in. Allowed while `must_change_password` is set, and for an Owner who has no authenticator yet |
+| 2 | Check `currentPassword` as a re-entry (§6.2a): a wrong one is counted in the session and the fifth ends it. `422` on `currentPassword` |
+| 3 | `newPassword` equal to `currentPassword` → `VALIDATION_FAILED` on `newPassword`: a temporary password cannot be "changed" to itself |
+| 4 | The password rule of document 09 §2.2 (`assertPasswordAllowed`): length → `VALIDATION_FAILED`; the login name, the display name, the shop's name or a common password → `PASSWORD_TOO_COMMON`; both on `newPassword` |
+| 5 | Hash the new password, outside any transaction |
+| 6 | One transaction: `UPDATE users SET password_hash, must_change_password = false, temp_password_expires_at = NULL WHERE id = $u AND password_hash = $old` (no row = the password was changed by another request meanwhile, refused); delete the user's other sessions; give this session a new token and set `stepped_up_at`; audit `auth.password_change` |
+| 7 | Set the session cookie with the new token; return the user with `mustChangePassword: false` |
+
+### 6.2a-2 Own sessions — API-AUTH-12, 13
+
+`GET /auth/sessions` returns the user's sessions that are still live (not past their absolute end, not idle too long for the user's role), the most recently used first, with `isCurrent` on the one the request came in on. A token or its hash is never part of it. `DELETE /auth/sessions` (⚿) deletes every session of the user but this one, returns how many, and writes the audit entry `auth.sessions_ended`.
+
 ### 6.2b Second factor — API-AUTH-14 to 17
 
 | Method | Steps |
 |---|---|
 | `enrol` | Owner only (`FORBIDDEN` for staff). Generate a 160-bit secret; store it encrypted with `confirmed_at` null (replacing any unconfirmed one); return the secret and the `otpauth://` URI once. When a confirmed authenticator already exists (a new phone), the request must carry `currentPassword` and a current authenticator code or a backup code; the old secret keeps working until the new one is confirmed, and confirmation replaces it and all old backup codes |
 | `confirm` | Check a code against the stored secret; set `confirmed_at`; generate 10 backup codes (each 10 random characters), store their keyed hashes (key derived from `TOTP_ENCRYPTION_KEY`, not the session secret), return them once; audit `auth.totp_enrolled` |
-| `regenerateBackupCodes` | ⚿. Delete the old set, create a new one, audit |
+| `regenerateBackupCodes` | ⚿. Owner with a confirmed authenticator (`SECOND_FACTOR_REQUIRED` otherwise). Lock the `user_totp` row, delete the old set, create a new one, return it once; audit `auth.backup_codes_regenerated`. The lock makes two requests at the same moment leave one set |
 | `resetTotp(userId)` | ⚿, `users.manage`, not on oneself. Delete the target's `user_totp` and backup codes and all their sessions; audit `user.totp_reset`; the target must enrol again at next sign-in |
 
 **As built** (`SecondFactorService`, Part 6c: `enrol` for a first enrolment and `confirm`).
@@ -543,7 +569,7 @@ Downloads (exports, files, invoice data) additionally require `Sec-Fetch-Site: s
 - `confirm` uses up the step of the code that completed enrolment, so the same code cannot then sign in. It confirms only the secret the code was checked against: of two confirmations at the same moment one succeeds and one set of backup codes exists.
 - A wrong code at `confirm`, or a `confirm` with no enrolment started, answers `422 VALIDATION_FAILED` on the field `code`. These are not counted or throttled: the secret being confirmed was just shown to that same session, so guessing its code gains nothing.
 - Both routes are marked for an Owner who has no authenticator yet, and not for a user who must first change the password: the password change comes first.
-- **Not built yet:** replacing a confirmed authenticator and `regenerateBackupCodes` need the password re-entry of §6.2a and come with it; until then `enrol` for an Owner who has a confirmed authenticator answers `FORBIDDEN` and changes nothing. `resetTotp` comes with user management. **Open point for that part:** `user_totp` holds one secret per user, so keeping the old authenticator working until the new one is confirmed needs a place for the pending secret (a column and a migration).
+- **Not built yet:** replacing a confirmed authenticator comes with user management; until then `enrol` for an Owner who has a confirmed authenticator answers `FORBIDDEN` and changes nothing. `resetTotp` comes with user management. **Open point for that part:** `user_totp` holds one secret per user, so keeping the old authenticator working until the new one is confirmed needs a place for the pending secret (a column and a migration).
 
 ### 6.2c Owner recovery tool
 
@@ -556,6 +582,20 @@ One query over `audit_log` (actions `user.create` with role owner, `user.role_ch
 ### 6.3 Permission guard
 
 Each route declares its permission with a decorator. A route without a declaration is rejected at start-up (deny by default). Role `owner` passes every check.
+
+**As built** (`platform/access`, `PermissionGuard`, `RouteDeclarationsCheck`).
+
+| Declaration | Meaning | In document 07 |
+|---|---|---|
+| `@Public()` | No session needed | `public` |
+| `@SignedIn()` | Any signed-in user | `any` |
+| `@Requires("users.manage")` | Role Owner, or the permission is stored for the user | the permission's name |
+| `@OwnerOnly()` | Role Owner; no permission replaces it (SEC-12) | `owner` |
+
+- A declaration on a method wins over one on its controller.
+- When the application starts, every route is read. A route with no declaration, or with more than one, or one that is public and marked `@StepUp()`, stops the start; the error names every such route as `Controller.method`.
+- A refusal answers `403 FORBIDDEN` and does not say what was missing. A refused request that would change something (not `GET`, `HEAD` or `OPTIONS`) is recorded as a `forbidden` security event with the user, the method and the route pattern; a refused read is not recorded.
+- Permissions are read from the database with the session on every request, so a grant or a withdrawal counts from the next request.
 
 ## 7. Reporting
 

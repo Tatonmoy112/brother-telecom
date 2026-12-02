@@ -105,3 +105,50 @@ export const totpConfirmResponseSchema = z.strictObject({
 });
 
 export type TotpConfirmResponse = z.infer<typeof totpConfirmResponseSchema>;
+
+/**
+ * The body of `POST /auth/step-up` (API-AUTH-11): the password, entered again. The schema checks
+ * only that it is there; whether it is right is the check's own business.
+ */
+export const stepUpRequestSchema = z.strictObject({ password: z.string().min(1) });
+
+export type StepUpRequest = z.infer<typeof stepUpRequestSchema>;
+
+/**
+ * The body of `POST /auth/password` (API-AUTH-04). The new password is judged by the password
+ * rule (SRS FR-AUTH-020), which answers with its own codes; the schema only asks for both values.
+ */
+export const changePasswordRequestSchema = z.strictObject({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(1),
+});
+
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
+/** The answer of a password change: the user, who no longer has to change it. */
+export const changePasswordResponseSchema = z.strictObject({ user: sessionUserSchema });
+
+export type ChangePasswordResponse = z.infer<typeof changePasswordResponseSchema>;
+
+/** One of the user's own sessions, as they may see it (SRS FR-AUTH-018). Never a token. */
+export const ownSessionSchema = z.strictObject({
+  id: idSchema,
+  createdAt: z.iso.datetime(),
+  lastSeenAt: z.iso.datetime(),
+  ip: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  /** True for the session the request came in on. */
+  isCurrent: z.boolean(),
+});
+
+export type OwnSession = z.infer<typeof ownSessionSchema>;
+
+/** The answer of `GET /auth/sessions` (API-AUTH-12): a handful of rows, so not paged. */
+export const ownSessionsResponseSchema = z.strictObject({ items: z.array(ownSessionSchema) });
+
+export type OwnSessionsResponse = z.infer<typeof ownSessionsResponseSchema>;
+
+/** The answer of `DELETE /auth/sessions` (API-AUTH-13): how many other sessions were ended. */
+export const sessionsEndedResponseSchema = z.strictObject({ ended: z.int().min(0) });
+
+export type SessionsEndedResponse = z.infer<typeof sessionsEndedResponseSchema>;

@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   loginRequestSchema,
   loginResponseSchema,
+  changePasswordRequestSchema,
   loginVerifyRequestSchema,
+  ownSessionsResponseSchema,
   PERMISSIONS,
+  sessionsEndedResponseSchema,
   sessionUserSchema,
+  stepUpRequestSchema,
   totpConfirmRequestSchema,
   totpConfirmResponseSchema,
   totpEnrolRequestSchema,
@@ -209,5 +213,86 @@ describe("totpConfirmResponseSchema", () => {
       false,
     );
     expect(totpConfirmResponseSchema.safeParse({ backupCodes, secret: "x" }).success).toBe(false);
+  });
+});
+
+describe("stepUpRequestSchema (API-AUTH-11)", () => {
+  it("accepts a password, whatever its length: the check itself judges it", () => {
+    expect(stepUpRequestSchema.parse({ password: "tk7-Mango!" })).toEqual({
+      password: "tk7-Mango!",
+    });
+    expect(stepUpRequestSchema.safeParse({ password: "x".repeat(100_000) }).success).toBe(true);
+    expect(stepUpRequestSchema.parse({ password: "  kept  " })).toEqual({ password: "  kept  " });
+  });
+
+  it.each([
+    ["no password", {}],
+    ["an empty password", { password: "" }],
+    ["a number", { password: 12345678 }],
+    ["an extra field", { password: "x", minutes: 60 }],
+    ["nothing", undefined],
+  ])("refuses %s", (_name, body) => {
+    expect(stepUpRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("changePasswordRequestSchema (API-AUTH-04)", () => {
+  it("accepts the current and the new password, untouched", () => {
+    const body = { currentPassword: " old one ", newPassword: " new one " };
+
+    expect(changePasswordRequestSchema.parse(body)).toEqual(body);
+  });
+
+  it("does not judge the new password: the password rule does, with its own error codes", () => {
+    expect(
+      changePasswordRequestSchema.safeParse({ currentPassword: "x", newPassword: "short" }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["no new password", { currentPassword: "x" }],
+    ["no current password", { newPassword: "x" }],
+    ["an empty new password", { currentPassword: "x", newPassword: "" }],
+    ["a number", { currentPassword: "x", newPassword: 1234567890 }],
+    ["an extra field", { currentPassword: "x", newPassword: "y", login: "owner" }],
+  ])("refuses %s", (_name, body) => {
+    expect(changePasswordRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("ownSessionsResponseSchema (API-AUTH-12)", () => {
+  const session = {
+    id: "0190a1b2-0000-7000-8000-000000000001",
+    createdAt: "2026-12-02T04:00:00.000Z",
+    lastSeenAt: "2026-12-02T04:05:00.000Z",
+    ip: "203.0.113.7",
+    userAgent: "Test Browser 1.0",
+    isCurrent: true,
+  };
+
+  it("is a list of sessions as their owner may see them", () => {
+    expect(ownSessionsResponseSchema.parse({ items: [session] })).toEqual({ items: [session] });
+    expect(
+      ownSessionsResponseSchema.safeParse({ items: [{ ...session, ip: null, userAgent: null }] })
+        .success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["a token hash", { tokenHash: "abcd" }],
+    ["the user", { userId: "0190a1b2-0000-7000-8000-000000000002" }],
+    ["a date that is not one", { createdAt: "yesterday" }],
+  ])("refuses a session with %s", (_name, change) => {
+    expect(
+      ownSessionsResponseSchema.safeParse({ items: [{ ...session, ...change }] }).success,
+    ).toBe(false);
+  });
+});
+
+describe("sessionsEndedResponseSchema (API-AUTH-13)", () => {
+  it("is how many sessions were ended", () => {
+    expect(sessionsEndedResponseSchema.parse({ ended: 0 })).toEqual({ ended: 0 });
+    expect(sessionsEndedResponseSchema.safeParse({ ended: -1 }).success).toBe(false);
+    expect(sessionsEndedResponseSchema.safeParse({ ended: 1.5 }).success).toBe(false);
   });
 });

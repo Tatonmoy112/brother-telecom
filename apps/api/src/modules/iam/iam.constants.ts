@@ -31,6 +31,12 @@ export const THROTTLE = {
 /** The pending token of an Owner's second step is valid this long. */
 export const CHALLENGE_LIFETIME_MS = 5 * MINUTE_MS;
 
+/** A password entered again is good for this long, in that session (docs/09-security.md §2.6). */
+export const STEP_UP_WINDOW_MS = 10 * MINUTE_MS;
+
+/** This many wrong passwords at re-entry end the session (SRS FR-AUTH-025). */
+export const STEP_UP_MAX_FAILURES = 5;
+
 /** The name an authenticator app shows above the Owner's login name. */
 export const TOTP_ISSUER = "Brother Telecom";
 

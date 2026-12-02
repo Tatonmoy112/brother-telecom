@@ -35,6 +35,7 @@ const bodies = {
   "API-AUTH-08": "ResetPasswordRequest",
   "API-AUTH-09": "PasswordConfirmRequest",
   "API-AUTH-10": "LoginVerifyRequest",
+  "API-AUTH-11": "StepUpRequest",
   "API-AUTH-14": "TotpEnrolRequest",
   "API-AUTH-15": "TotpConfirmRequest",
   "API-AUTH-17": "PasswordConfirmRequest",
@@ -186,7 +187,8 @@ for (const [p, ops] of paths) {
     const ps = [];
     if (r.idem) ps.push(`        - $ref: "#/components/parameters/IdempotencyKey"`);
     if (r.method === "patch") ps.push(`        - $ref: "#/components/parameters/IfMatch"`);
-    if (isList)
+    // A user's own sessions are a handful of rows: that list is not paged.
+    if (isList && r.id !== "API-AUTH-12")
       ps.push(
         ...["Page", "PageSize", "Sort", "Search"].map(
           (n) => `        - $ref: "#/components/parameters/${n}"`,

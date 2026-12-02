@@ -82,7 +82,7 @@ paths:
   "/auth/password":
     post:
       operationId: api_auth_04
-      summary: "Change own password"
+      summary: "Change own password: currentPassword and newPassword. Ends the user's other sessions, sets a new session cookie and returns the user"
       tags: ["Access"]
       x-api-id: API-AUTH-04
       x-permission: "any"
@@ -252,11 +252,16 @@ paths:
   "/auth/step-up":
     post:
       operationId: api_auth_11
-      summary: "Re-enter the password; valid 10 minutes for this session"
+      summary: "Re-enter the password; valid 10 minutes for this session. Answers 204. A wrong password answers 422 on password; the fifth ends the session (401 AUTH_REQUIRED)"
       tags: ["Access"]
       x-api-id: API-AUTH-11
       x-permission: "any"
       x-requirements: "FR-GEN-020"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StepUpRequest" }
       responses:
         "200":
           description: Success
@@ -268,16 +273,11 @@ paths:
   "/auth/sessions":
     get:
       operationId: api_auth_12
-      summary: "The caller's own sessions"
+      summary: "The caller's own sessions, most recently used first: id, createdAt, lastSeenAt, ip, userAgent, isCurrent. Not paged"
       tags: ["Access"]
       x-api-id: API-AUTH-12
       x-permission: "any"
       x-requirements: "FR-AUTH-018"
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/PageSize"
-        - $ref: "#/components/parameters/Sort"
-        - $ref: "#/components/parameters/Search"
       responses:
         "200":
           description: Success
@@ -288,7 +288,7 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: api_auth_13
-      summary: "End all the caller's other sessions"
+      summary: "End all the caller's other sessions. Returns ended, the number ended"
       tags: ["Access"]
       x-api-id: API-AUTH-13
       x-permission: "any"
@@ -347,7 +347,7 @@ paths:
   "/auth/totp/backup-codes":
     post:
       operationId: api_auth_16
-      summary: "Regenerate backup codes"
+      summary: "Regenerate backup codes: returns the 10 new backupCodes once and cancels the old set"
       tags: ["Access"]
       x-api-id: API-AUTH-16
       x-permission: "owner"
@@ -2512,6 +2512,12 @@ components:
       properties:
         currentPassword: { type: string, maxLength: 128 }
         code: { type: string, description: A current authenticator code or a backup code. }
+    StepUpRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string }
     LoginVerifyRequest:
       type: object
       additionalProperties: false

@@ -135,7 +135,7 @@ What keeps the system easy to grow:
 | Rule | Enforced by |
 |---|---|
 | Every request body, query and parameter is parsed with a Zod schema before use | Review; start-up check added in M1 |
-| Every route declares its permission. A route without one fails at start-up (deny by default) | Start-up check (M1); document 09 |
+| Every route declares its permission. A route without one fails at start-up (deny by default) | Start-up check (`RouteDeclarationsCheck`, built); document 09 |
 | Authorisation is checked on the server for every request. Hiding a button is not security | Review; integration tests per permission |
 | Fields a user may not see are never selected from the database for that user | Review; presenter tests |
 | SQL is always parameterised. No query built by string concatenation or template text; `sql.raw` is banned; sort and filter keys are mapped to columns in code | Lint bans on `sql.raw` and on passing a concatenated or interpolated string to `query` or `execute`; CodeQL |
