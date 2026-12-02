@@ -473,6 +473,8 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 
 ## 6. Access
 
+**Building blocks** (`modules/iam/services`, built before any route). `PasswordHasher`: `hash`, `verify`, `verifyDummy`, `needsRehash`, behind one limiter of 4 running and 20 waiting. `newSessionToken()` and `hashToken(pepper, token)`. `SESSION_LIFETIMES`, `sessionExpiresAt(role, createdAt)` and `isSessionLive(session, role, now)`, the pure rule the session guard applies: live while before the absolute expiry and used within the idle time of the role the user has now. `assertPasswordAllowed` in `packages/domain` and `loginSchema` in `packages/contracts` hold the password and login rules.
+
 ### 6.1 Sign-in — API-AUTH-01, API-AUTH-10
 
 | Step | Detail |

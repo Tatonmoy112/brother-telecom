@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { businessDateSchema, imeiSchema, mobileSchema } from "./formats.schema.js";
+import { businessDateSchema, imeiSchema, loginSchema, mobileSchema } from "./formats.schema.js";
 
 describe("businessDateSchema (document 07 §1)", () => {
   it.each(["2026-11-30", "2024-02-29"])("accepts %s", (date) => {
@@ -61,5 +61,33 @@ describe("mobileSchema (FR-GEN-007)", () => {
 
   it("reports MOBILE_INVALID", () => {
     expect(mobileSchema.safeParse("12345").error?.issues[0]?.message).toBe("MOBILE_INVALID");
+  });
+});
+
+describe("loginSchema (SRS §4: 3 to 40 letters, digits, dot, underscore, hyphen)", () => {
+  it.each(["abc", "rahim.uddin", "counter_2", "shop-owner", "A1b", "a".repeat(40)])(
+    "accepts %s",
+    (login) => {
+      expect(loginSchema.parse(login)).toBe(login);
+    },
+  );
+
+  it("removes the spaces a person types around it", () => {
+    expect(loginSchema.parse("  rahim.uddin ")).toBe("rahim.uddin");
+  });
+
+  it.each([
+    ["two characters", "ab"],
+    ["41 characters", "a".repeat(41)],
+    ["a space inside", "rahim uddin"],
+    ["an at sign", "rahim@shop"],
+    ["a slash", "rahim/uddin"],
+    ["Bengali letters", "রহিম"],
+    ["an empty string", ""],
+    ["spaces only", "    "],
+    ["a number", 12345],
+    ["null", null],
+  ])("refuses %s", (_name, value) => {
+    expect(loginSchema.safeParse(value).success).toBe(false);
   });
 });

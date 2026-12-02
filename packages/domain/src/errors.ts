@@ -7,6 +7,7 @@ export const DOMAIN_ERROR_CODES = [
   "DATE_BEFORE_DEVICE_EVENT",
   "INVALID_DEVICE_STATE",
   "DISCOUNT_TOO_LARGE",
+  "PASSWORD_TOO_COMMON",
 ] as const;
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];

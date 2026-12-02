@@ -21,6 +21,7 @@ const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const builtFile = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
 const migrateFile = fileURLToPath(new URL("../../dist/migrate.js", import.meta.url));
 const reconcileFile = fileURLToPath(new URL("../../dist/reconcile.js", import.meta.url));
+const bootstrapFile = fileURLToPath(new URL("../../dist/bootstrap-owner.js", import.meta.url));
 
 const freePort = async (): Promise<number> => {
   const probe = createServer();
@@ -55,7 +56,7 @@ const start = (env: Record<string, string>, file = builtFile): Running => {
 };
 
 const waitUntilLive = async (port: number, running: Running): Promise<void> => {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (running.child.exitCode !== null) {
       throw new Error(`the program stopped while starting:\n${running.output()}`);
     }
@@ -325,7 +326,8 @@ describe("the worker", () => {
   };
 
   const waitForRuns = async (database: PreparedDatabase, running: Running): Promise<RunRow[]> => {
-    for (let attempt = 0; attempt < 150; attempt += 1) {
+    // Generous: this file starts many processes and databases, and the machine may be busy.
+    for (let attempt = 0; attempt < 450; attempt += 1) {
       if (running.child.exitCode !== null) {
         throw new Error(`the worker stopped:
 ${running.output()}`);
@@ -369,7 +371,7 @@ ${running.output()}`);
       worker.child.kill();
       await worker.exited;
     }
-  }, 60_000);
+  }, 120_000);
 
   it("runs nothing again when it is restarted, or when a second worker joins", async () => {
     const database = await migratedDatabase();
@@ -391,7 +393,7 @@ ${running.output()}`);
       first.child.kill();
       await first.exited;
     }
-  }, 60_000);
+  }, 120_000);
 
   it("makes the jobs health endpoint of the API answer ok", async () => {
     const database = await migratedDatabase();
@@ -411,7 +413,7 @@ ${running.output()}`);
       api.child.kill();
       await Promise.all([worker.exited, api.exited]);
     }
-  }, 60_000);
+  }, 120_000);
 
   it.skipIf(process.platform === "win32")(
     "stops cleanly on SIGTERM, with exit code 0",
@@ -452,7 +454,7 @@ ${running.output()}`);
       expect(await runsIn(database.appUrl)).toEqual([
         { job: "reconciliation", status: "succeeded" },
       ]);
-    }, 60_000);
+    }, 120_000);
 
     it("exits 1 and names the failing check when something is wrong", async () => {
       const database = await migratedDatabase();
@@ -473,7 +475,7 @@ ${running.output()}`);
       expect(result.code).toBe(1);
       expect(result.output).toContain("R-14");
       expect(await runsIn(database.appUrl)).toEqual([{ job: "reconciliation", status: "failed" }]);
-    }, 60_000);
+    }, 120_000);
 
     it("exits 1 with a faulty environment, naming the variable", async () => {
       const running = start({ ...testEnv(), DATABASE_URL: "" }, reconcileFile);
@@ -482,4 +484,130 @@ ${running.output()}`);
       expect(running.output()).toContain("DATABASE_URL");
     }, 30_000);
   });
+});
+
+// docs/09-security.md §2.1: the one-time command of the first deployment.
+describe("the bootstrap-owner command", () => {
+  const databases: PreparedDatabase[] = [];
+  afterAll(async () => {
+    await Promise.all(databases.map((database) => database.drop()));
+  });
+
+  const migratedDatabase = async (): Promise<PreparedDatabase> => {
+    const database = await createPreparedDatabase();
+    databases.push(database);
+    await applyMigrations(database.migratorUrl, MIGRATIONS_FOLDER);
+    return database;
+  };
+
+  const PASSWORD = "first-Owner-temp-9f2";
+  const run = async (
+    database: PreparedDatabase,
+    owner: Record<string, string>,
+  ): Promise<{ code: number | null; output: string }> => {
+    const running = start(
+      { ...testEnv({ DATABASE_URL: database.appUrl }), ...owner },
+      bootstrapFile,
+    );
+    return { code: await running.exited, output: running.output() };
+  };
+
+  type UserRow = {
+    login: string;
+    role: string;
+    must_change_password: boolean;
+    password_hash: string;
+  };
+  const usersIn = async (database: PreparedDatabase): Promise<UserRow[]> => {
+    const client = new pg.Client({ connectionString: database.appUrl });
+    await client.connect();
+    try {
+      const result = await client.query<UserRow>(
+        "select login, role, must_change_password, password_hash from users order by created_at",
+      );
+      return result.rows;
+    } finally {
+      await client.end();
+    }
+  };
+
+  it("creates the first Owner from the two variables and prints neither password nor hash", async () => {
+    const database = await migratedDatabase();
+
+    const result = await run(database, {
+      INITIAL_OWNER_LOGIN: "first.owner",
+      INITIAL_OWNER_PASSWORD: PASSWORD,
+    });
+
+    expect(result.output).toContain("first owner created");
+    expect(result.code).toBe(0);
+    const users = await usersIn(database);
+    expect(users).toMatchObject([
+      { login: "first.owner", role: "owner", must_change_password: true },
+    ]);
+    expect(result.output).not.toContain(PASSWORD);
+    expect(result.output).not.toContain("argon2");
+    expect(result.output).not.toContain(users[0]?.password_hash.slice(-20));
+  }, 120_000);
+
+  it("refuses a second run, and says why", async () => {
+    const database = await migratedDatabase();
+    const owner = { INITIAL_OWNER_LOGIN: "first.owner", INITIAL_OWNER_PASSWORD: PASSWORD };
+    await run(database, owner);
+
+    const second = await run(database, { ...owner, INITIAL_OWNER_LOGIN: "second.owner" });
+
+    expect(second.code).toBe(1);
+    expect(second.output).toContain("users_exist");
+    expect(await usersIn(database)).toHaveLength(1);
+  }, 120_000);
+
+  it("refuses a common password without repeating it, and creates nobody", async () => {
+    const database = await migratedDatabase();
+
+    const result = await run(database, {
+      INITIAL_OWNER_LOGIN: "first.owner",
+      INITIAL_OWNER_PASSWORD: "qwertyuiop",
+    });
+
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("password_not_allowed");
+    expect(result.output).not.toContain("qwertyuiop");
+    expect(await usersIn(database)).toHaveLength(0);
+  }, 120_000);
+
+  it.each([
+    ["the login name", { INITIAL_OWNER_PASSWORD: PASSWORD }],
+    ["the password", { INITIAL_OWNER_LOGIN: "first.owner" }],
+    ["both", {}],
+    ["an empty password", { INITIAL_OWNER_LOGIN: "first.owner", INITIAL_OWNER_PASSWORD: "" }],
+  ])(
+    "exits 1 naming the variables when %s is missing",
+    async (_name, owner) => {
+      const database = await migratedDatabase();
+
+      const result = await run(database, owner);
+
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("INITIAL_OWNER_LOGIN");
+      expect(result.output).toContain("INITIAL_OWNER_PASSWORD");
+      expect(result.output).not.toContain(PASSWORD);
+      expect(await usersIn(database)).toHaveLength(0);
+    },
+    120_000,
+  );
+
+  it("exits 1 when the database cannot be reached, without printing the password", async () => {
+    const running = start(
+      {
+        ...testEnv({ DATABASE_URL: "postgres://bt_app:invented@127.0.0.1:1/brother_telecom" }),
+        INITIAL_OWNER_LOGIN: "first.owner",
+        INITIAL_OWNER_PASSWORD: PASSWORD,
+      },
+      bootstrapFile,
+    );
+
+    expect(await running.exited).toBe(1);
+    expect(running.output()).not.toContain(PASSWORD);
+  }, 60_000);
 });

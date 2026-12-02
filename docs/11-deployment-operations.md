@@ -76,7 +76,7 @@ Configuration is by environment variable. Values are stored in the hosting provi
 | `ERROR_TRACKING_DSN` | web, api | Yes | Error-tracking project address |
 | `ALERT_WEBHOOK_URL` | worker | Yes | Where job failures are posted |
 | `RELEASE_VERSION` | web, api | No | Git commit of the image, shown in logs only. The health endpoints return no version |
-| `INITIAL_OWNER_LOGIN`, `INITIAL_OWNER_PASSWORD` | release step, first deploy only | Yes | Creates the first Owner account; removed afterwards |
+| `INITIAL_OWNER_LOGIN`, `INITIAL_OWNER_PASSWORD` | release step, first deploy only | Yes | Read by `node dist/bootstrap-owner.js`, which creates the first Owner account on a database with no user (document 09 §2.1). Run once after the first migration, with the application's own environment; then remove both variables. The password is temporary: the Owner changes it at first sign-in, within 72 hours |
 
 **What the start-up check requires** (`platform/config`; the worker runs the same check):
 

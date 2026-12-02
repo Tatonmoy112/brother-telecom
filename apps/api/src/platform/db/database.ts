@@ -7,8 +7,8 @@ import type pg from "pg";
 
 import { classifyDatabaseError } from "../errors/database-error.js";
 import type { DatabaseFaultKind } from "../errors/database-error.js";
+import { createLimiter } from "../limiter/limiter.js";
 
-import { createLimiter } from "./limiter.js";
 import * as schema from "./schema/index.js";
 import { RELAXED_DURABILITY, SNAPSHOT_SETTINGS, TIMEOUT_PROFILES } from "./timeouts.js";
 import type { TimeoutProfile } from "./timeouts.js";

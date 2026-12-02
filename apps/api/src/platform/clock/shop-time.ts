@@ -20,6 +20,10 @@ const TIME_OF_DAY = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
 export const subtractMs = (instant: Date, amountMs: number): Date =>
   new Date(instant.getTime() - amountMs);
 
+/** The instant `amountMs` after the given one. */
+export const addMs = (instant: Date, amountMs: number): Date =>
+  new Date(instant.getTime() + amountMs);
+
 /** The instant `days` whole days (24 hours each) before the given one. */
 export const subtractDays = (instant: Date, days: number): Date =>
   subtractMs(instant, days * DAY_MS);

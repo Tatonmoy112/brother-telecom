@@ -1,6 +1,6 @@
 // Builds the API into apps/api/dist: main.js (the server and the worker), migrate.js (the release
-// step that applies migrations) and reconcile.js (the integrity check, run by hand). Node.js runs
-// each directly.
+// step that applies migrations) and reconcile.js (the integrity check, run by hand) and bootstrap-owner.js (creates the
+// first Owner, once). Node.js runs each directly.
 //
 // Third-party packages stay outside the file and are loaded from node_modules at run time. The
 // workspace's own packages (@bt/domain, @bt/contracts) are TypeScript sources, so they are compiled
@@ -32,7 +32,7 @@ const externalPackages = {
 };
 
 await build({
-  entryPoints: ["main", "migrate", "reconcile"].map((entry) =>
+  entryPoints: ["main", "migrate", "reconcile", "bootstrap-owner"].map((entry) =>
     fromRoot(`apps/api/src/${entry}.ts`),
   ),
   outdir: fromRoot("apps/api/dist"),

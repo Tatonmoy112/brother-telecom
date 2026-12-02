@@ -15,3 +15,12 @@ export const mobileSchema = z
   .string()
   .transform(normalizeMobile)
   .refine(isValidMobile, "MOBILE_INVALID");
+
+/**
+ * A login name (SRS §4): 3 to 40 letters, digits, dots, underscores or hyphens. The spaces a
+ * person types around it are removed. Letter case is kept; the database compares without it.
+ */
+export const loginSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9._-]{3,40}$/, "VALIDATION_FAILED");

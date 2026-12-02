@@ -174,4 +174,93 @@ describe("createLimiter", () => {
   it.each([0, -1, 1.5])("refuses to be built with a limit of %s", (limit) => {
     expect(() => createLimiter({ limit, waitMs: 100 })).toThrow(RangeError);
   });
+
+  describe("with a limit on how many may wait", () => {
+    it("lets that many wait and refuses the next at once, with the error it was told to use", async () => {
+      const limiter = createLimiter({
+        limit: 1,
+        waitMs: 5000,
+        maxWaiting: 2,
+        refusal: "RATE_LIMITED",
+      });
+      const [first, second, third] = [job(), job(), job()];
+      const running = limiter.run(first.run);
+      const waiting = [limiter.run(second.run), limiter.run(third.run)];
+      await settle();
+
+      const started = performance.now();
+      const refused = await limiter.run(job().run).catch((error: unknown) => error);
+
+      expect(performance.now() - started).toBeLessThan(50);
+      expect(refused).toBeInstanceOf(AppError);
+      expect((refused as AppError).code).toBe("RATE_LIMITED");
+
+      first.finish();
+      second.finish();
+      third.finish();
+      await Promise.all([running, ...waiting]);
+    });
+
+    it("has room again as soon as one that waited is served", async () => {
+      const limiter = createLimiter({
+        limit: 1,
+        waitMs: 5000,
+        maxWaiting: 1,
+        refusal: "RATE_LIMITED",
+      });
+      const [first, second, third] = [job(), job(), job()];
+      const running = limiter.run(first.run);
+      const waiting = limiter.run(second.run);
+      await settle();
+      first.finish();
+      await running;
+      await settle();
+
+      const next = limiter.run(third.run);
+      second.finish();
+      third.finish("third");
+
+      await expect(waiting).resolves.toBe("done");
+      await expect(next).resolves.toBe("third");
+    });
+
+    it("with no waiting allowed, refuses whenever every place is taken", async () => {
+      const limiter = createLimiter({
+        limit: 2,
+        waitMs: 5000,
+        maxWaiting: 0,
+        refusal: "RATE_LIMITED",
+      });
+      const [first, second] = [job(), job()];
+      const running = [limiter.run(first.run), limiter.run(second.run)];
+      await settle();
+
+      await expect(limiter.run(job().run)).rejects.toBeInstanceOf(AppError);
+
+      first.finish();
+      second.finish();
+      await Promise.all(running);
+    });
+
+    it("uses the same error when the wait itself runs out", async () => {
+      const limiter = createLimiter({
+        limit: 1,
+        waitMs: 30,
+        maxWaiting: 5,
+        refusal: "RATE_LIMITED",
+      });
+      const first = job();
+      const running = limiter.run(first.run);
+
+      const refused = await limiter.run(job().run).catch((error: unknown) => error);
+
+      expect((refused as AppError).code).toBe("RATE_LIMITED");
+      first.finish();
+      await running;
+    });
+
+    it.each([-1, 1.5])("refuses to be built with %s waiting places", (maxWaiting) => {
+      expect(() => createLimiter({ limit: 1, waitMs: 100, maxWaiting })).toThrow(RangeError);
+    });
+  });
 });

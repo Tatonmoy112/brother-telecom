@@ -10,6 +10,13 @@ export { allocate } from "./money/allocate.js";
 export { isValidImei } from "./identifiers/imei.js";
 export { isValidMobile, normalizeMobile } from "./identifiers/mobile.js";
 export {
+  assertPasswordAllowed,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  passwordLength,
+  type PasswordCheck,
+} from "./identifiers/password.js";
+export {
   DOCUMENT_CODE_PREFIXES,
   type DocumentCodeKind,
   formatDocumentCode,

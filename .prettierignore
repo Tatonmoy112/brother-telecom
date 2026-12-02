@@ -13,3 +13,6 @@ docs
 # Generated SQL migrations
 apps/api/drizzle/**/*.sql
 apps/api/drizzle/meta
+
+# Third-party data, kept as taken from its source
+apps/api/src/modules/iam/data/common-passwords.json

@@ -39,6 +39,7 @@ Stated so nobody assumes otherwise:
 - **Owner-managed accounts:** only a user with `users.manage` creates accounts, deactivates them and resets passwords.
 - **Two Owners.** At least one active Owner must always exist; the server rejects any change that would remove the last one. The go-live checklist additionally requires **two** Owner accounts held by two people (or the Owner and a sealed second account), so one lost password or lost phone does not need the recovery tool.
 - **First Owner bootstrap:** a one-time command-line step during the first deployment creates the first Owner from a login name and a temporary password in environment variables. It refuses to run if any user exists. The variables are removed afterwards.
+  - As built: `node dist/bootstrap-owner.js` (`pnpm --filter @bt/api bootstrap-owner`). It takes a database lock, so two runs at the same moment create one Owner. The password must pass the password rules below; it is stored hashed and is temporary: it must be changed at first sign-in and expires after 72 hours, because it has been in an environment variable. The display name starts as the login name. The command writes an audit entry (`user.bootstrap`, no actor) and prints neither the password nor the hash.
 - **Owner recovery tool (SEC-11).** A separate server command, `owner:recover`, for when no Owner can sign in. It is not the bootstrap command. It:
   1. is run only by the operator on the server, after confirming identity by **calling back the Owner's mobile number on file** and a recovery phrase agreed at go-live and kept on paper by the Owner;
   2. sets a temporary password that expires in 72 hours and must be changed at sign-in, clears the account's authenticator enrolment and backup codes, and ends all of that account's sessions;
@@ -51,10 +52,13 @@ Stated so nobody assumes otherwise:
 | Hash | argon2id, 19 MiB memory, 2 iterations, parallelism 1, per-password salt, stored in `users.password_hash`. The parameters are constants in code, raised only by a code change that also re-hashes at next sign-in |
 | Length | 10 to 128 characters; no composition rules |
 | Blocklist | Reject the login name, the display name, the shop name, and any entry in a bundled list of the 10,000 most common passwords (`PASSWORD_TOO_COMMON`) |
+| Blocklist, as built | The list is the SecLists `10k-most-common` file (MIT licence), unchanged, in `apps/api/src/modules/iam/data/`. It is matched exactly, ignoring letter case. **Finding (2026-12-02): only 51 of its 10,001 entries are 10 characters or longer.** The rest are shorter than the minimum length and are refused by the length rule anyway, so with a 10-character minimum this list blocks 51 passwords. A longer list filtered to entries of 10 characters and more would do what this rule intends; that is a decision for the owner (document 14) |
+| Length, as built | Counted in Unicode code points: a Bengali letter or an emoji counts once, a joined sign (a vowel sign, a skin tone) once more. A password of spaces only is refused |
 | Change | A user changes their own password by giving the current one |
 | Reset | An Owner sets a temporary password for another user. It expires after 72 hours and must be changed at first use (`must_change_password`). There is no email or SMS reset |
 | After change or reset | All other sessions of that user are ended |
 | Hashing load (SEC-06) | At most 4 password verifications run at once; up to 20 more wait; beyond that the request gets `429`. This bounds memory to about 80 MiB however many sign-ins arrive |
+| Hashing, as built | Hashing a new password takes a place in the same limit as verifying one. A password over 128 characters is refused before any hashing. When no user matches a login, a verification is still carried out against a hash no password can match, so the time a sign-in takes does not show whether the login exists. A stored hash made with other parameters than the current ones is reported by `needsRehash`, and sign-in then hashes the password again |
 | Storage and logs | Passwords and hashes never appear in logs, audit entries, API responses or error messages |
 
 ### 2.3 Second factor for Owners (SEC-04)
