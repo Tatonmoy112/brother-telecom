@@ -20,6 +20,7 @@ import { createPreparedDatabase, MIGRATIONS_FOLDER } from "../support/test-datab
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const builtFile = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
 const migrateFile = fileURLToPath(new URL("../../dist/migrate.js", import.meta.url));
+const reconcileFile = fileURLToPath(new URL("../../dist/reconcile.js", import.meta.url));
 
 const freePort = async (): Promise<number> => {
   const probe = createServer();
@@ -330,7 +331,7 @@ describe("the worker", () => {
 ${running.output()}`);
       }
       const runs = await runsIn(database.appUrl);
-      if (runs.filter((run) => run.status !== "running").length >= 2) {
+      if (runs.filter((run) => run.status !== "running").length >= 3) {
         return runs;
       }
       await pause(100);
@@ -356,6 +357,7 @@ ${running.output()}`);
       expect(runs).toEqual([
         { job: "clock_check", status: "succeeded" },
         { job: "purge_idempotency", status: "succeeded" },
+        { job: "reconciliation", status: "succeeded" },
       ]);
       const isListening = await fetch(`http://127.0.0.1:${String(port)}/api/health/live`).then(
         () => true,
@@ -380,7 +382,7 @@ ${running.output()}`);
         await pause(3000);
 
         expect(second.child.exitCode).toBeNull();
-        expect(await runsIn(database.appUrl)).toHaveLength(2);
+        expect(await runsIn(database.appUrl)).toHaveLength(3);
       } finally {
         second.child.kill();
         await second.exited;
@@ -427,4 +429,57 @@ ${running.output()}`);
     },
     60_000,
   );
+
+  // docs/11-deployment-operations.md §5: after a restore, "run the integrity check: it must pass".
+  describe("the reconcile command", () => {
+    const run = async (
+      database: PreparedDatabase,
+    ): Promise<{ code: number | null; output: string }> => {
+      const running = start(
+        testEnv({ DATABASE_URL: database.appUrl, LOG_LEVEL: "info" }),
+        reconcileFile,
+      );
+      return { code: await running.exited, output: running.output() };
+    };
+
+    it("exits 0 on a database with nothing wrong, and records its run", async () => {
+      const database = await migratedDatabase();
+
+      const result = await run(database);
+
+      expect(result.output).toContain('"msg":"job succeeded"');
+      expect(result.code).toBe(0);
+      expect(await runsIn(database.appUrl)).toEqual([
+        { job: "reconciliation", status: "succeeded" },
+      ]);
+    }, 60_000);
+
+    it("exits 1 and names the failing check when something is wrong", async () => {
+      const database = await migratedDatabase();
+      const owner = new pg.Client({ connectionString: database.migratorUrl });
+      await owner.connect();
+      try {
+        // An invoice counter that could never issue a number: R-14 needs no other row to fail.
+        await owner.query(
+          "alter table document_counters drop constraint document_counters_next_value_ck",
+        );
+        await owner.query("update document_counters set next_value = 0 where key = 'invoice'");
+      } finally {
+        await owner.end();
+      }
+
+      const result = await run(database);
+
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("R-14");
+      expect(await runsIn(database.appUrl)).toEqual([{ job: "reconciliation", status: "failed" }]);
+    }, 60_000);
+
+    it("exits 1 with a faulty environment, naming the variable", async () => {
+      const running = start({ ...testEnv(), DATABASE_URL: "" }, reconcileFile);
+
+      expect(await running.exited).toBe(1);
+      expect(running.output()).toContain("DATABASE_URL");
+    }, 30_000);
+  });
 });

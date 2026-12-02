@@ -8,6 +8,7 @@ import type { Schedule } from "./schedule.js";
  * The other jobs of document 08 §9 join this list with the module that owns their data.
  */
 export const JOB_SCHEDULES = {
+  reconciliation: { kind: "daily", at: "02:00" },
   purge_idempotency: { kind: "daily", at: "04:00" },
   clock_check: { kind: "hourly" },
 } as const satisfies Record<string, Schedule>;

@@ -16,6 +16,7 @@ import { clockCheck } from "../../src/platform/jobs/clock-check.js";
 import { createJobRunner, JobFailure } from "../../src/platform/jobs/job-runner.js";
 import type { Job, JobRunner } from "../../src/platform/jobs/job-runner.js";
 import { createLogger } from "../../src/platform/logging/logger.js";
+import { reconciliationJob } from "../../src/worker/reconciliation/job.js";
 import { startApp } from "../support/app.js";
 import { gate, openPool, pause } from "../support/platform.js";
 import { createPreparedDatabase, MIGRATIONS_FOLDER } from "../support/test-database.js";
@@ -444,6 +445,12 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
     );
   };
 
+  /** No runs but a recent reconciliation: these tests are about the other two jobs. */
+  const clearRuns = async (): Promise<void> => {
+    await pool.query("delete from job_runs");
+    await record("reconciliation", "succeeded", "1 hour");
+  };
+
   const answer = async (): Promise<[number, string]> => {
     const response = await server.http().get("/api/health/jobs");
     expect(response.headers["content-type"]).toMatch(/^text\/plain/);
@@ -451,7 +458,7 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
   };
 
   it("answers unavailable when no job has ever run", async () => {
-    await clearRuns();
+    await pool.query("delete from job_runs");
 
     expect(await answer()).toEqual([503, "unavailable"]);
   });
@@ -543,6 +550,9 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
         deleted: await purgeIdempotencyKeys(context.database, context.clock, 30),
       }),
     });
+    await pool.query("delete from job_runs where job = 'reconciliation'");
+    expect(await answer()).toEqual([503, "unavailable"]);
+    await runner.run(reconciliationJob);
 
     expect(await answer()).toEqual([200, "ok"]);
   });

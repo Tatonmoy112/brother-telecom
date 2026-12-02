@@ -867,6 +867,24 @@ Reconciliation assertions. The nightly job runs **every assertion in this table*
 | R-16 | For every voided return: the refunds paid on it equal the reversals recorded on it; if it has a replacement sale, that sale is cancelled; and its sale line is either open or covered by a later return that is not voided |
 | R-17 | For every voided purchase: every device on it has status `voided`, every IMEI row of those devices is released, and its payments equal its reversals. For every voided supplier return: its refunds equal its reversals. For every voided opening-stock batch: every device of it has status `voided` and its IMEI rows are released. No device has status `voided` unless its purchase or its opening-stock batch is voided, and no IMEI row is released unless its device is voided or a correction event exists for it |
 
+**How the assertions are read** (as built, `apps/api/src/worker/reconciliation`). Each assertion is one SQL statement that counts the rows breaking it; an assertion with several sentences is one statement for each, reported under the same ID. Writing them as SQL fixed these readings:
+
+| ID | Reading |
+|---|---|
+| R-06 | The status must be `cancelled` when the sale has a cancellation; otherwise `completed` with no closed line, `returned` with every line closed, `partially_returned` in between |
+| R-08 | Two sales that follow each other under one prefix may differ by more than 1 only when an audit entry with action `settings.invoicing` lies between the times they were created. The Settings module must write that entry, under that name, whenever the prefix or the next number is changed |
+| R-10 | Holds only while a return's copied line amount equals its line's and the header's total equals the sum of its lines; it therefore also fails for a sale that is both cancelled and has a return in force |
+| R-11 | Three statements: the value of a return in force; no replacement sale for a `refund` return; the total of every replacement sale, cancelled ones included |
+| R-13 | "Referenced by exactly one sale" is checked for every approval with `used_at` set, so a sale that loses its approval is reported twice: once as the sale, once as the approval |
+| R-16 | "Covered by a later return" is read as: the line is open, or it is closed for another reason than this return, that is by a return in force or by a cancellation |
+| R-17 | "A correction event exists for it" is read as: the phone has a device event of type `corrected`. A phone on a voided purchase or batch must have all its IMEI rows released |
+
+One wrong row often breaks more than one assertion (a missing receipt fails R-04 and may fail R-11). The job reports every assertion that fails, with a count for each.
+
+The result (`job_runs.detail`, and the alert) is `{ checked, failed: { "R-05": 2 }, clauses: { "R-05.open-lines": 2 } }`: IDs and counts only. To see the rows, a developer runs that assertion's statement with its `count(*)` replaced by the columns wanted.
+
+**Tested (TC-X-04).** A shop built from complete rows of every kind passes all sixteen. Then each assertion, and each of its clauses, is shown a row made wrong on purpose and must report it. Where a constraint makes the wrong row impossible, the test first removes that constraint inside a transaction that is rolled back, so each assertion is proved to be a second line of its own. Still to do: the timing on the large seed, when that seed exists.
+
 ## 7. Locking, isolation and concurrency
 
 Isolation level for commands: `READ COMMITTED` with explicit row locks. Every command runs in one transaction. Reads that need several statements to agree with each other (the Dashboard, a report page with its totals, an export) run their statements one after another in a single `REPEATABLE READ, READ ONLY` transaction, which gives them one snapshot.

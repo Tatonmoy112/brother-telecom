@@ -172,7 +172,7 @@ Use point-in-time recovery when the fault time is known and within 7 days. Other
 1. Declare the incident and tell the Owner the system is unavailable. Put the proxy into maintenance mode.
 2. Record the last time data is known to be good.
 3. **Point-in-time:** create a new database instance restored to that time. **From dump:** create an empty instance, carry out steps 1 to 3 of §3.1 (database, roles, extensions), download and decrypt the dump, restore it with `pg_restore --no-owner --role=bt_migrator`, then re-apply the grants and role settings by running the migrations' grant step.
-4. Run the integrity check (the nightly reconciliation job) against the restored database. It must pass.
+4. Run the integrity check (the nightly reconciliation job) against the restored database: `node dist/reconcile.js` in the API image, with the application's environment pointing at that database. It must pass (exit code 0); on a failure the output names the failing checks.
 5. Compare with the Owner: last invoice number, count of devices In Stock, and available stock value.
 6. Point `DATABASE_URL` at the restored instance and restart `api` and the worker.
 7. Run the smoke tests. Remove maintenance mode.

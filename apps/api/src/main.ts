@@ -6,11 +6,11 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 
 import { AppModule } from "./app.module.js";
 import { configureApp } from "./configure-app.js";
-import { ConfigError, parseConfig } from "./platform/config/config.js";
 import type { Config } from "./platform/config/config.js";
 import { describeError } from "./platform/logging/describe-error.js";
 import type { Logger } from "./platform/logging/logger.js";
 import { LOGGER } from "./platform/logging/logging.module.js";
+import { readConfigOrExit } from "./read-config.js";
 import { WorkerModule } from "./worker/worker.module.js";
 
 // The entry of the program: read the environment, start, and stop cleanly when told to.
@@ -19,22 +19,6 @@ import { WorkerModule } from "./worker/worker.module.js";
 const LISTEN_HOST = "0.0.0.0";
 /** A release waits this long for requests in flight before the container is stopped by force. */
 const SHUTDOWN_LIMIT_MS = 25_000;
-
-const refuseToStart = (message: string): never => {
-  process.stderr.write(`${message}\n`);
-  process.exit(1);
-};
-
-const readConfig = (): Config => {
-  try {
-    return parseConfig(process.env);
-  } catch (error) {
-    // The message names the faulty variables and no value; no stack, which would add nothing.
-    return refuseToStart(
-      error instanceof ConfigError ? error.message : "The configuration could not be read.",
-    );
-  }
-};
 
 const stopOnSignal = (app: INestApplicationContext, logger: Logger): void => {
   const stop = (signal: string): void => {
@@ -89,5 +73,5 @@ const startJobs = async (config: Config): Promise<void> => {
   stopOnSignal(app, app.get<Logger>(LOGGER));
 };
 
-const config = readConfig();
+const config = readConfigOrExit();
 await (config.appMode === "worker" ? startJobs(config) : startApi(config));

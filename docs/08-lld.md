@@ -623,7 +623,7 @@ Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the 
 - The advisory lock is held on its own connection for the length of the job; a second worker that finds it taken skips the job.
 - The clock check fails its run when the clocks are more than 10 seconds apart, so the alert and `/api/health/jobs` report it like any other failed job.
 
-**Built so far:** idempotency purge and clock check. Each other job is added with the module that owns its data: session and attempt purge and security event purge with `iam` (M1), which also writes the `clock_drift` security event; reconciliation next; audit digest, import file removal and backup dump with file storage and operations. `/api/health/jobs` checks the jobs the running build contains.
+**Built so far:** reconciliation, idempotency purge and clock check. Reconciliation runs every assertion in one transaction with the job limits; any failing assertion fails the run. It can also be run once by hand, exactly as the job runs it: `node dist/reconcile.js` (`pnpm --filter @bt/api reconcile`), exit code 0 when every assertion passes and 1 otherwise. Each other job is added with the module that owns its data: session and attempt purge and security event purge with `iam` (M1), which also writes the `clock_drift` security event; audit digest, import file removal and backup dump with file storage and operations. `/api/health/jobs` checks the jobs the running build contains.
 
 ## 10. Demo case to implementation index
 

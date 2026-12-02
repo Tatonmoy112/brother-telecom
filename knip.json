@@ -9,7 +9,7 @@
       "entry": ["tools/*.mjs"]
     },
     "apps/api": {
-      "entry": ["src/main.ts", "src/migrate.ts"]
+      "entry": ["src/main.ts", "src/migrate.ts", "src/reconcile.ts"]
     },
     "apps/web": {
       "entry": ["src/lib/index.ts"]
