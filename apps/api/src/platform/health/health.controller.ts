@@ -2,6 +2,7 @@ import { Controller, Get, Header, Inject, Res } from "@nestjs/common";
 import type { Response } from "express";
 import type pg from "pg";
 
+import { Public } from "../access/route-access.decorators.js";
 import type { Clock } from "../clock/clock.js";
 import { CLOCK } from "../clock/clock.module.js";
 import { POOL } from "../db/db.module.js";
@@ -18,6 +19,7 @@ import type { ShippedMigrations } from "./readiness.js";
  * The health endpoints (docs/07-api-specification.md §2.11). They answer with one word and nothing
  * else: no version, no reason. The reason goes to the log.
  */
+@Public()
 @Controller("api/health")
 export class HealthController {
   constructor(

@@ -491,11 +491,25 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | 10 | Create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with the role's absolute expiry; set the cookie `__Host-bt_session` (name and attributes are constants); insert a successful `login_attempts` row; audit `auth.login`. If the address is new for this Owner, raise `new_address` |
 | 11 | Return the user, permissions, `mustChangePassword`, and for an Owner the pending security notice |
 
+**As built** (`modules/iam`, Part 6b). Steps 2 to 8, 10 and 11 are in `SignInService.signIn`; step 9 comes with the second factor.
+
+- The request body is checked only for the presence of both values (`loginRequestSchema`). A login that cannot exist and a password that is too long are refused by sign-in itself with `AUTH_INVALID`, like every other refusal; a schema that judged them would answer differently.
+- A refused attempt (step 4) is recorded as an attempt too, with the security event `login_refused`; a failed one as `login_failed`. The event's detail holds the reason: `unknown_login`, `wrong_password`, `inactive`, `temp_password_expired`, `paused` or `too_many_failures`.
+- The `429` of step 2 writes nothing: a flood from one address must not fill the tables.
+- A successful attempt is recorded when the session is created (step 10), not when an Owner is asked for the code.
+- `new_address` is raised for an Owner who has signed in before and never from this address; not for the very first sign-in.
+- The attempt and event rows are written without waiting for a standby (06 §7.1); the session, the successful attempt and the audit entry are one ordinary transaction.
+- The session cookie's `Expires` is the session's absolute expiry.
+
 ### 6.2 Session guard (every request)
 
 Compute `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` of the cookie token; load the session and user by that value in one query; reject if missing, past absolute expiry, idle longer than the role's idle timeout (Owner 30 minutes, staff 2 hours), or the user is inactive. Update `last_seen_at` at most once a minute. If `must_change_password` is set, allow only sign-out, `GET /auth/me` and the password change (`PASSWORD_CHANGE_REQUIRED` otherwise). An Owner without a confirmed authenticator is allowed only enrolment (`SECOND_FACTOR_REQUIRED` otherwise).
 
 Downloads (exports, files, invoice data) additionally require `Sec-Fetch-Site: same-origin`.
+
+**As built.** The guard is registered for every route (`APP_GUARD`). A route is marked with `@Public()`, `@AllowedBeforePasswordChange()` or `@AllowedBeforeSecondFactor()` (`platform/access`); a route with no marking needs a signed-in user with nothing left to do first, so a forgotten marking closes a route and never opens one. A cookie value that does not have the shape of a token is refused without a database query. The guard names the user in the request context (audit entries, the log line) and attaches them to the request for `@CurrentUser()`. When both restrictions apply, the password change is asked for first. An Owner without a confirmed authenticator may also sign out and read `GET /auth/me`, so that the web application can show the enrolment screen.
+
+**Origin check.** An Express middleware placed before the body is read: a request that is not `GET`, `HEAD` or `OPTIONS` must carry an `Origin` header exactly equal to `APP_BASE_URL`; otherwise `403 FORBIDDEN`, and a `forbidden` security event with the reason and the method. It applies to sign-in and to every other route, public or not.
 
 ### 6.2a Step-up guard — API-AUTH-11
 

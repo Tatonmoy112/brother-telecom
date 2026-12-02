@@ -1,12 +1,23 @@
 import { RequestMethod } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import cookieParser from "cookie-parser";
 import type { NextFunction, Request, Response } from "express";
 import helmet from "helmet";
 
+import { originCheck } from "./modules/iam/guards/origin.middleware.js";
+import { insertSecurityEvent } from "./modules/iam/repositories/sign-in.repository.js";
+import type { Clock } from "./platform/clock/clock.js";
+import { CLOCK } from "./platform/clock/clock.module.js";
+import type { Config } from "./platform/config/config.js";
+import { CONFIG } from "./platform/config/config.module.js";
 import { currentRequest } from "./platform/context/request-context.js";
+import type { Database } from "./platform/db/database.js";
+import { DATABASE, NEW_ID } from "./platform/db/db.module.js";
+import type { IdGenerator } from "./platform/db/id-generator.js";
 import { AppError } from "./platform/errors/app-error.js";
 import { sendProblem } from "./platform/errors/send-problem.js";
 import { toProblem } from "./platform/errors/to-problem.js";
+import { describeError } from "./platform/logging/describe-error.js";
 import type { Logger } from "./platform/logging/logger.js";
 import { LOGGER } from "./platform/logging/logging.module.js";
 import { ERROR_CODE_LOCAL, requestMiddleware } from "./platform/logging/request-middleware.js";
@@ -57,6 +68,34 @@ const onlyApi = (request: Request, response: Response, next: NextFunction): void
   sendProblem(response, problem);
 };
 
+/**
+ * Records a request refused by the origin check as a `forbidden` security event
+ * (docs/09-security.md §7). Written after the answer has gone; a failure to write is logged.
+ */
+const recordRefusal =
+  (app: NestExpressApplication) =>
+  ({ ip, method }: { readonly ip: string; readonly method: string }): void => {
+    const logger = app.get<Logger>(LOGGER);
+    const at = app.get<Clock>(CLOCK).now();
+    const id = app.get<IdGenerator>(NEW_ID)();
+    app
+      .get<Database>(DATABASE)
+      .transaction(
+        (tx) =>
+          insertSecurityEvent(tx, {
+            id,
+            kind: "forbidden",
+            ip,
+            at,
+            detail: { reason: "origin", method },
+          }),
+        { relaxedDurability: true },
+      )
+      .catch((error: unknown) => {
+        logger.error({ err: describeError(error) }, "security event not recorded");
+      });
+  };
+
 export const configureApp = (app: NestExpressApplication): void => {
   // The API is reachable only through the reverse proxy; exactly one hop is trusted for the
   // client's address (docs/09-security.md §2.5).
@@ -69,6 +108,14 @@ export const configureApp = (app: NestExpressApplication): void => {
   app.use(helmet(SECURITY_HEADERS));
   app.use(neverStore);
   app.use(onlyApi);
+  // Before any body is read: a request from another site learns nothing, not even "bad JSON".
+  app.use(
+    originCheck({
+      allowedOrigin: app.get<Config>(CONFIG).appBaseUrl,
+      onRefused: recordRefusal(app),
+    }),
+  );
+  app.use(cookieParser());
   app.useBodyParser("json", { limit: JSON_BODY_LIMIT_BYTES });
 
   app.setGlobalPrefix(API_PREFIX, { exclude: HEALTH_ROUTES });

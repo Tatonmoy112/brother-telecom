@@ -109,6 +109,7 @@ There is **no account lockout**. A lock that anyone can trigger by typing a logi
 | Approvals sent by one seller (§3.6) | 3 failed approvals within 15 minutes | That seller's approval requests are refused for 15 minutes (`APPROVAL_BLOCKED`) and the Owner sees it in the notice. A failed approval is never counted toward the approver's per-account-and-address refusal: otherwise any staff member could shut the Owner out by typing wrong passwords into the approval dialog |
 | Password re-entry (§2.6) | 5 wrong passwords in one session | The session is ended. Not counted toward any sign-in refusal |
 
+- **Built and tested (2026-12-02):** every row of the table above except the hashing limit's interplay with approvals, which comes with sales. The numbers are constants in `modules/iam/iam.constants.ts`; no environment variable changes them.
 - **Storage:** counters are rows in `login_attempts` (account if known, address, time, outcome), so they survive a restart and work with more than one API instance. Rows older than 24 hours are deleted hourly.
 - **Client address:** the API is reachable only through the reverse proxy and takes the client address from the single `X-Forwarded-For` value the proxy sets, overwriting anything the client sent. It trusts exactly one hop.
 - **Shared address:** everyone in the shop has the same public address. A person inside the shop can therefore trigger the per-account-and-address refusal for the Owner on the shop's line. The Owner signs in over the mobile hotspot, and the event appears in the security notice.

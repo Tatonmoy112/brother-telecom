@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { Public } from "../../src/platform/access/route-access.decorators.js";
 import { setRequestActor } from "../../src/platform/context/request-context.js";
 import { NEW_ID } from "../../src/platform/db/db.module.js";
 import type { IdGenerator } from "../../src/platform/db/id-generator.js";
@@ -18,6 +19,7 @@ import { app as appRole, insertUser, newId, unique } from "../support/database.j
 
 const bodySchema = z.strictObject({ name: z.string().min(1) });
 
+@Public()
 @Controller("shelves")
 class ShelfController {
   constructor(

@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import type { Response } from "express";
 import { z } from "zod";
 
+import { Public } from "../../src/platform/access/route-access.decorators.js";
 import { currentRequest } from "../../src/platform/context/request-context.js";
 import type { RequestContext } from "../../src/platform/context/request-context.js";
 import type { Database } from "../../src/platform/db/database.js";
@@ -22,6 +23,7 @@ const bodySchema = z.strictObject({
 /** Opened by a test to let the slow route finish. */
 export const slowRoute = { release: (): void => undefined };
 
+@Public()
 @Controller("probe")
 export class ProbeController {
   constructor(@Inject(DATABASE) private readonly database: Database) {}

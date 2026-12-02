@@ -3,6 +3,7 @@ import type { DynamicModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 
 import { AuditModule } from "./modules/audit/audit.module.js";
+import { IamModule } from "./modules/iam/iam.module.js";
 import { ClockModule } from "./platform/clock/clock.module.js";
 import type { Config } from "./platform/config/config.js";
 import { ConfigModule } from "./platform/config/config.module.js";
@@ -29,6 +30,7 @@ export class AppModule {
         HealthModule,
         IdempotencyModule,
         AuditModule,
+        IamModule,
       ],
       // The one exception filter, for every route of every module.
       providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],

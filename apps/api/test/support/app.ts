@@ -24,6 +24,8 @@ export type LogLine = Readonly<Record<string, unknown>>;
 export type TestApp = {
   readonly app: NestExpressApplication;
   readonly http: () => TestAgent;
+  /** Without the `Origin` header: for the tests of the origin check itself. */
+  readonly rawHttp: () => TestAgent;
   /** Every log line written so far, parsed. */
   readonly logs: () => readonly LogLine[];
   /** Everything written to the log, as raw text: for "this value appears nowhere" checks. */
@@ -38,7 +40,12 @@ type Options = {
   readonly env?: Readonly<Record<string, string>>;
   /** Pretend the code was shipped with other migrations than the database has. */
   readonly shippedMigrations?: ShippedMigrations;
+  /** Providers to replace, as pairs of token and value: a clock the test moves, a cheap hasher. */
+  readonly overrides?: readonly (readonly [token: symbol, value: unknown])[];
 };
+
+/** The origin the test application is configured for; the origin check lets it through. */
+export const TEST_ORIGIN = "http://localhost:3000";
 
 const testDatabaseUrl = (): string => {
   const value = process.env["BT_TEST_APP_URL"];
@@ -90,6 +97,9 @@ export const startApp = async (options: Options = {}): Promise<TestApp> => {
   if (options.shippedMigrations !== undefined) {
     builder = builder.overrideProvider(SHIPPED_MIGRATIONS).useValue(options.shippedMigrations);
   }
+  for (const [token, value] of options.overrides ?? []) {
+    builder = builder.overrideProvider(token).useValue(value);
+  }
 
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
@@ -102,7 +112,9 @@ export const startApp = async (options: Options = {}): Promise<TestApp> => {
   let isClosed = false;
   const testApp: TestApp = {
     app,
-    http: () => request(app.getHttpServer()),
+    // Every request comes from the application's own origin, as the browser's would.
+    http: () => request.agent(app.getHttpServer()).set("Origin", TEST_ORIGIN),
+    rawHttp: () => request(app.getHttpServer()),
     logText,
     logs: () =>
       logText()

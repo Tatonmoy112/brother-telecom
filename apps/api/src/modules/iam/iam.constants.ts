@@ -1,0 +1,35 @@
+// The numbers of sign-in (docs/09-security.md §2.4 and §2.5). They are constants in code, not
+// settings: no environment variable can weaken them.
+
+/** The name carries the `__Host-` prefix: the browser then insists on Secure, Path=/ and no Domain. */
+export const SESSION_COOKIE = "__Host-bt_session";
+
+export const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict",
+  path: "/",
+} as const;
+
+const MINUTE_MS = 60_000;
+
+export const THROTTLE = {
+  /** Failures are counted over this long. */
+  windowMs: 15 * MINUTE_MS,
+  /** Failed attempts from one address, for any account, before that address gets 429. */
+  perAddress: 20,
+  /** Failures for one account from one address before that pair is refused. */
+  perAccountAndAddress: 5,
+  /** Failures for one account from anywhere before staff are paused and an Owner is slowed. */
+  perAccount: 30,
+  /** How long a staff account is paused. An Owner is never paused. */
+  pauseMs: 15 * MINUTE_MS,
+  /** How long each attempt on an Owner account under attack is delayed. */
+  ownerDelayMs: 3000,
+} as const;
+
+/** The pending token of an Owner's second step is valid this long. */
+export const CHALLENGE_LIFETIME_MS = 5 * MINUTE_MS;
+
+/** `sessions.last_seen_at` is written at most this often. */
+export const LAST_SEEN_INTERVAL_MS = MINUTE_MS;

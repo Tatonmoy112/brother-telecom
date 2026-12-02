@@ -35,3 +35,16 @@ export {
   type Problem,
   problemSchema,
 } from "./errors/problem.schema.js";
+
+export {
+  type LoginRequest,
+  loginRequestSchema,
+  type LoginResponse,
+  loginResponseSchema,
+  type Permission,
+  PERMISSIONS,
+  type Role,
+  ROLES,
+  type SessionUser,
+  sessionUserSchema,
+} from "./auth/auth.schema.js";

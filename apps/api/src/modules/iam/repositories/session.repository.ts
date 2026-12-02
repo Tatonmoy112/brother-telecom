@@ -1,0 +1,91 @@
+import type { Permission, Role } from "@bt/contracts";
+import { eq, sql } from "drizzle-orm";
+
+import type { Tx } from "../../../platform/db/database.js";
+import { sessions } from "../../../platform/db/schema/index.js";
+
+// What the session guard reads on every request (docs/08-lld.md §6.2).
+
+export type LoadedSession = {
+  readonly sessionId: string;
+  readonly expiresAt: Date;
+  readonly lastSeenAt: Date;
+  readonly userId: string;
+  readonly name: string;
+  readonly login: string;
+  readonly role: Role;
+  readonly isActive: boolean;
+  readonly mustChangePassword: boolean;
+  readonly hasSecondFactor: boolean;
+  /** The permissions stored for the user. An Owner's are not read from here. */
+  readonly permissions: readonly Permission[];
+};
+
+type SessionRow = {
+  session_id: string;
+  expires_at_ms: number;
+  last_seen_at_ms: number;
+  user_id: string;
+  name: string;
+  login: string;
+  role: Role;
+  is_active: boolean;
+  must_change_password: boolean;
+  has_second_factor: boolean;
+  permissions: Permission[];
+} & Record<string, unknown>;
+
+/**
+ * The session with this token hash, its user and the user's permissions, in one statement.
+ * Nothing about identity or permission is taken from the browser: it is all read here, on every
+ * request, so a deactivated user or a changed permission takes effect on the next request.
+ */
+export const loadSession = async (
+  tx: Tx,
+  tokenHash: Buffer,
+  toDate: (ms: number) => Date,
+): Promise<LoadedSession | undefined> => {
+  // Times are asked for as milliseconds: a timestamp read through raw `execute` arrives as text.
+  const result = await tx.execute<SessionRow>(sql`
+    SELECT s.id AS session_id,
+           (extract(epoch FROM s.expires_at) * 1000)::float8 AS expires_at_ms,
+           (extract(epoch FROM s.last_seen_at) * 1000)::float8 AS last_seen_at_ms,
+           u.id AS user_id, u.name, u.login::text AS login, u.role, u.is_active, u.must_change_password,
+           EXISTS (SELECT 1 FROM user_totp t
+                    WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS has_second_factor,
+           ARRAY(SELECT p.permission FROM user_permissions p
+                  WHERE p.user_id = u.id ORDER BY p.permission) AS permissions
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ${tokenHash}`);
+  const row = result.rows[0];
+  if (row === undefined) {
+    return undefined;
+  }
+  return {
+    sessionId: row.session_id,
+    expiresAt: toDate(row.expires_at_ms),
+    lastSeenAt: toDate(row.last_seen_at_ms),
+    userId: row.user_id,
+    name: row.name,
+    login: row.login,
+    role: row.role,
+    isActive: row.is_active,
+    mustChangePassword: row.must_change_password,
+    hasSecondFactor: row.has_second_factor,
+    permissions: row.permissions,
+  };
+};
+
+export const touchSession = async (tx: Tx, sessionId: string, now: Date): Promise<void> => {
+  await tx.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, sessionId));
+};
+
+/** Deletes one session. Says whether it existed. */
+export const deleteSession = async (tx: Tx, sessionId: string): Promise<boolean> => {
+  const deleted = await tx
+    .delete(sessions)
+    .where(eq(sessions.id, sessionId))
+    .returning({ id: sessions.id });
+  return deleted.length === 1;
+};
