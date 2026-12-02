@@ -12,7 +12,7 @@ export type Clock = {
 };
 
 /** The shop's time zone. Fixed: the business has one shop (docs/06-database-design.md §4.3). */
-const SHOP_TIME_ZONE = "Asia/Dhaka";
+export const SHOP_TIME_ZONE = "Asia/Dhaka";
 
 // The zone is named here, so the answer does not depend on the server's own `TZ` setting.
 const shopCalendar = new Intl.DateTimeFormat("en-US", {

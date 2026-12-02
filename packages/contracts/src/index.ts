@@ -87,3 +87,14 @@ export {
   type UserUpdateRequest,
   userUpdateRequestSchema,
 } from "./users/users.schema.js";
+
+export {
+  type AcknowledgeNoticesRequest,
+  acknowledgeNoticesRequestSchema,
+  NOTICE_KINDS,
+  type NoticeKind,
+  type SecurityNoticeLine,
+  securityNoticeLineSchema,
+  type SecurityNoticeResponse,
+  securityNoticeResponseSchema,
+} from "./auth/notices.schema.js";

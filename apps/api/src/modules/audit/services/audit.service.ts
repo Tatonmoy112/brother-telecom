@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { and, desc, gte, inArray, lt } from "drizzle-orm";
 
 import { findRequest, findRequestActor } from "../../../platform/context/request-context.js";
 import type { Tx } from "../../../platform/db/database.js";
@@ -28,6 +29,27 @@ export type AuditSource = {
   /** What to store as the request ID, such as the ID of the job run. */
   readonly requestId: string;
   readonly actorId?: string;
+};
+
+/** An entry as it is read back. */
+export type AuditRecord = {
+  readonly occurredAt: Date;
+  readonly actorId: string | null;
+  readonly action: string;
+  readonly entityId: string | null;
+  readonly reference: string;
+  readonly reason: string;
+  readonly after: unknown;
+};
+
+/** Which entries to read: by action, in a window of time. */
+export type AuditQuery = {
+  readonly actions: readonly string[];
+  /** Entries written at this moment or later. */
+  readonly from: Date;
+  /** Entries written before this moment; no bound when left out. */
+  readonly before?: Date;
+  readonly limit: number;
 };
 
 const ACTION_PART = /^[a-z][a-z0-9_]*$/;
@@ -64,6 +86,9 @@ const originOf = (source: AuditSource | undefined): Origin => {
 /**
  * Writes the audit log (ADR-0010). This is the only writer of `audit_log`; the table is
  * append-only for the application role, and its time is set by the database.
+ *
+ * It is also where another module reads the history from: a module does not query a table it
+ * does not own (docs/05-architecture.md B.3).
  */
 @Injectable()
 export class AuditService {
@@ -91,5 +116,35 @@ export class AuditService {
       before: toAuditJson(entry.before, "before") ?? null,
       after: toAuditJson(entry.after, "after") ?? null,
     });
+  }
+
+  /**
+   * The entries of the named actions in a window of time, the newest first. For a module that has
+   * to show what happened, such as the Owner's security notice (docs/08-lld.md §6.2d).
+   */
+  async entriesByAction(tx: Tx, query: AuditQuery): Promise<AuditRecord[]> {
+    if (query.actions.length === 0) {
+      return [];
+    }
+    return tx
+      .select({
+        occurredAt: auditLog.occurredAt,
+        actorId: auditLog.actorId,
+        action: auditLog.action,
+        entityId: auditLog.entityId,
+        reference: auditLog.reference,
+        reason: auditLog.reason,
+        after: auditLog.after,
+      })
+      .from(auditLog)
+      .where(
+        and(
+          inArray(auditLog.action, [...query.actions]),
+          gte(auditLog.occurredAt, query.from),
+          query.before === undefined ? undefined : lt(auditLog.occurredAt, query.before),
+        ),
+      )
+      .orderBy(desc(auditLog.occurredAt), desc(auditLog.id))
+      .limit(query.limit);
   }
 }

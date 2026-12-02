@@ -354,3 +354,91 @@ describe("AuditService.record", () => {
     });
   });
 });
+
+describe("AuditService.entriesByAction", () => {
+  /** Two actions no other test writes, so that the shared database holds only these entries of them. */
+  const ownActions = (): [string, string] => {
+    const word = `read_${newId().replaceAll("-", "")}`;
+    return [`${word}.made`, `${word}.undone`];
+  };
+
+  const write = (actor: string, entries: readonly AuditEntry[]): Promise<void> =>
+    asRequest({ requestId: newRequestId(), actor }, () =>
+      db.transaction(async (tx) => {
+        for (const each of entries) {
+          await audit.record(tx, each);
+        }
+      }),
+    );
+
+  const EARLY = new Date("2000-01-01T00:00:00.000Z");
+
+  it("returns the entries of the named actions, newest first, with who and what", async () => {
+    const actor = await insertUser({ role: "owner" });
+    const [made, undone] = ownActions();
+    const first = entry({ action: made, reason: "the first", after: { role: "owner" } });
+    const second = entry({ action: undone });
+    await write(actor, [first]);
+    await write(actor, [second, entry({ action: "customer.update" })]);
+
+    const found = await db.snapshot((tx) =>
+      audit.entriesByAction(tx, { actions: [made, undone], from: EARLY, limit: 10 }),
+    );
+
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ action: undone, entityId: second.entityId, actorId: actor });
+    expect(found[1]).toMatchObject({
+      action: made,
+      entityId: first.entityId,
+      actorId: actor,
+      reason: "the first",
+      after: { role: "owner" },
+    });
+    expect(found[1]?.occurredAt).toBeInstanceOf(Date);
+    expect(found[0]?.occurredAt.getTime()).toBeGreaterThanOrEqual(
+      found[1]?.occurredAt.getTime() ?? 0,
+    );
+  });
+
+  it("includes `from`, leaves out `before`, and keeps to its limit", async () => {
+    const actor = await insertUser();
+    const [made] = ownActions();
+    for (let count = 0; count < 4; count += 1) {
+      await write(actor, [entry({ action: made, reason: `entry ${String(count)}` })]);
+    }
+    const all = await db.snapshot((tx) =>
+      audit.entriesByAction(tx, { actions: [made], from: EARLY, limit: 10 }),
+    );
+    const times = all.map((each) => each.occurredAt);
+
+    const window = await db.snapshot((tx) =>
+      audit.entriesByAction(tx, {
+        actions: [made],
+        from: times[2] ?? EARLY,
+        before: times[0] ?? EARLY,
+        limit: 10,
+      }),
+    );
+    const limited = await db.snapshot((tx) =>
+      audit.entriesByAction(tx, { actions: [made], from: EARLY, limit: 2 }),
+    );
+
+    expect(all.map((each) => each.reason)).toEqual(["entry 3", "entry 2", "entry 1", "entry 0"]);
+    expect(window.map((each) => each.reason)).toEqual(["entry 2", "entry 1"]);
+    expect(limited.map((each) => each.reason)).toEqual(["entry 3", "entry 2"]);
+  });
+
+  it("returns nothing for no action, and nothing of an action nobody wrote", async () => {
+    const [made] = ownActions();
+
+    const none = await db.snapshot((tx) =>
+      audit.entriesByAction(tx, { actions: [], from: EARLY, limit: 10 }),
+    );
+    const unknown = await db.snapshot((tx) =>
+      audit.entriesByAction(tx, { actions: [made], from: EARLY, limit: 10 }),
+    );
+
+    expect(none).toEqual([]);
+    expect(unknown).toEqual([]);
+  });
+});

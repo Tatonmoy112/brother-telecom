@@ -1,16 +1,13 @@
 import { afterAll, describe, expect, it } from "vitest";
 
 import { PASSWORD_HASHER } from "../../src/modules/iam/iam.tokens.js";
-import { sealSecret } from "../../src/modules/iam/services/secret-box.js";
-import { newTotpSecret } from "../../src/modules/iam/services/totp.js";
 import { applyMigrations } from "../../src/platform/db/migrate.js";
-import { startApp, testEnv } from "../support/app.js";
-import { insertRow, newId } from "../support/database.js";
+import { startApp } from "../support/app.js";
 import { fakeHasher, signInOwner } from "../support/iam.js";
 import type { EnrolledOwner } from "../support/iam.js";
 import { openPool, pause } from "../support/platform.js";
 import { createPreparedDatabase, MIGRATIONS_FOLDER } from "../support/test-database.js";
-import { codeOf, PASSWORD, userRoutes } from "../support/users.js";
+import { codeOf, insertEnrolledOwner, PASSWORD, userRoutes } from "../support/users.js";
 
 // SRS FR-AUTH-007, document 08 §5, document 06 §7 step 1 (TC-AUTH-05): at least one active Owner
 // must always exist. The rule counts every Owner there is, so these tests have a database of
@@ -28,34 +25,8 @@ const server = await startApp({
 const currentPassword = PASSWORD;
 
 /** An Owner with a confirmed authenticator, in this file's database. */
-const createOwner = async (isActive = true): Promise<EnrolledOwner> => {
-  const id = newId();
-  const login = `owner.${id.slice(-12)}`;
-  const secret = newTotpSecret();
-  await insertRow(
-    "users",
-    {
-      id,
-      name: "An Owner",
-      login,
-      password_hash: `fake$${PASSWORD}`,
-      role: "owner",
-      is_active: isActive,
-      must_change_password: false,
-    },
-    pool,
-  );
-  await insertRow(
-    "user_totp",
-    {
-      user_id: id,
-      secret_encrypted: sealSecret(testEnv()["TOTP_ENCRYPTION_KEY"] ?? "", id, secret),
-      confirmed_at: new Date(),
-    },
-    pool,
-  );
-  return { id, login, secret, backupCodes: [] };
-};
+const createOwner = (isActive = true): Promise<EnrolledOwner> =>
+  insertEnrolledOwner(pool, { is_active: isActive });
 
 const cookieFor = (owner: EnrolledOwner): Promise<string> =>
   signInOwner(server, owner, { password: PASSWORD, now: new Date() });

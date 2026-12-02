@@ -39,6 +39,7 @@ const bodies = {
   "API-AUTH-14": "TotpEnrolRequest",
   "API-AUTH-15": "TotpConfirmRequest",
   "API-AUTH-17": "PasswordConfirmRequest",
+  "API-AUTH-19": "AcknowledgeNoticesRequest",
   "API-SET-02": "BusinessSettingsUpdate",
   "API-SET-03": "InvoicingSettingsUpdate",
   "API-SET-04": "InventorySettingsUpdate",
@@ -76,6 +77,7 @@ const responses = {
   "API-AUTH-03": "CurrentUser",
   "API-AUTH-06": "ManagedUser",
   "API-AUTH-07": "ManagedUser",
+  "API-AUTH-18": "SecurityNotice",
   "API-SAL-02": "SalePreview",
   "API-RET-03": "ExchangeSettlement",
   "API-RET-04": "ExchangeSettlement",
@@ -167,6 +169,7 @@ for (const [p, ops] of paths) {
       !binary.has(r.id) &&
       ![
         "API-AUTH-03",
+        "API-AUTH-18",
         "API-SET-01",
         "API-SET-05",
         "API-INV-05",

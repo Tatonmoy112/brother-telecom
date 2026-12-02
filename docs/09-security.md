@@ -44,7 +44,7 @@ Stated so nobody assumes otherwise:
   1. is run only by the operator on the server, after confirming identity by **calling back the Owner's mobile number on file** and a recovery phrase agreed at go-live and kept on paper by the Owner;
   2. sets a temporary password that expires in 72 hours and must be changed at sign-in, clears the account's authenticator enrolment and backup codes, and ends all of that account's sessions;
   3. writes an audit entry naming the operator, and a security notice shown to every Owner at their next sign-in (§2.7).
-  - **Built and tested (2026-12-02):** the command (`node dist/recover-owner.js --login <name> --operator <name>`, document 08 §6.2c). It makes the temporary password itself (20 random characters) and shows it once on the operator's terminal. The security notice that shows its use to every Owner comes with the notices (§2.7).
+  - **Built and tested (2026-12-02):** the command (`node dist/recover-owner.js --login <name> --operator <name>`, document 08 §6.2c). It makes the temporary password itself (20 random characters) and shows it once on the operator's terminal. Its use is shown to every Owner in the security notice (§2.7), with the operator's name.
 
 ### 2.2 Passwords
 
@@ -151,7 +151,13 @@ The system has no email or SMS. Instead, when an Owner signs in, a notice lists 
 - an account paused by throttling, or the Owner account delayed by it;
 - a failed nightly reconciliation or audit-digest check.
 
-The notice is built from `audit_log` and `security_events`. Acknowledging it is itself audited.
+The notice is built from `audit_log`, `security_events` and the failed runs in `job_runs`. Acknowledging it is itself audited.
+
+- **Built and tested (2026-12-02):** `GET /auth/notices` and `POST /auth/notices/acknowledge` (document 08 §6.2d). The notice shows what happened since the Owner's last acknowledgement, not since their last sign-in: it stays until acknowledged. Every Owner sees every line, their own actions included, and each has their own mark.
+- **Acknowledging cannot hide anything.** The mark is set to the newest line that exists up to the time the Owner was shown, never to a time the request names. What happened afterwards stays in the notice.
+- **Security events are shown as one line for each kind, account and shop day**, with a count: not only new addresses, but also a delayed Owner account and failed approvals, which can be many in a day.
+- **A line carries no network address.**
+- **Not yet raised by anything:** `approval_failed` (comes with sales) and `clock_drift` (comes with the purge jobs). The notice already shows them when they exist.
 
 ### 2.8 Sign-in sequence
 
@@ -180,7 +186,8 @@ sequenceDiagram
         U->>W: Enter authenticator or backup code
         W->>A: POST /api/v1/auth/login/verify
         A->>D: Check code, store used step, insert session
-        A-->>W: 200 + Set-Cookie, security notice if any
+        A-->>W: 200 + Set-Cookie
+        W->>A: GET /api/v1/auth/notices (the security notice, if any)
     end
 
     Note over W,A: Every later request

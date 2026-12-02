@@ -138,8 +138,8 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-AUTH-15 | `POST /auth/totp/confirm` | Complete enrolment, or a replacement, with a valid code of the new authenticator; returns the 10 `backupCodes` once. A wrong code answers `422 VALIDATION_FAILED` on `code`. Completing a replacement cancels the old backup codes and ends the Owner's other sessions | owner | | FR-AUTH-014, 015, 024 |
 | API-AUTH-16 | `POST /auth/totp/backup-codes` | Regenerate backup codes ⚿: returns the 10 new `backupCodes` once and cancels the old set | owner | | FR-AUTH-015 |
 | API-AUTH-17 | `POST /users/{id}/reset-totp` | Clear another Owner's authenticator and backup codes ⚿. The body carries `currentPassword`. Ends that Owner's sessions. Not on oneself, and only for an Owner. Answers 204 | `users.manage` | | FR-AUTH-016 |
-| API-AUTH-18 | `GET /auth/notices` | Security notice for the signed-in Owner | owner | | FR-AUTH-019 |
-| API-AUTH-19 | `POST /auth/notices/acknowledge` | Mark the notice as read | owner | | FR-AUTH-019 |
+| API-AUTH-18 | `GET /auth/notices` | Security notice for the signed-in Owner: `items`, newest first, and `through`, the time of the newest (null when there is none). Each item: `kind`, `occurredAt`, `count`, `account`, `actor`, `role`, `operator`, `job`. Not paged; read after sign-in and whenever the application loads | owner | | FR-AUTH-019 |
+| API-AUTH-19 | `POST /auth/notices/acknowledge` | Mark the notice as read as far as `through` (the value API-AUTH-18 returned). Answers 204. What happened after that time stays in the notice | owner | | FR-AUTH-019 |
 
 ### 2.2 Settings and files (`SET`)
 

@@ -6,6 +6,7 @@ import { APP_GUARD, DiscoveryModule } from "@nestjs/core";
 import { AuditModule } from "../audit/audit.module.js";
 
 import { AuthController } from "./controllers/auth.controller.js";
+import { NoticesController } from "./controllers/notices.controller.js";
 import { SessionsController } from "./controllers/sessions.controller.js";
 import { TotpController } from "./controllers/totp.controller.js";
 import { UsersController } from "./controllers/users.controller.js";
@@ -14,6 +15,7 @@ import { SessionGuard } from "./guards/session.guard.js";
 import { StepUpGuard } from "./guards/step-up.guard.js";
 import { PASSWORD_HASHER, SIGN_IN_DELAY } from "./iam.tokens.js";
 import { RouteDeclarationsCheck } from "./route-declarations.check.js";
+import { NoticesService } from "./services/notices.service.js";
 import { OwnSessionsService } from "./services/own-sessions.service.js";
 import { createPasswordHasher } from "./services/password-hasher.js";
 import { PasswordReentry } from "./services/password-reentry.service.js";
@@ -33,7 +35,13 @@ import { UsersService } from "./services/users.service.js";
  */
 @Module({
   imports: [AuditModule, DiscoveryModule],
-  controllers: [AuthController, TotpController, SessionsController, UsersController],
+  controllers: [
+    AuthController,
+    TotpController,
+    SessionsController,
+    UsersController,
+    NoticesController,
+  ],
   providers: [
     { provide: PASSWORD_HASHER, useFactory: () => createPasswordHasher() },
     { provide: SIGN_IN_DELAY, useValue: (ms: number): Promise<void> => sleep(ms) },
@@ -47,6 +55,7 @@ import { UsersService } from "./services/users.service.js";
     OwnSessionsService,
     UsersService,
     UserCredentialsService,
+    NoticesService,
     RouteDeclarationsCheck,
     // The three guards run in this order for every request: who is it, may they, and was the
     // password entered recently enough (docs/09-security.md §3.5).

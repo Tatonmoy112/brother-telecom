@@ -1,7 +1,13 @@
 import type { Response } from "supertest";
 
+import { sealSecret } from "../../src/modules/iam/services/secret-box.js";
+import { newTotpSecret } from "../../src/modules/iam/services/totp.js";
+
+import { testEnv } from "./app.js";
 import type { TestApp } from "./app.js";
-import { newId } from "./database.js";
+import { insertRow, newId } from "./database.js";
+import type { Db, Row } from "./database.js";
+import type { EnrolledOwner } from "./iam.js";
 
 // Helpers for the tests of user management (API-AUTH-05 to 09 and 17).
 
@@ -60,3 +66,36 @@ export const codeOf = (response: Response): unknown => (response.body as { code?
 /** The fields a refusal names. */
 export const fieldsOf = (response: Response): string[] =>
   ((response.body as { errors?: { path: string }[] }).errors ?? []).map((error) => error.path);
+
+/**
+ * An Owner with a confirmed authenticator, written into the given database: for the tests that
+ * have a database of their own. `change` sets other columns of the user row.
+ */
+export const insertEnrolledOwner = async (db: Db, change: Row = {}): Promise<EnrolledOwner> => {
+  const id = newId();
+  const login = `owner.${id.slice(-12)}`;
+  const secret = newTotpSecret();
+  await insertRow(
+    "users",
+    {
+      id,
+      name: "An Owner",
+      login,
+      password_hash: `fake$${PASSWORD}`,
+      role: "owner",
+      must_change_password: false,
+      ...change,
+    },
+    db,
+  );
+  await insertRow(
+    "user_totp",
+    {
+      user_id: id,
+      secret_encrypted: sealSecret(testEnv()["TOTP_ENCRYPTION_KEY"] ?? "", id, secret),
+      confirmed_at: new Date(),
+    },
+    db,
+  );
+  return { id, login, secret, backupCodes: [] };
+};

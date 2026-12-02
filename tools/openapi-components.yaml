@@ -133,6 +133,70 @@ components:
             description: A current code of the authenticator being replaced,
             or a backup code. It is used up.,
           }
+    AcknowledgeNoticesRequest:
+      type: object
+      additionalProperties: false
+      required: [through]
+      properties:
+        through:
+          type: string
+          format: date-time
+          description: The `through` of the notice that was shown.
+    NoticePerson:
+      type: object
+      additionalProperties: false
+      required: [id, name, login]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        login: { type: string }
+    SecurityNoticeLine:
+      type: object
+      additionalProperties: false
+      required: [kind, occurredAt, count, account, actor, role, operator, job]
+      properties:
+        kind:
+          type: string
+          enum:
+            - owner_created
+            - role_changed
+            - permission_changed
+            - password_reset
+            - authenticator_reset
+            - owner_recovered
+            - new_address
+            - account_paused
+            - owner_delayed
+            - approval_failed
+            - clock_drift
+            - job_failed
+        occurredAt:
+          type: string
+          format: date-time
+          description: For a line that stands for several events, the latest of them.
+        count:
+          type: integer
+          minimum: 1
+          description: Events of one kind, account and shop day are one line.
+        account:
+          oneOf: [{ $ref: "#/components/schemas/NoticePerson" }, { type: "null" }]
+        actor:
+          oneOf: [{ $ref: "#/components/schemas/NoticePerson" }, { type: "null" }]
+        role: { type: [string, "null"], enum: [owner, staff, null] }
+        operator: { type: [string, "null"] }
+        job: { type: [string, "null"] }
+    SecurityNotice:
+      type: object
+      additionalProperties: false
+      required: [items, through]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SecurityNoticeLine" }
+        through:
+          type: [string, "null"]
+          format: date-time
+          description: The time of the newest line. Sent back to acknowledge what was shown.
     StepUpRequest:
       type: object
       additionalProperties: false

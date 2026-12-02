@@ -501,7 +501,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | 8 | **Staff:** create the session (step 10). **Owner without a confirmed authenticator:** create a session limited to enrolment (API-AUTH-14, 15) and password change. **Owner with one:** return `{ codeRequired: true, pendingToken }`; the pending token is random and its keyed hash is stored in `login_challenges` with the client address and a 5-minute expiry. It is not a session |
 | 9 | API-AUTH-10: load the challenge by token hash; it must be unexpired, unconsumed and from the same address. Check the code against the decrypted secret for the current step ± 1 and claim the step with `UPDATE user_totp SET last_used_step = $s WHERE user_id = $u AND coalesce(last_used_step, 0) < $s` (no row updated = the code was right but its step was already used: `CODE_ALREADY_USED`, which is **not** counted as a failure, because the password and the code were both correct and the Owner only has to wait for the next code); or claim a backup code with `UPDATE user_backup_codes SET used_at = now() WHERE user_id = $u AND code_hash = $h AND used_at IS NULL`. A wrong code counts as step 6. On success the challenge is consumed with `UPDATE … WHERE consumed_at IS NULL` |
 | 10 | Create a random 256-bit token; store `HMAC-SHA-256(SESSION_TOKEN_PEPPER, token)` in `sessions` with the role's absolute expiry; set the cookie `__Host-bt_session` (name and attributes are constants); insert a successful `login_attempts` row; audit `auth.login`. If the address is new for this Owner, raise `new_address` |
-| 11 | Return the user, permissions, `mustChangePassword`, and for an Owner the pending security notice |
+| 11 | Return the user, permissions and `mustChangePassword`. The answer does not carry the security notice: the web application reads it with API-AUTH-18 after an Owner signs in and whenever it loads, so there is one way to read it and sign-in does no more work (decided 2026-12-02) |
 
 **As built** (`modules/iam`). Steps 2 to 8 are in `SignInService.signIn`, step 9 in `SignInVerifyService.verify`, and steps 10 and 11 in `SessionIssuer.issue`, which both of them end in.
 
@@ -600,7 +600,24 @@ A command in the API image, run on the server with the application database role
 
 ### 6.2d Security notice — API-AUTH-18, 19
 
-One query over `audit_log` (actions `user.create` with role owner, `user.role_change`, `user.password_reset`, `user.totp_reset`, `auth.owner_recovered`) and `security_events` (`new_address` grouped as one line per day, `account_paused`, `owner_delayed`, `approval_failed`, `clock_drift`) plus `job_runs` rows with status `failed` for the reconciliation and audit-digest jobs, for rows newer than the Owner's `notices_acknowledged_at`. Acknowledging sets that column and is audited.
+The notice shows an Owner what happened in the shop that they must know about, since they last acknowledged it. It is built from `audit_log` (actions `user.create` with role owner, `user.role_change`, `user.permission_change`, `user.password_reset`, `user.totp_reset`, `auth.owner_recovered`), from `security_events` (`new_address`, `account_paused`, `owner_delayed`, `approval_failed`, `clock_drift`) and from `job_runs` rows with status `failed` for the reconciliation and audit-digest jobs, for rows newer than the Owner's `notices_acknowledged_at`. Acknowledging sets that column and is audited.
+
+**As built** (`NoticesService`, `services/notice-lines.ts`, `repositories/notice.repository.ts`).
+
+| Line `kind` | From | One line for each |
+|---|---|---|
+| `owner_created` | audit `user.create` whose `after.role` is `owner` | entry |
+| `role_changed`, `permission_changed`, `password_reset`, `authenticator_reset` | audit `user.role_change`, `user.permission_change`, `user.password_reset`, `user.totp_reset` | entry |
+| `owner_recovered` | audit `auth.owner_recovered`; its `reason` is the operator | entry |
+| `new_address`, `account_paused`, `owner_delayed`, `approval_failed`, `clock_drift` | `security_events` of that kind | kind, account and shop day (Asia/Dhaka), with a `count` and the time of the latest |
+| `job_failed` | `job_runs` with status `failed` for `reconciliation` or `audit_digest` | run |
+
+- **Who sees what.** Every Owner sees every line of the shop, their own actions included (with themselves as `actor`): if someone else used their open session, they must see it. Each Owner has their own mark, `users.notices_acknowledged_at`. An Owner who never acknowledged sees what happened since their account was created.
+- **A line** carries `kind`, `occurredAt`, `count`, `account` and `actor` (each `id`, `name`, `login`, or null), `role` (the role after, for a new Owner and a role change), `operator` (recovery tool) and `job`. It carries no network address and nothing of a request; the audit history has the detail.
+- **Reading.** Three reads in one `Database.snapshot`, each newest first and at most 200 lines: `AuditService.entriesByAction` for the audit history and `failedRuns` (`platform/jobs`) for the job runs, because a module does not query a table it does not own (document 05 B.3); `iam` reads its own `security_events` and the names. The window starts one millisecond after the mark, because a time reaches the screen and comes back with millisecond precision.
+- **Acknowledging** (`POST /auth/notices/acknowledge` with `through`, the time of the newest line shown). The time is not taken on trust: in one transaction the lines up to `through` are read again, and the mark is set to the time of the newest line that exists there, by `UPDATE users SET notices_acknowledged_at = $t WHERE id = $u AND (notices_acknowledged_at IS NULL OR notices_acknowledged_at < $t)`. So a request cannot put the mark in the future to hide what happens next, what happened after the Owner looked stays in the notice, and the mark never moves back. When the mark moved, audit `auth.notices_acknowledged`; when there was nothing to acknowledge, nothing is written.
+- **Two clocks.** The audit history is timed by the database, security events and job runs by the application server. The notice orders and marks by those times as they are stored, so the two servers' clocks should agree; the clock check (§9) watches that.
+- **Not lines:** a replaced authenticator, a deactivation, a release, a new staff account. Document 09 §2.7 does not list them; they are in the audit history.
 
 ### 6.3 Permission guard
 
