@@ -7,4 +7,12 @@ NestJS REST API, a modular monolith. Also runs as the scheduled-job worker.
 - Step-level design: docs/08-lld.md
 - Security: docs/09-security.md
 
-No application code exists yet. Bootstrap is the first task of milestone M0 (docs/13-delivery-plan.md).
+## Running it
+
+| Command (from the repository root)     | What it does                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------- |
+| `corepack pnpm --filter @bt/api build` | Builds `apps/api/dist/main.js`                                                  |
+| `corepack pnpm --filter @bt/api start` | Starts the built file. Needs the variables of `.env.example` in the environment |
+| `corepack pnpm --filter @bt/api dev`   | Runs from source and restarts on change, reading `.env`                         |
+
+The platform pieces and the application frame exist (docs/13-delivery-plan.md, M0); the business modules follow in milestone order. Every injected dependency is named with `@Inject(TOKEN)` (docs/17-tech-stack.md).

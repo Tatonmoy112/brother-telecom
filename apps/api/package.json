@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node ../../tools/build-api.mjs",
+    "start": "node --enable-source-maps dist/main.js",
+    "dev": "tsx watch --env-file=../../.env src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
@@ -14,17 +17,14 @@
     "@nestjs/core": "12.6.0",
     "@nestjs/platform-express": "12.6.0",
     "@nestjs/schedule": "12.0.4",
-    "@nestjs/terminus": "12.2.0",
     "@nestjs/throttler": "6.8.0",
     "@node-rs/argon2": "2.2.2",
     "cookie-parser": "1.4.7",
     "drizzle-orm": "0.45.4",
     "exceljs": "4.4.0",
     "helmet": "8.3.0",
-    "nestjs-pino": "5.3.2",
     "pg": "8.23.1",
     "pino": "10.4.0",
-    "pino-http": "11.0.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "sharp": "0.35.5",
@@ -36,10 +36,12 @@
     "@nestjs/testing": "12.6.0",
     "@testcontainers/postgresql": "12.2.2",
     "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
     "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
     "drizzle-kit": "0.31.11",
     "supertest": "7.3.2",
-    "testcontainers": "12.2.2"
+    "testcontainers": "12.2.2",
+    "tsx": "4.23.15"
   }
 }

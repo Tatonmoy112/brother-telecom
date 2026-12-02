@@ -358,6 +358,7 @@ Related controls against misrecording:
 | `Referrer-Policy` | `same-origin` | Proxy |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Proxy |
 | `Cache-Control` on `/api/*` | `no-store`. One exception: logo and product images are `private, max-age=31536000, immutable`, because they are named by content hash and hold no confidential data | API |
+| `Content-Security-Policy` on `/api/*` | `default-src 'none'; frame-ancestors 'none'`, with `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`: the API sends data, never a page | API (`helmet`), as a second line behind the proxy |
 
 - **Rate limits beyond sign-in (SEC-06).** Counted per user in the API process and answered with `429`. There is one API instance, so nothing is shared; a restart resets these counts, which is acceptable for limits of this kind. Only sign-in throttling (§2.5) is stored in the database, because it must survive a restart:
 

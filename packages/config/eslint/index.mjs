@@ -269,6 +269,15 @@ export default tseslint.config(
     },
   },
 
+  // ---- API: NestJS modules are classes that exist only to carry a decorator ----
+  // A class with a decorator may be empty. An empty class without one is still refused.
+  {
+    files: ["apps/api/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-extraneous-class": ["error", { allowWithDecorator: true }],
+    },
+  },
+
   // ---- API: SQL must be parameterised ---------------------------------------
   {
     files: ["apps/api/src/**/*.ts"],

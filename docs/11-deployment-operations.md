@@ -89,6 +89,8 @@ Configuration is by environment variable. Values are stored in the hosting provi
 
 `APP_BASE_URL` is an origin with no path, and must be `https` in production. A variable left empty counts as absent. Every fault is reported in one message that names the variables and never prints a value.
 
+**Building and starting the API.** `pnpm --filter @bt/api build` (`tools/build-api.mjs`, esbuild) writes one file, `apps/api/dist/main.js`, holding the application and the workspace's own packages; third-party packages are loaded from `node_modules`. `node dist/main.js` starts it. It reads the environment, refuses to start when the configuration is unusable (exit code 1, the variables named, no value printed), listens on `PORT`, writes JSON log lines to standard output, and on `SIGTERM` stops accepting requests, finishes those in progress, closes its database connections and exits with code 0; if that takes more than 25 seconds it exits with code 1. `APP_MODE=worker` is refused until the job runner exists.
+
 ### 3.1 Database set-up
 
 Done once per database (production, staging, and every restored or rehearsal instance) by the operator with the provider's administrator account, before the first migration. The local equivalent is the two files in `infra/compose/postgres-init/`: `01-roles-and-extensions.sql` (step 2 and the role defaults of step 5, once per server) and `02-database.sql` (steps 2 to 3 inside one database; it names no database, and the integration tests run the same file for the throwaway database they create). Both were run against PostgreSQL 17.12 for the first time on 2026-12-01 and behave as described.
@@ -263,7 +265,7 @@ Health endpoints:
 | Endpoint | Returns healthy when |
 |---|---|
 | `GET /api/health/live` | The process is running |
-| `GET /api/health/ready` | The database answers and migrations are at the expected version. Reachable only from the private network and the uptime monitor; returns no detail |
+| `GET /api/health/ready` | The database answers within 2 seconds and holds exactly the migrations the running image was built with (their number and the newest one's time, compared with the journal compiled into the image). It is `unavailable` both when the database is behind the code and when an old image meets a newer database. Reachable only from the private network and the uptime monitor, which the reverse proxy enforces, not the API; returns no detail. The reason is written to the log |
 | `GET /api/health/jobs` | Every scheduled job's last successful run (table `job_runs`) is newer than twice its interval. Same access; returns `ok` or `unavailable` and nothing else. The uptime monitor alerts on it, so a worker that has stopped is noticed even though it cannot report its own failure. Kept apart from the readiness check so a late job never blocks a release |
 
 Logs are JSON, one line per request, with request ID, user ID, route, status, duration and release version (NFR-OPS-01). They are kept 90 days at the log service. On the application server itself, container logs are capped (50 MB per container, 5 files, rotated), and disk use above 80% raises an alert, as it does for the database: a full disk on the one application server stops the shop.

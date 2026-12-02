@@ -166,6 +166,9 @@ What keeps the system easy to grow:
 | Never swallow an error. An empty `catch` is not allowed | `no-empty` |
 | No `console.*`. Use the logger | `no-console` |
 | Log once, at the boundary, with the request ID | Review |
+| A log line never holds a request body, a query string, a cookie or header value, a database error's message or a query's parameters | `platform/logging`; integration tests that search the whole log output |
+| Every dependency injected into a NestJS class is named with `@Inject(TOKEN)` (document 17) | Start-up fails otherwise; the tests start the real application |
+| A NestJS class that exists only to carry a decorator (a module) may be empty; any other empty class is refused | `no-extraneous-class` with `allowWithDecorator`, for `apps/api` only |
 | A database CHECK violation reaching the API is a defect, not a user error | Alert; document 08 §1.5 |
 
 ## 9. Database

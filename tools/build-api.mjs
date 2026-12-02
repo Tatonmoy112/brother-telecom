@@ -1,0 +1,45 @@
+// Builds the API into one file, apps/api/dist/main.js, which Node.js runs directly.
+//
+// Third-party packages stay outside the file and are loaded from node_modules at run time. The
+// workspace's own packages (@bt/domain, @bt/contracts) are TypeScript sources, so they are compiled
+// into the file. NestJS decorators are compiled as the tsconfig says; every dependency is injected
+// by an explicit token, so no decorator metadata is needed (docs/17-tech-stack.md §3).
+import { fileURLToPath } from "node:url";
+
+import { build } from "esbuild";
+
+const fromRoot = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+
+const WORKSPACE_PACKAGES = {
+  "@bt/domain": fromRoot("packages/domain/src/index.ts"),
+  "@bt/contracts": fromRoot("packages/contracts/src/index.ts"),
+};
+
+/** Everything imported by a package name is external, except the workspace's own packages. */
+const externalPackages = {
+  name: "external-packages",
+  setup(builder) {
+    builder.onResolve({ filter: /^[^./]/ }, ({ path }) => {
+      if (Object.hasOwn(WORKSPACE_PACKAGES, path)) {
+        return { path: WORKSPACE_PACKAGES[path] };
+      }
+      // An absolute path on Windows starts with a drive letter, not with a package name.
+      return /^[A-Za-z]:[\\/]/.test(path) ? undefined : { path, external: true };
+    });
+  },
+};
+
+await build({
+  entryPoints: [fromRoot("apps/api/src/main.ts")],
+  outfile: fromRoot("apps/api/dist/main.js"),
+  tsconfig: fromRoot("apps/api/tsconfig.json"),
+  bundle: true,
+  platform: "node",
+  target: "node24",
+  format: "esm",
+  sourcemap: true,
+  // Class and function names appear in logged stacks; keep them readable.
+  keepNames: true,
+  plugins: [externalPackages],
+  logLevel: "warning",
+});

@@ -756,6 +756,8 @@ The API returns the code; the web app shows the message. Messages keep the demo'
 | `IF_MATCH_REQUIRED` | 428 | This request cannot be processed. Reload the page and try again. |
 | `STALE_VERSION` | 412 | This record was changed by someone else. Review the latest details and try again. |
 | `IDEMPOTENCY_CONFLICT` | 422 | This request was already submitted with different details. |
+| `BAD_REQUEST` | 400 | The request could not be read. |
+| `PAYLOAD_TOO_LARGE` | 413 | The request is too large. |
 | `NOT_FOUND` | 404 | Record not found. |
 | `RATE_LIMITED` | 429 | Too many attempts. Try again shortly. |
 | `BUSY` | 409 | Someone else is changing this record. Try again. |

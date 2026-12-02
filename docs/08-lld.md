@@ -43,7 +43,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 | `Numbering` | `next(tx, code)`, `reserve(tx, code, n)` | Every other display code: `nextval` of that code's sequence (document 06 §4.2), formatted with its prefix. `reserve` takes `n` values in one statement. No lock, no ordering rule; may be called at any point of a command |
 | `Audit` | `record(tx, {action, entityType, entityId, reference, reason?, before?, after?})` | Inserts into `audit_log` with actor, request ID and IP from the request context |
 | `Idempotency` | `run(key, route, requestHash, fn)` | Owns the transaction for every idempotent command. `requestHash` is SHA-256 over the method, the resolved path with its IDs, the query string and the body (for an upload, the file's own hash). Steps: (1) `BEGIN`; (2) `INSERT INTO idempotency_keys … ON CONFLICT (user_id, key) DO NOTHING RETURNING key`, which waits if another transaction holds the same key; (3) if no row was returned, the key already exists and is committed (at most 3 requests per user may wait on one key, counted in the API process; more get `RATE_LIMITED`): `SELECT` it, return the stored status and body when route and hash match, otherwise `IDEMPOTENCY_CONFLICT`, and end; (4) otherwise call `fn(tx)`; (5) `UPDATE` the key row with the status and response; (6) `COMMIT`. If `fn` throws, the transaction rolls back and the reservation disappears with it, so the user can correct the request and send the same key again. A missing header is `IDEMPOTENCY_KEY_REQUIRED` |
-| `RequestContext` | `user`, `permissions`, `requestId`, `ip` | Set by the session guard |
+| `RequestContext` | `user`, `permissions`, `requestId`, `ip` | `requestId` and `ip` are set by the first middleware for every request, signed in or not, and held in an `AsyncLocalStorage`, so they follow the work without being passed along; `user` and `permissions` are added by the session guard. `ip` is the address the one trusted proxy reported (document 09 §2.5) |
 
 **Lock order.** Every command below takes locks in the order defined in [06-database-design.md](06-database-design.md) §7: idempotency key, the one existing row the command changes, devices by ID, the invoice counter. The step tables are written in that order. A change that would lock in another order is a design change and needs that section updated first.
 
@@ -71,7 +71,7 @@ No I/O, no clock. Errors are returned as typed `DomainError(code, path?)`.
 
 ### 1.5 Error mapping
 
-One exception filter converts errors to the problem format. The conversion itself is a pure function, `toProblem(error, requestId)` in `platform/errors`, which also says how to log the error and whether to alert; the body is built from the catalogue alone, so nothing of the original error can reach a response.
+One exception filter converts errors to the problem format. The conversion itself is a pure function, `toProblem(error, requestId)` in `platform/errors`, which also says how to log the error and whether to alert; the body is built from the catalogue alone, so nothing of the original error can reach a response. The log line for a failure of the system holds the error's type, its call sites and, for a database error, the SQLSTATE, the constraint, the table and the statement with its placeholders. It never holds a database error's own message or detail, nor the parameters of a query, because those quote the values a user sent. What a user caused is not logged a second time: the request's own line carries the error code.
 
 | Source | Result |
 |---|---|
@@ -84,6 +84,7 @@ One exception filter converts errors to the problem format. The conversion itsel
 | Statement, idle-transaction or transaction timed out (`57014`, `25P03`, `25P04`) | `503` and an alert. Never retried, although the last two also close the connection |
 | Connection lost, shutdown or read-only node | Retried once for a keyed command, otherwise `503` (§1.2) |
 | The pool gives no connection within 5 seconds | `503` and an alert: every connection is busy |
+| An error of the framework itself: no such route, an unreadable body, a body over 1 MB | `404 NOT_FOUND`, `400 BAD_REQUEST`, `413 PAYLOAD_TOO_LARGE`, in the same problem format |
 | Anything else | `500` with the request ID; details only in logs |
 
 Unique constraints and their error codes. The names are those of document 06 and are asserted by the schema test (TC-DB-01).

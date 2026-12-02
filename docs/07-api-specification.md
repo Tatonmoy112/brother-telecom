@@ -20,7 +20,8 @@ Requirements come from [03-srs.md](03-srs.md); permissions from [09-security.md]
 | Money | Integer poisha in fields ending `Minor`, e.g. `totalMinor: 11000000` for ৳110,000.00 |
 | Dates | Business dates as `YYYY-MM-DD`. Timestamps as ISO 8601 UTC |
 | Enumerations | Lower snake case, e.g. `in_stock`, `returned_to_supplier`, `partially_returned` |
-| Request ID | Every response carries `X-Request-Id` |
+| Request ID | Every response carries `X-Request-Id`, errors and unknown addresses included. The API keeps the ID the reverse proxy sends when it is 8 to 64 letters, digits or hyphens, and otherwise creates one; the same ID is in the error body, the log line and the audit entry |
+| Body size | A JSON body may be at most 1 MB; a larger one is answered `413 PAYLOAD_TOO_LARGE`. Uploads and imports have their own limits |
 
 ### 1.1 Lists
 
@@ -95,10 +96,10 @@ Errors use `application/problem+json`:
 
 | Status | Meaning |
 |---|---|
-| 400 | Malformed request |
+| 400 | Malformed request: a body that is not readable JSON is `BAD_REQUEST` |
 | 401 | Not signed in or session expired. The web app asks for sign-in over the current screen, keeps what was typed, and repeats a save with the same idempotency key (FR-AUTH-026) |
 | 403 | Signed in but not allowed; or step-up, a second factor or a same-origin header is required |
-| 404 | Not found, or not visible to this user |
+| 404 | Not found, or not visible to this user. An address or method the API does not have is answered the same way, in the same format |
 | 409 | Conflicts with current data (duplicate, wrong status) |
 | 412 | Stale version on `PATCH` |
 | 422 | Fails a business rule or validation |
@@ -276,7 +277,7 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | Path | Purpose |
 |---|---|
 | `GET /api/health/live` | Process is running. Returns only `ok`: no version, no commit |
-| `GET /api/health/ready` | Database reachable and migrations current. Reachable only from the private network and the uptime monitor's addresses; returns `ok` or `unavailable` and nothing else |
+| `GET /api/health/ready` | Database reachable within 2 seconds and migrations current (the database holds exactly the migrations the running code was built with). Reachable only from the private network and the uptime monitor's addresses; returns `ok` or `unavailable` and nothing else |
 | `GET /api/health/jobs` | Every scheduled job has succeeded within twice its interval. Same access and same two answers |
 
 ## 3. Key request and response bodies

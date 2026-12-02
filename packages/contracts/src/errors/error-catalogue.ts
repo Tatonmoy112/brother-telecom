@@ -188,6 +188,8 @@ export const ERROR_CATALOGUE = {
     status: 422,
     message: "This request was already submitted with different details.",
   },
+  BAD_REQUEST: { status: 400, message: "The request could not be read." },
+  PAYLOAD_TOO_LARGE: { status: 413, message: "The request is too large." },
   NOT_FOUND: { status: 404, message: "Record not found." },
   RATE_LIMITED: { status: 429, message: "Too many attempts. Try again shortly." },
   BUSY: { status: 409, message: "Someone else is changing this record. Try again." },

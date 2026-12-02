@@ -38,8 +38,9 @@ TypeScript 7.0 is available but is not used yet: the type-aware lint rules (`typ
 | `@nestjs/throttler` | 6.8 | Rate limiting | Document 09 |
 | `cookie-parser` | 1.4 | Session cookie parsing | ADR-0011 |
 | `@nestjs/schedule` | 12.0 | Scheduled jobs in the worker | Document 08 §9 |
-| `@nestjs/terminus` | 12.2 | Health endpoints | Document 11 |
-| `pino`, `pino-http`, `nestjs-pino` | 10.4, 11.0, 5.3 | Structured JSON logs with request IDs | Document 05 B.6 |
+| `pino` | 10.4 | Structured JSON logs with request IDs. The request line is written by the application's own middleware, so that what may be logged is decided in one tested place | Document 05 B.6 |
+| `esbuild` | 0.28 | Builds the API into one file (`tools/build-api.mjs`) | Document 11 §3 |
+| `tsx` | 4.23 | Runs the API from source during development | |
 | `exceljs` | 4.4 | Excel export, streamed | ADR-0013 |
 | `sharp` | 0.35 | Re-encoding of uploaded images | ADR-0014 |
 | `@aws-sdk/client-s3` | 3.x | S3-compatible object storage | ADR-0014 |
@@ -144,4 +145,4 @@ Known peer warning: `eslint-plugin-jsx-a11y` 6.10 declares support up to ESLint 
 
 ## 12. What is declared but not yet used
 
-Every package above is declared in a `package.json` so its version is fixed, audited and updated from day one. No application code uses them yet. Compiler presets for NestJS (`packages/config/tsconfig/nest.json`) and Next.js (`next.json`) have been checked against the empty skeleton only; confirm them when each application is bootstrapped in milestone M0.
+Every package above is declared in a `package.json` so its version is fixed, audited and updated from day one. The NestJS preset (`packages/config/tsconfig/nest.json`) was confirmed on 2026-12-02 when the API was bootstrapped: decorators compile in the type check, in the test runner and in the build. One rule follows from the tools: **every injected dependency is named with `@Inject(TOKEN)`**. Neither the build tool nor the test runner writes the decorator metadata from which NestJS would otherwise guess a dependency by its type, so a constructor parameter without `@Inject` fails at start-up, in the tests as in production. Two packages listed at the start were dropped unused: `@nestjs/terminus` (its answer is a detailed document, and the health endpoints must answer one word) and `pino-http` with `nestjs-pino`. The Next.js preset (`next.json`) is still checked against the empty skeleton only.
