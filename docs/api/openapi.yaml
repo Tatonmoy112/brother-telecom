@@ -305,7 +305,7 @@ paths:
   "/auth/totp/enrol":
     post:
       operationId: api_auth_14
-      summary: "Start enrolment: returns the secret and QR data once (secret in base32, otpauthUri). Replacing a confirmed authenticator needs currentPassword and code (authenticator or backup code) in the body"
+      summary: "Start enrolment: returns the secret and QR data once (secret in base32, otpauthUri). Replacing a confirmed authenticator needs currentPassword and code (authenticator or backup code) in the body: a missing one answers 422 on its field, a wrong one is counted like a wrong password re-entry (the fifth ends the session), and a code already used answers 409 CODE_ALREADY_USED. The old authenticator stays in force until API-AUTH-15"
       tags: ["Access"]
       x-api-id: API-AUTH-14
       x-permission: "owner"
@@ -326,11 +326,11 @@ paths:
   "/auth/totp/confirm":
     post:
       operationId: api_auth_15
-      summary: "Complete enrolment with a valid code; returns the 10 backupCodes once. A wrong code answers 422 VALIDATION_FAILED on code"
+      summary: "Complete enrolment, or a replacement, with a valid code of the new authenticator; returns the 10 backupCodes once. A wrong code answers 422 VALIDATION_FAILED on code. Completing a replacement cancels the old backup codes and ends the Owner's other sessions"
       tags: ["Access"]
       x-api-id: API-AUTH-15
       x-permission: "owner"
-      x-requirements: "FR-AUTH-014, 015"
+      x-requirements: "FR-AUTH-014, 015, 024"
       requestBody:
         required: true
         content:
@@ -2511,7 +2511,13 @@ components:
       additionalProperties: false
       properties:
         currentPassword: { type: string, maxLength: 128 }
-        code: { type: string, description: A current authenticator code or a backup code. }
+        code:
+          {
+            type: string,
+            maxLength: 64,
+            description: A current code of the authenticator being replaced,
+            or a backup code. It is used up.,
+          }
     StepUpRequest:
       type: object
       additionalProperties: false

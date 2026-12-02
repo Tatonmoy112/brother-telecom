@@ -39,17 +39,39 @@ export class PasswordReentry {
    * and `AUTH_REQUIRED` when that was one too many.
    */
   async confirm(user: RequestUser, password: string, field: string): Promise<string> {
+    const stored = await this.check(user, password, field);
+    await this.succeed(user);
+    return stored;
+  }
+
+  /**
+   * The first half of `confirm`, for a request that must prove more than the password: a wrong
+   * password is counted, but a right one does not yet forget the earlier mistakes. The caller
+   * ends with `succeed` when everything was right, or `fail` when the rest was not.
+   */
+  async check(user: RequestUser, password: string, field: string): Promise<string> {
     const stored = await this.database.transaction((tx) => findPasswordHash(tx, user.id));
     if (stored === undefined) {
       throw new AppError("AUTH_REQUIRED");
     }
     // Through the same limit as sign-in: re-entries cannot be used to exhaust the server's memory.
     if (await this.hasher.verify(stored, password)) {
-      const now = this.clock.now();
-      await this.database.transaction((tx) => recordReentry(tx, user.sessionId, now));
       return stored;
     }
+    return this.fail(user, field, "That password is not right.");
+  }
 
+  /** Records the re-entry in the session, and forgets the mistakes made before it. */
+  async succeed(user: RequestUser): Promise<void> {
+    const now = this.clock.now();
+    await this.database.transaction((tx) => recordReentry(tx, user.sessionId, now));
+  }
+
+  /**
+   * Counts one mistake in the session and refuses: `VALIDATION_FAILED` on `field`, or
+   * `AUTH_REQUIRED` when it was the fifth and the session has been ended.
+   */
+  async fail(user: RequestUser, field: string, message: string): Promise<never> {
     const failures = await this.database.transaction(async (tx) => {
       const count = await countReentryFailure(tx, user.sessionId);
       if (count !== undefined && count >= STEP_UP_MAX_FAILURES) {
@@ -61,8 +83,6 @@ export class PasswordReentry {
       // The session is gone: the user signs in again.
       throw new AppError("AUTH_REQUIRED");
     }
-    throw new AppError("VALIDATION_FAILED", [
-      { path: field, code: "VALIDATION_FAILED", message: "That password is not right." },
-    ]);
+    throw new AppError("VALIDATION_FAILED", [{ path: field, code: "VALIDATION_FAILED", message }]);
   }
 }

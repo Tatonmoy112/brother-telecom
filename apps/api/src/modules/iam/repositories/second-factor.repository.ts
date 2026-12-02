@@ -16,11 +16,17 @@ import {
 export type StoredTotp = {
   readonly secretEncrypted: Buffer;
   readonly confirmedAt: Date | null;
+  /** The secret of a replacement that is under way; sign-in never uses it. */
+  readonly pendingSecretEncrypted: Buffer | null;
 };
 
 export const findTotp = async (tx: Tx, userId: string): Promise<StoredTotp | undefined> => {
   const [row] = await tx
-    .select({ secretEncrypted: userTotp.secretEncrypted, confirmedAt: userTotp.confirmedAt })
+    .select({
+      secretEncrypted: userTotp.secretEncrypted,
+      confirmedAt: userTotp.confirmedAt,
+      pendingSecretEncrypted: userTotp.pendingSecretEncrypted,
+    })
     .from(userTotp)
     .where(eq(userTotp.userId, userId));
   return row;
@@ -85,6 +91,45 @@ export const confirmTotp = async (tx: Tx, input: Confirmation): Promise<boolean>
     )
     .returning({ userId: userTotp.userId });
   return confirmed.length === 1;
+};
+
+/**
+ * Stores the secret of a replacement beside the confirmed one, in place of an earlier pending
+ * one. `false` when the user has no confirmed authenticator to replace.
+ */
+export const savePendingSecret = async (tx: Tx, input: NewSecret): Promise<boolean> => {
+  const written = await tx
+    .update(userTotp)
+    .set({ pendingSecretEncrypted: input.secretEncrypted, pendingCreatedAt: input.now })
+    .where(and(eq(userTotp.userId, input.userId), isNotNull(userTotp.confirmedAt)))
+    .returning({ userId: userTotp.userId });
+  return written.length === 1;
+};
+
+/**
+ * Makes the pending secret the confirmed one, and uses up the step of the code that confirmed it.
+ * The statement names the pending value the code was checked against: `false` when another
+ * request confirmed or replaced it meanwhile (document 06 §7).
+ */
+export const promotePendingSecret = async (tx: Tx, input: Confirmation): Promise<boolean> => {
+  const promoted = await tx
+    .update(userTotp)
+    .set({
+      secretEncrypted: input.secretEncrypted,
+      pendingSecretEncrypted: null,
+      pendingCreatedAt: null,
+      confirmedAt: input.now,
+      lastUsedStep: input.step,
+    })
+    .where(
+      and(
+        eq(userTotp.userId, input.userId),
+        isNotNull(userTotp.confirmedAt),
+        eq(userTotp.pendingSecretEncrypted, input.secretEncrypted),
+      ),
+    )
+    .returning({ userId: userTotp.userId });
+  return promoted.length === 1;
 };
 
 /** Uses up a 30-second step. `false` when that step, or a later one, was used already. */

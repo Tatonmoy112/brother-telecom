@@ -9,6 +9,7 @@
     "migrate": "node --enable-source-maps dist/migrate.js",
     "reconcile": "node --enable-source-maps dist/reconcile.js",
     "bootstrap-owner": "node --enable-source-maps dist/bootstrap-owner.js",
+    "owner:recover": "node --enable-source-maps dist/recover-owner.js",
     "dev": "tsx watch --env-file=../../.env src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

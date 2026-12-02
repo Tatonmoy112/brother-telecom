@@ -44,6 +44,7 @@ Stated so nobody assumes otherwise:
   1. is run only by the operator on the server, after confirming identity by **calling back the Owner's mobile number on file** and a recovery phrase agreed at go-live and kept on paper by the Owner;
   2. sets a temporary password that expires in 72 hours and must be changed at sign-in, clears the account's authenticator enrolment and backup codes, and ends all of that account's sessions;
   3. writes an audit entry naming the operator, and a security notice shown to every Owner at their next sign-in (§2.7).
+  - **Built and tested (2026-12-02):** the command (`node dist/recover-owner.js --login <name> --operator <name>`, document 08 §6.2c). It makes the temporary password itself (20 random characters) and shows it once on the operator's terminal. The security notice that shows its use to every Owner comes with the notices (§2.7).
 
 ### 2.2 Passwords
 
@@ -76,7 +77,7 @@ Stated so nobody assumes otherwise:
 | A new phone | The Owner replaces their own authenticator from their profile with the password **and** a current code or a backup code. The password alone is never enough, so an open session plus a known password cannot take the account over. The new authenticator comes with a new set of backup codes |
 | If the server clock is wrong | Every authenticator code fails. Backup codes still work, because they do not depend on time. The server must run time synchronisation, and a clock more than 10 seconds off raises an alert (document 11) |
 
-- **Built and tested (2026-12-02):** enrolment, backup codes, the second sign-in step, single use of a code, a backup code and a pending token (also when two requests arrive at the same moment), a backup code after a change of the session secret, and a server clock two minutes fast. Regenerating backup codes and reset by another Owner are built too (document 08 §6.2b). Still to come: reset by the recovery tool, and replacing one's own authenticator.
+- **Built and tested (2026-12-02):** enrolment, backup codes, the second sign-in step, single use of a code, a backup code and a pending token (also when two requests arrive at the same moment), a backup code after a change of the session secret, and a server clock two minutes fast. Regenerating backup codes and reset by another Owner are built too (document 08 §6.2b). Replacing one's own authenticator and reset by the recovery tool are built too: a wrong code at the start of a replacement is counted in the session like a wrong password (five end the session), the proving code or backup code is used up, and confirming the new authenticator ends the Owner's other sessions.
 - **A code is used once across both uses:** the code that completes enrolment cannot also sign in.
 - **If `TOTP_ENCRYPTION_KEY` is changed without re-encryption,** no stored secret opens and no backup code matches: every Owner's second step is refused (recorded as `secret_unreadable` or `wrong_code`) until the authenticator is reset. This is why §9 allows that change only as a planned re-encryption or after a leak.
 

@@ -193,6 +193,43 @@ describe("sessions, challenges and the second factor", () => {
     expect((await claimStep(58_000_001)).rowCount).toBe(1);
   });
 
+  it("keeps a pending secret only whole, and only beside a confirmed one", async () => {
+    const user = await insertUser({ role: "owner" });
+    await app.query(`insert into user_totp (user_id, secret_encrypted) values ($1, '\\x00ff')`, [
+      user,
+    ]);
+    const pending = { code: CHECK, constraint: "user_totp_pending_ck" };
+
+    // Not confirmed yet: there is nothing to replace.
+    await expectRefused(
+      app.query(
+        `update user_totp set pending_secret_encrypted = '\\x0102', pending_created_at = now() where user_id = $1`,
+        [user],
+      ),
+      pending,
+    );
+    await app.query(`update user_totp set confirmed_at = now() where user_id = $1`, [user]);
+    await expectRefused(
+      app.query(`update user_totp set pending_secret_encrypted = '\\x0102' where user_id = $1`, [
+        user,
+      ]),
+      pending,
+    );
+    await expectRefused(
+      app.query(`update user_totp set pending_created_at = now() where user_id = $1`, [user]),
+      pending,
+    );
+    const whole = await app.query(
+      `update user_totp set pending_secret_encrypted = '\\x0102', pending_created_at = now() where user_id = $1`,
+      [user],
+    );
+    expect(whole.rowCount).toBe(1);
+    await expectRefused(
+      app.query(`update user_totp set confirmed_at = null where user_id = $1`, [user]),
+      pending,
+    );
+  });
+
   it("holds each backup code once per user and uses it once", async () => {
     const user = await insertUser({ role: "owner" });
     const insert = (): Promise<unknown> =>

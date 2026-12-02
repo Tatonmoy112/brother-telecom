@@ -32,7 +32,7 @@ const externalPackages = {
 };
 
 await build({
-  entryPoints: ["main", "migrate", "reconcile", "bootstrap-owner"].map((entry) =>
+  entryPoints: ["main", "migrate", "reconcile", "bootstrap-owner", "recover-owner"].map((entry) =>
     fromRoot(`apps/api/src/${entry}.ts`),
   ),
   outdir: fromRoot("apps/api/dist"),

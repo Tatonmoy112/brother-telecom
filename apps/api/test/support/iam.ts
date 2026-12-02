@@ -1,3 +1,5 @@
+import { randomInt } from "node:crypto";
+
 import type { Response } from "supertest";
 
 import { hashBackupCode, newBackupCodes } from "../../src/modules/iam/services/backup-codes.js";
@@ -92,11 +94,19 @@ export const createUser = async (input: NewUser): Promise<TestUser> => {
   return { id, login: String(row["login"]) };
 };
 
+// Test files run in separate processes against one database, and the sign-in limits count by
+// address there. Each process therefore takes its addresses from a place of its own in 10.0.0.0/8,
+// chosen at random: with a few hundred addresses used out of sixteen million, two processes
+// practically never meet. (A place derived from the process ID did collide now and then, and a
+// test then found "its" address already refused by the throttling tests.)
+const ADDRESS_SPACE = 2 ** 24;
+const firstAddress = randomInt(ADDRESS_SPACE);
 let addressSerial = 0;
 /** A client address no other test uses, so the per-address limits of one test never meet another's. */
 export const newAddress = (): string => {
   addressSerial += 1;
-  return `198.51.${String(Math.floor(addressSerial / 250) + (process.pid % 200))}.${String((addressSerial % 250) + 1)}`;
+  const place = (firstAddress + addressSerial) % ADDRESS_SPACE;
+  return `10.${String(place >> 16)}.${String((place >> 8) & 255)}.${String(place & 255)}`;
 };
 
 type Credentials = { readonly login: string; readonly password: string; readonly ip?: string };

@@ -13,12 +13,7 @@ import type { IdGenerator } from "../../../platform/db/id-generator.js";
 import { AppError } from "../../../platform/errors/app-error.js";
 import { THROTTLE } from "../iam.constants.js";
 import { SIGN_IN_DELAY } from "../iam.tokens.js";
-import {
-  claimBackupCode,
-  claimStep,
-  consumeChallenge,
-  findChallenge,
-} from "../repositories/second-factor.repository.js";
+import { consumeChallenge, findChallenge } from "../repositories/second-factor.repository.js";
 import type { Challenge } from "../repositories/second-factor.repository.js";
 import {
   countFailures,
@@ -26,12 +21,12 @@ import {
   insertSecurityEvent,
 } from "../repositories/sign-in.repository.js";
 
-import { hashBackupCode, normaliseBackupCode } from "./backup-codes.js";
-import { openSecret, requireKey } from "./secret-box.js";
+import { claimProof, readProof } from "./second-factor-proof.js";
+import type { Proof } from "./second-factor-proof.js";
+import { requireKey } from "./secret-box.js";
 import { SessionIssuer } from "./session-issuer.service.js";
 import type { IssuedSession } from "./session-issuer.service.js";
 import { isTokenShaped } from "./session-token.js";
-import { matchingStep } from "./totp.js";
 
 // The second step of an Owner's sign-in (docs/08-lld.md §6.1 step 9, docs/09-security.md §2.3).
 // The password was right; a session is created only when the code is right too. Every refusal is
@@ -39,11 +34,6 @@ import { matchingStep } from "./totp.js";
 
 /** Why the second step was refused. Stored in the security event; never sent to the client. */
 type Reason = "challenge_invalid" | "wrong_code" | "too_many_failures" | "secret_unreadable";
-
-/** What the Owner gave, checked as far as it can be without writing anything. */
-type Proof =
-  | { readonly kind: "authenticator"; readonly step: bigint }
-  | { readonly kind: "backup_code"; readonly codeHash: Buffer };
 
 /** Whom a failure is recorded against, and from where. */
 type Origin = { readonly ip: string; readonly now: Date; readonly userId: string | undefined };
@@ -54,8 +44,6 @@ class Refusal extends Error {
     super(reason);
   }
 }
-
-const AUTHENTICATOR_CODE = /^\d{6}$/;
 
 /** A challenge counts only while unused, in time, from the same address, for an Owner still active. */
 const isUsable = (
@@ -94,7 +82,13 @@ export class SignInVerifyService {
     }
     await this.throttle(origin, challenge.user.id);
 
-    const proof = this.readProof(challenge, request.code, now);
+    const proof = readProof({
+      keyHex: requireKey(this.config.totpEncryptionKey),
+      userId: challenge.user.id,
+      secretEncrypted: challenge.secretEncrypted,
+      typed: request.code,
+      now,
+    });
     if (typeof proof === "string") {
       return this.fail(origin, proof);
     }
@@ -167,43 +161,16 @@ export class SignInVerifyService {
     }
   }
 
-  /** Six digits are an authenticator code; anything else can only be a backup code. */
-  private readProof(
-    challenge: Challenge & { secretEncrypted: Buffer },
-    typed: string,
-    now: Date,
-  ): Proof | Reason {
-    const key = requireKey(this.config.totpEncryptionKey);
-    const code = typed.trim();
-    if (!AUTHENTICATOR_CODE.test(code)) {
-      const backupCode = normaliseBackupCode(code);
-      return backupCode === undefined
-        ? "wrong_code"
-        : { kind: "backup_code", codeHash: hashBackupCode(key, backupCode) };
-    }
-    let secret: Buffer;
-    try {
-      secret = openSecret(key, challenge.user.id, challenge.secretEncrypted);
-    } catch {
-      // Stored under another key, or changed in the database: no code can be right.
-      return "secret_unreadable";
-    }
-    const step = matchingStep(secret, code, now);
-    return step === undefined ? "wrong_code" : { kind: "authenticator", step };
-  }
-
   /** Uses the code up. A code is accepted once (SRS FR-AUTH-016). */
   private async claim(tx: Tx, proof: Proof, { userId, now }: Origin): Promise<void> {
     if (userId === undefined) {
       throw new Refusal("challenge_invalid");
     }
-    if (proof.kind === "backup_code") {
-      if (!(await claimBackupCode(tx, { userId, codeHash: proof.codeHash, now }))) {
-        throw new Refusal("wrong_code");
-      }
-      return;
+    const outcome = await claimProof(tx, { userId, proof, now });
+    if (outcome === "wrong_code") {
+      throw new Refusal("wrong_code");
     }
-    if (!(await claimStep(tx, userId, proof.step))) {
+    if (outcome === "already_used") {
       // The password and the code were both right; the Owner only has to wait for the next code.
       // So this is not a failed attempt, and it has an answer of its own.
       throw new AppError("CODE_ALREADY_USED");

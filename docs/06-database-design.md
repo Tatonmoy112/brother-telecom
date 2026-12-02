@@ -209,6 +209,10 @@ Index `(expires_at)`. Expired rows are deleted hourly. A challenge is not a sess
 | secret_encrypted | bytea | no | AES-256-GCM under `TOTP_ENCRYPTION_KEY`; nonce and tag included |
 | confirmed_at | timestamptz | yes | Null until a valid code completes enrolment |
 | last_used_step | bigint | yes | The last accepted 30-second step. Advanced only by `UPDATE … SET last_used_step = $s WHERE user_id = $u AND coalesce(last_used_step, 0) < $s`; zero rows updated means the code was already used |
+| pending_secret_encrypted | bytea | yes | The secret of a replacement that is under way (a new phone, 09 §2.3), encrypted like `secret_encrypted`. Sign-in never reads it. A valid code from the new app moves it into `secret_encrypted` by `UPDATE … WHERE user_id = $u AND pending_secret_encrypted = $p`; zero rows updated means another request confirmed or replaced it |
+| pending_created_at | timestamptz | yes | When the replacement was started |
+
+`CHECK user_totp_pending_ck`: the two pending columns are both set or both null, and they are set only beside a confirmed secret (`confirmed_at` not null).
 
 **TBL-user_backup_codes**
 

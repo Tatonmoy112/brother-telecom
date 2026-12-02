@@ -169,7 +169,8 @@ type TemporaryPassword = {
   readonly userId: string;
   readonly passwordHash: string;
   readonly expiresAt: Date;
-  readonly actorId: string;
+  /** Null when the recovery tool sets it: no user did. */
+  readonly actorId: string | null;
   readonly now: Date;
 };
 

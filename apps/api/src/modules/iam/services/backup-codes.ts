@@ -17,8 +17,11 @@ const MAX_TYPED_LENGTH = 40;
 const KEY_LABEL = "backup-codes";
 const KEY_BYTES = 32;
 
-const newCode = (): string =>
-  Array.from({ length: CODE_LENGTH }, () => ALPHABET.charAt(randomInt(ALPHABET.length))).join("");
+/** Random text of the given length in that alphabet, from the system's random source. */
+export const newReadableText = (length: number): string =>
+  Array.from({ length }, () => ALPHABET.charAt(randomInt(ALPHABET.length))).join("");
+
+const newCode = (): string => newReadableText(CODE_LENGTH);
 
 /** A new set of ten different codes, from the system's random source. */
 export const newBackupCodes = (): string[] => {

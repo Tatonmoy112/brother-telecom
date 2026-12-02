@@ -210,8 +210,8 @@ describe("the migrate command", () => {
     expect(first.output).toContain('"msg":"migrated"');
     expect(first.code).toBe(0);
     expect(JSON.parse(first.output.trim().split("\n").at(-1) ?? "{}")).toMatchObject({
-      applied: 6,
-      total: 6,
+      applied: 7,
+      total: 7,
     });
     // The 37 tables and the migration journal.
     expect(await tableCount(database.migratorUrl)).toBe(38);
@@ -237,7 +237,7 @@ describe("the migrate command", () => {
     expect(second.code).toBe(0);
     expect(JSON.parse(second.output.trim().split("\n").at(-1) ?? "{}")).toMatchObject({
       applied: 0,
-      total: 6,
+      total: 7,
     });
   }, 60_000);
 

@@ -292,7 +292,7 @@ Every run is recorded in `job_runs`. No job ever deletes business records or `au
 |---|---|---|
 | Release a staff account paused by throttling | Owner | Settings → Users → Release, or wait 15 minutes. Recorded in the audit history |
 | Reset a staff password | Owner | Settings → Users → Reset password; the user must change it at next login |
-| No Owner can sign in (password or authenticator lost and no second Owner) | Developer | The recovery tool, `owner:recover`, on the server, **only after** calling back the Owner's number on file and hearing the recovery phrase (document 09 §2.1). It sets a 72-hour temporary password, clears the authenticator and is shown to every Owner at next sign-in |
+| No Owner can sign in (password or authenticator lost and no second Owner) | Developer | The recovery tool, `owner:recover` (`node dist/recover-owner.js --login <name> --operator <your name>` in the API image, with the application's environment), on the server, **only after** calling back the Owner's number on file and hearing the recovery phrase (document 09 §2.1). It sets a 72-hour temporary password, clears the authenticator and is shown to every Owner at next sign-in |
 | Deactivate a leaver | Owner | Settings → Users → Active off. Takes effect on their next request |
 | Change the invoice prefix or next number | Owner | Settings → Invoice & payments. The system rejects a number that would collide with an existing invoice. Stored in `document_counters` |
 | Invoice counter looks wrong | Developer | Compare `document_counters` with the highest `sales.invoice_seq` for the prefix; the nightly reconciliation reports the same check (R-14). Correct only through the settings screen so the change is audited |

@@ -27,8 +27,7 @@ export class TotpController {
   @HttpCode(200)
   enrol(@Body() body: unknown, @CurrentUser() user: RequestUser): Promise<TotpEnrolResponse> {
     // A first enrolment sends nothing; the two fields are for replacing a confirmed authenticator.
-    totpEnrolRequestSchema.parse(body ?? {});
-    return this.secondFactor.enrol(user);
+    return this.secondFactor.enrol(user, totpEnrolRequestSchema.parse(body ?? {}));
   }
 
   @Post("confirm")

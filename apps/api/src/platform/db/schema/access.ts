@@ -180,6 +180,10 @@ export const userTotp = pgTable(
     // The last accepted 30-second step, so a code is never accepted twice.
     lastUsedStep: bigint("last_used_step", { mode: "bigint" }),
     createdAt: createdAt(),
+    // The secret of a replacement that is under way (a new phone). Sign-in never reads it: the
+    // confirmed secret stays in force until a code from the new app confirms this one.
+    pendingSecretEncrypted: bytea("pending_secret_encrypted"),
+    pendingCreatedAt: instant("pending_created_at"),
   },
   (table) => [
     foreignKey({
@@ -187,6 +191,11 @@ export const userTotp = pgTable(
       columns: [table.userId],
       foreignColumns: [users.id],
     }),
+    // A pending secret is whole (with its time), and exists only beside a confirmed one.
+    check(
+      "user_totp_pending_ck",
+      sql`(${table.pendingSecretEncrypted} is null) = (${table.pendingCreatedAt} is null) and (${table.pendingSecretEncrypted} is null or ${table.confirmedAt} is not null)`,
+    ),
   ],
 );
 

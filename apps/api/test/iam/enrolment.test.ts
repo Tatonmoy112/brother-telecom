@@ -186,7 +186,7 @@ describe("POST /auth/totp/enrol (API-AUTH-14)", () => {
     expect(await totpRow(user)).toBeUndefined();
   });
 
-  it("is refused once an authenticator is confirmed, and the confirmed one is untouched", async () => {
+  it("asks for the password and a code once an authenticator is confirmed, and leaves it untouched", async () => {
     const { user, cookie } = await signedIn("owner");
     const secret = await enrol(cookie);
     await post(CONFIRM, cookie, { code: codeFor(secret, clock.now()) });
@@ -194,8 +194,8 @@ describe("POST /auth/totp/enrol (API-AUTH-14)", () => {
 
     const response = await post(ENROL, cookie);
 
-    expect(response.status).toBe(403);
-    expect((response.body as { code: string }).code).toBe("FORBIDDEN");
+    expect(response.status).toBe(422);
+    expect((response.body as { code: string }).code).toBe("VALIDATION_FAILED");
     expect(await totpRow(user)).toEqual(before);
     expect(await backupRows(user)).toHaveLength(10);
   });
