@@ -11,6 +11,8 @@ export const JOB_SCHEDULES = {
   reconciliation: { kind: "daily", at: "02:00" },
   purge_idempotency: { kind: "daily", at: "04:00" },
   clock_check: { kind: "hourly" },
+  purge_sessions: { kind: "hourly" },
+  purge_security_events: { kind: "daily", at: "04:10" },
 } as const satisfies Record<string, Schedule>;
 
 export type JobName = keyof typeof JOB_SCHEDULES;

@@ -9,7 +9,8 @@ import type { Clock } from "../platform/clock/clock.js";
 import { CLOCK, ClockModule } from "../platform/clock/clock.module.js";
 import type { Config } from "../platform/config/config.js";
 import { CONFIG, ConfigModule } from "../platform/config/config.module.js";
-import { DbModule } from "../platform/db/db.module.js";
+import { DbModule, NEW_ID } from "../platform/db/db.module.js";
+import type { IdGenerator } from "../platform/db/id-generator.js";
 import type { JobRunner } from "../platform/jobs/job-runner.js";
 import { JOB_RUNNER, JobsModule } from "../platform/jobs/jobs.module.js";
 import type { Logger } from "../platform/logging/logger.js";
@@ -24,16 +25,18 @@ import type { Worker } from "./worker.js";
 class WorkerLifecycle implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private worker: Worker | undefined;
 
+  // eslint-disable-next-line max-params -- NestJS injects by constructor parameter, one for each thing the job loop needs
   constructor(
     @Inject(CONFIG) private readonly config: Config,
     @Inject(JOB_RUNNER) private readonly runner: JobRunner,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(LOGGER) private readonly logger: Logger,
+    @Inject(NEW_ID) private readonly newId: IdGenerator,
   ) {}
 
   onApplicationBootstrap(): void {
     this.worker = startWorker({
-      jobs: buildJobs(this.config),
+      jobs: buildJobs(this.config, this.newId),
       runner: this.runner,
       clock: this.clock,
       logger: this.logger,

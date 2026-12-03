@@ -187,7 +187,7 @@ Indexes: `(user_id)`; `(expires_at)` for the purge.
 
 The per-account-and-address refusal counts only `source = 'sign_in'` rows, so a seller typing wrong passwords into the approval dialog cannot shut the named Owner out. The per-address limit counts failed rows only.
 
-Indexes: `(user_id, ip, attempted_at)`; `(ip, attempted_at)`; `(user_id, attempted_at)`; `(requested_by, attempted_at) where source = 'approval'`; `(attempted_at)` for the purge. No login name is stored. Rows older than 24 hours are deleted hourly.
+Indexes: `(user_id, ip, attempted_at)`; `(ip, attempted_at)`; `(user_id, attempted_at)`; `(requested_by, attempted_at) where source = 'approval'`; `(attempted_at)` for the purge. No login name is stored. The hourly purge deletes **failed** rows older than 24 hours (throttling looks back 15 minutes) and **successful** rows older than 90 days. Successful sign-ins are kept that long because they are how a sign-in from an address not seen before is recognised (08 §6.1 step 10): deleted after a day, an Owner who was away for a weekend would have no address on record, and a stranger's sign-in would raise no notice (decided 2026-12-03).
 
 **TBL-login_challenges** (an Owner's sign-in between the password and the authenticator code, 08 §6.1)
 

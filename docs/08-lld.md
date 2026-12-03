@@ -509,7 +509,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - A refused attempt (step 4) is recorded as an attempt too, with the security event `login_refused`; a failed one as `login_failed`. The event's detail holds the reason: `unknown_login`, `wrong_password`, `inactive`, `temp_password_expired`, `paused` or `too_many_failures`.
 - The `429` of step 2 writes nothing: a flood from one address must not fill the tables.
 - A successful attempt is recorded when the session is created (step 10), not when an Owner is asked for the code.
-- `new_address` is raised for an Owner who has signed in before and never from this address; not for the very first sign-in.
+- `new_address` is raised for an Owner who has signed in before and never from this address; not for the very first sign-in. "Before" reaches back 90 days, which is how long a successful sign-in is kept in `login_attempts` (document 06 §4.1): after more than 90 days away, a sign-in is treated like a first one.
 - The attempt and event rows are written without waiting for a standby (06 §7.1); the session, the successful attempt and the audit entry are one ordinary transaction.
 - The session cookie's `Expires` is the session's absolute expiry.
 
@@ -719,10 +719,10 @@ This table is the only list of scheduled jobs; document 11 refers to it. Every r
 | Job | Schedule | Action |
 |---|---|---|
 | Reconciliation | Nightly | Run every assertion of document 06 §6 except R-12; store the failing assertion IDs and counts in `job_runs.detail`; alert on any failure |
-| Session and attempt purge | Hourly | Delete expired sessions, `login_attempts` older than 24 hours, expired `login_challenges` and expired unused `sale_approvals` |
+| Session and attempt purge | Hourly | Delete sessions that can no longer be used (past their end, or idle too long for the user's role), expired `login_challenges`, failed `login_attempts` older than 24 hours and successful ones older than 90 days. Expired unused `sale_approvals` are added to it with the sales module, which owns that table |
 | Clock check | Hourly | Compare the application server's clock with the database's `clock_timestamp()`. Above 10 seconds apart: alert and a `clock_drift` security event, because authenticator codes fail when the server clock is wrong |
 | Audit digest | Daily at 01:00 UTC | For the previous UTC day: the count and SHA-256 defined in document 06 §4.9, written once to the add-only backup bucket. The worker cannot read the bucket, so it does not compare; the comparison (R-12) is the monthly off-server check of document 11 §5.4 |
-| Security event purge | Nightly | Delete `security_events` older than 90 days and `job_runs` older than one year |
+| Security event purge | Daily at 04:10 | Delete `security_events` older than 90 days and `job_runs` that started more than one year ago |
 | Import file removal | Nightly | For import files older than 30 days: delete the stored object, set `files.deleted_at`. Also delete stored objects under the import prefix that have no `files` row and are older than one day (left by a failed import) |
 | Idempotency purge | Nightly | Delete keys older than 30 days |
 | Backup dump | Nightly | `pg_dump`, started with `PGOPTIONS` that set the statement, transaction, idle-transaction and lock timeouts to 0 for that session only (the application role's limits would otherwise end the dump once it takes longer than a minute), streamed through encryption to `BACKUP_PUBLIC_KEY` and straight to off-site storage; no unencrypted copy touches the disk; the worker holds no key that can decrypt it. Confirm success from the upload response |
@@ -738,7 +738,19 @@ Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the 
 - The advisory lock is held on its own connection for the length of the job; a second worker that finds it taken skips the job.
 - The clock check fails its run when the clocks are more than 10 seconds apart, so the alert and `/api/health/jobs` report it like any other failed job.
 
-**Built so far:** reconciliation, idempotency purge and clock check. Reconciliation runs every assertion in one transaction with the job limits; any failing assertion fails the run. It can also be run once by hand, exactly as the job runs it: `node dist/reconcile.js` (`pnpm --filter @bt/api reconcile`), exit code 0 when every assertion passes and 1 otherwise. Each other job is added with the module that owns its data: session and attempt purge and security event purge with `iam` (M1), which also writes the `clock_drift` security event; audit digest, import file removal and backup dump with file storage and operations. `/api/health/jobs` checks the jobs the running build contains.
+**Built so far:** reconciliation, idempotency purge, clock check with its `clock_drift` event, session and attempt purge, security event purge. Reconciliation runs every assertion in one transaction with the job limits; any failing assertion fails the run. It can also be run once by hand, exactly as the job runs it: `node dist/reconcile.js` (`pnpm --filter @bt/api reconcile`), exit code 0 when every assertion passes and 1 otherwise. Each other job is added with the module that owns its data: audit digest, import file removal and backup dump with file storage and operations. `/api/health/jobs` checks the jobs the running build contains.
+
+**The access module's jobs as built** (`modules/iam/services/access-purge.ts`, put together in `src/worker/jobs.ts`).
+
+- **`purge_sessions`**, hourly, one transaction with the job limits, three set-based deletes:
+  - `sessions`: `expires_at <= now`, or `last_seen_at <= now - idle limit of the user's present role`. This is the rule of the session guard (`isSessionLive`), so the purge never removes a session a request would still be served on, and a session idle since Monday does not sit in the table until its seventh day. It does not look at whether the user is active: deactivation already deletes sessions when it happens.
+  - `login_challenges`: `expires_at <= now`, used or not.
+  - `login_attempts`: failed and older than 24 hours, or successful and older than 90 days.
+  - The run's detail is the three counts: `sessions`, `challenges`, `attempts`.
+- **`purge_security_events`**, daily at 04:10: `security_events` older than 90 days (the access module's function) and `job_runs` that started more than a year ago (`purgeJobRuns` in `platform/jobs`, which owns that table). Detail: `securityEvents`, `jobRuns`. The run doing the purge is new, so it never deletes itself.
+- **`clock_check`** stays in `platform/jobs`, which may not use a module. The worker's list wraps it: when the check fails with a drift, one `clock_drift` row is written to `security_events` with `detail.driftMs`, no account and no address, timed by the database's clock (the application's is the one in doubt); then the failure is passed on unchanged, so the run fails and the alert goes out as before. If the event cannot be written, that is logged and the run still fails with its drift.
+- The purge jobs write no audit entry: they change no business record, and each run is in `job_runs` with its counts.
+- `/api/health/jobs` now also expects `purge_sessions` and `purge_security_events` to have succeeded within twice their interval.
 
 ## 10. Demo case to implementation index
 

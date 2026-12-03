@@ -313,6 +313,9 @@ describe("the worker", () => {
     return database;
   };
 
+  /** The jobs this build schedules (document 08 §9, "Built so far"). */
+  const JOB_COUNT = 5;
+
   type RunRow = { job: string; status: string };
   const runsIn = async (connectionString: string): Promise<RunRow[]> => {
     const client = new pg.Client({ connectionString });
@@ -333,7 +336,7 @@ describe("the worker", () => {
 ${running.output()}`);
       }
       const runs = await runsIn(database.appUrl);
-      if (runs.filter((run) => run.status !== "running").length >= 3) {
+      if (runs.filter((run) => run.status !== "running").length >= JOB_COUNT) {
         return runs;
       }
       await pause(100);
@@ -359,6 +362,8 @@ ${running.output()}`);
       expect(runs).toEqual([
         { job: "clock_check", status: "succeeded" },
         { job: "purge_idempotency", status: "succeeded" },
+        { job: "purge_security_events", status: "succeeded" },
+        { job: "purge_sessions", status: "succeeded" },
         { job: "reconciliation", status: "succeeded" },
       ]);
       const isListening = await fetch(`http://127.0.0.1:${String(port)}/api/health/live`).then(
@@ -384,7 +389,7 @@ ${running.output()}`);
         await pause(3000);
 
         expect(second.child.exitCode).toBeNull();
-        expect(await runsIn(database.appUrl)).toHaveLength(3);
+        expect(await runsIn(database.appUrl)).toHaveLength(JOB_COUNT);
       } finally {
         second.child.kill();
         await second.exited;

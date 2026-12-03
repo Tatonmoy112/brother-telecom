@@ -1,6 +1,8 @@
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 
-import type { Tx } from "../db/database.js";
+import type { Clock } from "../clock/clock.js";
+import { subtractDays } from "../clock/shop-time.js";
+import type { Database, Tx } from "../db/database.js";
 import { jobRuns } from "../db/schema/index.js";
 
 // Reading `job_runs` for those who need to know what failed (docs/08-lld.md §9). The table belongs
@@ -39,4 +41,20 @@ export const failedRuns = async (tx: Tx, query: Query): Promise<FailedRun[]> => 
     )
     .orderBy(desc(endedAt), desc(jobRuns.id))
     .limit(query.limit);
+};
+
+/** A job run is kept for a year (docs/08-lld.md §9). */
+const JOB_RUN_RETENTION_DAYS = 365;
+
+/**
+ * Deletes the job runs that started more than a year ago, whatever became of them, and returns
+ * how many. The run that is doing the deleting started just now, so it is never among them.
+ */
+export const purgeJobRuns = async (database: Database, clock: Clock): Promise<number> => {
+  const before = subtractDays(clock.now(), JOB_RUN_RETENTION_DAYS);
+  const result = await database.transaction(
+    (tx) => tx.delete(jobRuns).where(lt(jobRuns.startedAt, before)),
+    { timeouts: "job" },
+  );
+  return result.rowCount ?? 0;
 };

@@ -96,7 +96,7 @@ Sessions are held on the server, not in a JWT, so deactivating a user or changin
 | Logout | Deletes the session row and clears the cookie |
 | Revocation | Deactivating a user, resetting their password or authenticator, or changing their role or permissions deletes all their sessions. There is no "revoked" flag: a session exists or it does not. Built: all of these but the recovery tool; a change of name alone ends no session |
 | Own sessions (SEC-22) | A user can list their sessions (when created, last used, address, browser) and end all others ("sign out everywhere") |
-| Housekeeping | Expired rows are deleted hourly |
+| Housekeeping | Every hour the worker deletes the sessions that can no longer be used (past their end, or idle too long for the user's role) and the sign-in challenges past their five minutes (document 08 §9; built) |
 | Pepper rotation | Replacing `SESSION_TOKEN_PEPPER` makes every stored session unreadable, which signs every user out. Done yearly, when anyone with access leaves, and after any suspected leak of the environment |
 
 Each request loads the session, the user and the user's permissions from the database. Nothing about identity or permission is trusted from the browser.
@@ -115,7 +115,7 @@ There is **no account lockout**. A lock that anyone can trigger by typing a logi
 | Password re-entry (§2.6) | 5 wrong passwords in one session | The session is ended. Not counted toward any sign-in refusal |
 
 - **Built and tested (2026-12-02):** every row of the table above except the hashing limit's interplay with approvals, which comes with sales. The numbers are constants in `modules/iam/iam.constants.ts`; no environment variable changes them.
-- **Storage:** counters are rows in `login_attempts` (account if known, address, time, outcome), so they survive a restart and work with more than one API instance. Rows older than 24 hours are deleted hourly.
+- **Storage:** counters are rows in `login_attempts` (account if known, address, time, outcome), so they survive a restart and work with more than one API instance. Failed attempts older than 24 hours are deleted hourly; successful sign-ins are kept 90 days, because they are how a sign-in from a new address is recognised (§2.7).
 - **Client address:** the API is reachable only through the reverse proxy and takes the client address from the single `X-Forwarded-For` value the proxy sets, overwriting anything the client sent. It trusts exactly one hop.
 - **Shared address:** everyone in the shop has the same public address. A person inside the shop can therefore trigger the per-account-and-address refusal for the Owner on the shop's line. The Owner signs in over the mobile hotspot, and the event appears in the security notice.
 - **Response:** the same `401 AUTH_INVALID` and message ("Login or password is incorrect.") for unknown user, wrong password, wrong code, inactive account, paused account and refused attempt. Response time does not reveal which: a dummy hash is verified when there is nothing real to verify.
@@ -157,7 +157,8 @@ The notice is built from `audit_log`, `security_events` and the failed runs in `
 - **Acknowledging cannot hide anything.** The mark is set to the newest line that exists up to the time the Owner was shown, never to a time the request names. What happened afterwards stays in the notice.
 - **Security events are shown as one line for each kind, account and shop day**, with a count: not only new addresses, but also a delayed Owner account and failed approvals, which can be many in a day.
 - **A line carries no network address.**
-- **Not yet raised by anything:** `approval_failed` (comes with sales) and `clock_drift` (comes with the purge jobs). The notice already shows them when they exist.
+- **Not yet raised by anything:** `approval_failed` (comes with sales). The notice already shows it when it exists. `clock_drift` is written by the hourly clock check when the clocks are more than 10 seconds apart (document 08 §9).
+- **How far back "an address not seen before" looks: 90 days.** That is how long successful sign-ins are kept. An Owner who has not signed in for more than 90 days is treated like one signing in for the first time: no new-address line.
 
 ### 2.8 Sign-in sequence
 
@@ -511,7 +512,7 @@ The Owner can redact a customer (SRS FR-CUS-005 to 007). What that does and does
 | Audit history | Permanent | Earlier entries keep the old values. The redaction entry holds field names only |
 | Stored idempotent responses | 30 days | Age out |
 | Import source files and error reports | 30 days after a successful import; failed attempts 30 days | Age out |
-| `security_events`, `login_attempts` | 90 days; 24 hours | Hold no customer data |
+| `security_events`, `login_attempts` | 90 days; failed attempts 24 hours, successful sign-ins 90 days | Hold no customer data. Deleted by the worker's purge jobs (document 08 §9) |
 | Application and proxy logs | 90 days | Hold no customer data by design |
 | Error-tracking service | 30 days | Holds no customer data by configuration |
 | Point-in-time recovery window | 7 days | Ages out. A restore after a redaction must repeat it (document 11) |

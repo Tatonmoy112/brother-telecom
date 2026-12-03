@@ -280,9 +280,10 @@ Run by the worker container. **What each job does is defined once, in document 0
 | Database dump | 03:00 daily | The job does not delete anything: retention is the backup account's lifecycle rule. Because the job cannot list the bucket, it confirms success from the upload response and reports the object name and size |
 | Files sync | 03:30 daily | Copies new files to the backup bucket |
 | Idempotency purge | 04:00 daily | Keys older than `IDEMPOTENCY_RETENTION_DAYS` |
-| Security event purge, import file removal | 04:10 daily | |
+| Security event purge, import file removal | 04:10 daily | The security event purge also deletes job runs older than a year |
 | Audit digest | 07:00 daily (01:00 UTC) | Covers the previous UTC day |
-| Session and attempt purge | Every hour | |
+| Session and attempt purge | Every hour | Reports how many sessions, challenges and attempts it deleted |
+| Clock check | Every hour | Fails and alerts when the application server's clock and the database's are more than 10 seconds apart, and writes the event the Owners see in their notice (§9, "Server clock alert") |
 
 Every run is recorded in `job_runs`. No job ever deletes business records or `audit_log` rows.
 

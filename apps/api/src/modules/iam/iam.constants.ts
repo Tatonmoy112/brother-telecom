@@ -43,5 +43,17 @@ export const STEP_UP_MAX_FAILURES = 5;
 /** The name an authenticator app shows above the Owner's login name. */
 export const TOTP_ISSUER = "Brother Telecom";
 
+/** A failed sign-in attempt is kept this long; throttling looks back fifteen minutes (09 §2.5). */
+export const FAILED_ATTEMPT_RETENTION_MS = 24 * 3_600_000;
+
+/**
+ * A successful sign-in is kept this many days: it is how an address is known to have been seen
+ * before (docs/06-database-design.md §4.1, TBL-login_attempts).
+ */
+export const SIGN_IN_MEMORY_DAYS = 90;
+
+/** Security events are kept this many days (docs/09-security.md §7). */
+export const SECURITY_EVENT_RETENTION_DAYS = 90;
+
 /** `sessions.last_seen_at` is written at most this often. */
 export const LAST_SEEN_INTERVAL_MS = MINUTE_MS;

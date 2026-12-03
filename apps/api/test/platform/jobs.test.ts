@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { systemClock } from "../../src/platform/clock/clock.js";
 import type { Clock } from "../../src/platform/clock/clock.js";
 import { fixedClock } from "../../src/platform/clock/fixed-clock.js";
+import { parseConfig } from "../../src/platform/config/config.js";
 import { createDatabase } from "../../src/platform/db/database.js";
 import { createIdGenerator } from "../../src/platform/db/id-generator.js";
 import { applyMigrations } from "../../src/platform/db/migrate.js";
@@ -16,8 +17,9 @@ import { clockCheck } from "../../src/platform/jobs/clock-check.js";
 import { createJobRunner, JobFailure } from "../../src/platform/jobs/job-runner.js";
 import type { Job, JobRunner } from "../../src/platform/jobs/job-runner.js";
 import { createLogger } from "../../src/platform/logging/logger.js";
+import { buildJobs } from "../../src/worker/jobs.js";
 import { reconciliationJob } from "../../src/worker/reconciliation/job.js";
-import { startApp } from "../support/app.js";
+import { startApp, testEnv } from "../support/app.js";
 import { gate, openPool, pause } from "../support/platform.js";
 import { createPreparedDatabase, MIGRATIONS_FOLDER } from "../support/test-database.js";
 
@@ -445,10 +447,15 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
     );
   };
 
-  /** No runs but a recent reconciliation: these tests are about the other two jobs. */
+  /**
+   * No runs but a recent reconciliation and recent purges of the access tables: these tests are
+   * about the clock check and the idempotency purge.
+   */
   const clearRuns = async (): Promise<void> => {
     await pool.query("delete from job_runs");
     await record("reconciliation", "succeeded", "1 hour");
+    await record("purge_sessions", "succeeded", "30 minutes");
+    await record("purge_security_events", "succeeded", "20 hours");
   };
 
   const answer = async (): Promise<[number, string]> => {
@@ -469,6 +476,33 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
     await record("purge_idempotency", "succeeded", "20 hours");
 
     expect(await answer()).toEqual([200, "ok"]);
+  });
+
+  it.each(["purge_sessions", "purge_security_events"])(
+    "answers unavailable until %s has succeeded",
+    async (missing) => {
+      await clearRuns();
+      await record("clock_check", "succeeded", "30 minutes");
+      await record("purge_idempotency", "succeeded", "20 hours");
+      await pool.query("delete from job_runs where job = $1", [missing]);
+      expect(await answer()).toEqual([503, "unavailable"]);
+
+      await record(missing, "failed", "5 minutes");
+      expect(await answer()).toEqual([503, "unavailable"]);
+
+      await record(missing, "succeeded", "1 minute");
+      expect(await answer()).toEqual([200, "ok"]);
+    },
+  );
+
+  it("allows the hourly purge twice its interval, and no more", async () => {
+    await clearRuns();
+    await record("clock_check", "succeeded", "30 minutes");
+    await record("purge_idempotency", "succeeded", "20 hours");
+    await pool.query("delete from job_runs where job = 'purge_sessions'");
+    await record("purge_sessions", "succeeded", "2 hours 5 minutes");
+
+    expect(await answer()).toEqual([503, "unavailable"]);
   });
 
   it("answers unavailable when one job has never succeeded", async () => {
@@ -540,17 +574,16 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
   });
 
   it("is healthy after the real jobs have really run", async () => {
-    await clearRuns();
+    await pool.query("delete from job_runs");
     const { runner } = harness();
-    await runner.run({ name: "clock_check", schedule: { kind: "hourly" }, work: clockCheck });
-    await runner.run({
-      name: "purge_idempotency",
-      schedule: { kind: "daily", at: "04:00" },
-      work: async (context) => ({
-        deleted: await purgeIdempotencyKeys(context.database, context.clock, 30),
-      }),
-    });
-    await pool.query("delete from job_runs where job = 'reconciliation'");
+    const jobs = buildJobs(
+      parseConfig(testEnv({ DATABASE_URL: own.appUrl })),
+      createIdGenerator(systemClock),
+    );
+    // Every job of the worker's own list but the reconciliation, which is run last.
+    for (const each of jobs.filter((one) => one.name !== "reconciliation")) {
+      expect(await runner.run(each), each.name).toBe("succeeded");
+    }
     expect(await answer()).toEqual([503, "unavailable"]);
     await runner.run(reconciliationJob);
 
