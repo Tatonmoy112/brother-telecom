@@ -176,6 +176,27 @@ export {
   variantUpdateRequestSchema,
 } from "./catalog/variant.schema.js";
 
+export {
+  type Supplier,
+  type SupplierCreateRequest,
+  supplierCreateRequestSchema,
+  type SupplierListQuery,
+  supplierListQuerySchema,
+  type SupplierListResponse,
+  supplierListResponseSchema,
+  type SupplierLookupQuery,
+  supplierLookupQuerySchema,
+  type SupplierLookupResponse,
+  supplierLookupResponseSchema,
+  type SupplierName,
+  supplierNameSchema,
+  type SupplierOutline,
+  supplierOutlineSchema,
+  supplierSchema,
+  type SupplierUpdateRequest,
+  supplierUpdateRequestSchema,
+} from "./parties/supplier.schema.js";
+
 export { cspReportRequestSchema, type CspViolation } from "./security/csp-report.schema.js";
 
 export {

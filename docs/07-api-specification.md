@@ -158,15 +158,30 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-SUP-01 | `GET /suppliers` | List; filters `status` | `cost.view` | | FR-SUP-002 |
-| API-SUP-02 | `POST /suppliers` | Create | `catalog.manage` | ✔ | FR-SUP-001 |
+| API-SUP-01 | `GET /suppliers` | List; filter `status` (`active` or `inactive`); sort `name` or `code`. Fields below | `cost.view` | | FR-SUP-002 |
+| API-SUP-02 | `POST /suppliers` | Create; body `name`, `phone`, `address`, optional `contactPerson`, `notes`; answers the supplier | `catalog.manage` | ✔ | FR-SUP-001 |
 | API-SUP-03 | `GET /suppliers/{id}` | Profile header and cards | `cost.view` | | FR-SUP-003 |
-| API-SUP-04 | `PATCH /suppliers/{id}` | Edit | `catalog.manage` | | FR-SUP-001 |
+| API-SUP-04 | `PATCH /suppliers/{id}` | Edit any field of the create body and `isActive`; answers the supplier | `catalog.manage` | | FR-SUP-001 |
 | API-SUP-05 | `GET /suppliers/{id}/purchases` | Purchases tab | `cost.view` | | FR-SUP-003 |
 | API-SUP-06 | `GET /suppliers/{id}/payments` | Payments tab | `cost.view` | | FR-SUP-003 |
 | API-SUP-07 | `GET /suppliers/{id}/devices` | Devices tab | `cost.view` | | FR-SUP-003 |
-| API-SUP-08 | `GET /suppliers/lookup` | Active suppliers for the purchase form: id, name, phone, address | `purchase.create` | | FR-PUR-001 |
+| API-SUP-08 | `GET /suppliers/lookup` | Active suppliers for the purchase form: id, name, phone, address. A list (§1.1) with `q`, sorted by `name` | `purchase.create` | | FR-PUR-001 |
 | API-SUP-09 | `GET /suppliers/export` | CSV of the filtered list ⚿ | `cost.view` | | FR-SUP-002 |
+
+**A supplier** in the list, in `GET /suppliers/{id}` and in the answers to create and edit: `id`, `code` (`SUP-000012`, given by the API and never changed), `name`, `contactPerson`, `phone`, `address`, `notes`, `isActive`, `version`. `GET /suppliers/{id}` and the `PATCH` answer carry `ETag`. After trimming, `name` is 1 to 120 characters, `contactPerson` at most 80, `address` 1 to 250 and `notes` at most 500; `name`, `phone` and `address` are required. `phone` is normalised before it is checked and stored (SRS FR-GEN-007): `+880 1712-345678` is `01712345678`; a number that is not a Bangladesh mobile is `422` with `MOBILE_INVALID` on `phone`. A mobile another supplier has, active or not, is `409 SUPPLIER_MOBILE_EXISTS`; a name another supplier has, in any letter case and with any spaces around it, is `409 SUPPLIER_NAME_EXISTS`. A new supplier is active; `isActive` is changed by `PATCH`.
+
+**The list.** `status` left out gives suppliers of both statuses. `q` searches the name, the mobile and the address; search text that is a mobile typed with a country code, spaces or hyphens also finds the stored form. `sort=code` orders by the number of the code.
+
+**Who gets which fields** (document 09 §3).
+
+| Caller | Route | Fields |
+|---|---|---|
+| With `cost.view` | List, one supplier | All |
+| With `purchase.create` | Lookup | `id`, `name`, `phone`, `address`; active suppliers only; no `status` filter, and `sort` by `name` only |
+| With `catalog.manage` and `cost.view` (an Owner) | Answer of create and edit | All |
+| With `catalog.manage` but not `cost.view` | Answer of create and edit | `id`, `name`, `phone`, `address`, `isActive`, `version` |
+
+**Not built yet:** the cards of API-SUP-03 (Total purchases, Transactions) and API-SUP-05 to 07. They read purchases, payments and devices, which the parties module does not read (document 05 B.3); which module supplies them is decided when those modules are built. API-SUP-09 follows as its own part.
 
 ### 2.4 Customers (`CUS`)
 

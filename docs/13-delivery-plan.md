@@ -137,6 +137,8 @@ Needed from the owner before step 1 can finish: branch protection on `v2` (O-11)
 | Web | Products (models grid, brands, variants, model detail and dialogs); Suppliers list, profile and dialog; Customers list, profile and dialog; CSV export of lists |
 | Tests | FR-CAT, FR-SUP and FR-CUS requirements; uniqueness rules; deactivate instead of delete; edit conflict handling (stale version); staff restrictions |
 
+**API part in progress.** Done 2026-12-03: brands, models (with the product image), variants (with step-up on a change of what a variant is), the suggestion lists joined with the values in use on active variants, and suppliers (list, create, edit, one supplier, the lookup of the purchase form). Next: the supplier CSV export, customers, customer redaction, the customer CSV export. Left for M3 and M4, where their data comes from: the stock figures of models, and the cards and tabs of the supplier and customer profiles. The Web row is not started.
+
 ### M3 Purchasing and inventory
 
 | Area | Work |

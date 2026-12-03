@@ -484,16 +484,93 @@ components:
               { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 40 } }
             region:
               { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 40 } }
-    SupplierInput:
+    SupplierCreate:
+      description: A new supplier. It is active and is given its code.
       type: object
-      description: All of name, phone and address are required on create.
+      additionalProperties: false
+      required: [name, phone, address]
       properties:
-        name: { type: string, maxLength: 120 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        contactPerson: { type: string, maxLength: 80, default: "" }
+        phone: { $ref: "#/components/schemas/Mobile" }
+        address: { type: string, minLength: 1, maxLength: 250 }
+        notes: { type: string, maxLength: 500, default: "" }
+    SupplierUpdate:
+      description: Only the fields to change, and at least one.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
         contactPerson: { type: string, maxLength: 80 }
         phone: { $ref: "#/components/schemas/Mobile" }
-        address: { type: string, maxLength: 250 }
+        address: { type: string, minLength: 1, maxLength: 250 }
         notes: { type: string, maxLength: 500 }
         isActive: { type: boolean }
+    Supplier:
+      description: A supplier as a holder of cost.view gets it. The cards of FR-SUP-003 are not part of it yet.
+      type: object
+      additionalProperties: false
+      required: [id, code, name, contactPerson, phone, address, notes, isActive, version]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, description: "For example SUP-000012. Given by the API." }
+        name: { type: string }
+        contactPerson: { type: string }
+        phone: { type: string, description: "The stored form, 01XXXXXXXXX." }
+        address: { type: string }
+        notes: { type: string }
+        isActive: { type: boolean }
+        version:
+          { type: integer, minimum: 1, description: "The version an edit names in If-Match." }
+    SupplierName:
+      description: What the purchase form may know of a supplier.
+      type: object
+      additionalProperties: false
+      required: [id, name, phone, address]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+    SupplierOutline:
+      description: A saved supplier for a caller who holds catalog.manage but not cost.view.
+      type: object
+      additionalProperties: false
+      required: [id, name, phone, address, isActive, version]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        isActive: { type: boolean }
+        version: { type: integer, minimum: 1 }
+    SupplierSaved:
+      description: Supplier for a caller with cost.view, and SupplierOutline for any other.
+      oneOf:
+        - $ref: "#/components/schemas/Supplier"
+        - $ref: "#/components/schemas/SupplierOutline"
+    SupplierList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Supplier" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
+    SupplierLookup:
+      description: Active suppliers only.
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SupplierName" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
     CustomerInput:
       type: object
       description: All of name, phone and address are required on create. isActive may be changed by the Owner only.

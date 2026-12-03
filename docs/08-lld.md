@@ -515,6 +515,18 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **Used values.** `usedAttributeValues(tx)` gives the ROM, RAM, colour and region values of the active variants to the settings module for the lookups (FR-CAT-007; "Settings as built", Lookups).
 - **Not built yet:** the count of phones an edit renames (API-INV-20, with inventory).
 
+**Suppliers as built** (`modules/parties`; API-SUP-01 to 04, 08). The same shape as brands, with these additions.
+
+- **Create.** Inside `Idempotency.run`: take the next code with `nextCode(tx, 'supplier')` (a sequence, so a refused create leaves a gap in the codes, which FR-GEN-016 allows), insert the supplier (active, version 1), audit `supplier.create` with `after: {name, contactPerson, phone, address, notes}`. The service makes no check of its own for the mobile or the name: `suppliers_phone_uq` and `suppliers_name_uq` (on `lower(btrim(name))`) decide, also between two requests at the same moment. When both are taken the answer names one of them, whichever index PostgreSQL checks first.
+- **The mobile.** The contract's `mobileSchema` normalises and then checks it, so the service and the database only ever see the stored form. A supplier's own mobile typed another way is therefore no change.
+- **Edit.** As for a brand: read (`NOT_FOUND`), compare the version, work out the change, write nothing when there is none, otherwise the versioned `UPDATE` and the audit entry `supplier.update` with the changed fields only. The code is not a field of the body.
+- **Audit.** The reference is the supplier's code. The entries hold the values, as document 09 §8 lays down for master data.
+- **List.** `status` becomes a predicate on `is_active`, or none. `q` matches part of the name, the mobile or the address in any letter case; when the text is three or more digits once `normalizeMobile` has removed separators and the country code, the mobile is also matched against that form. Order: `lower(btrim(name))`, or the code by its length and then its text (so `SUP-1000000` comes after `SUP-999999`), then `id`.
+- **Lookup.** The same query with `is_active` fixed to true and four columns answered. It has its own contract schema, so `status` and `sort=code` are refused there like unknown keys.
+- **Views.** `GET` routes need `cost.view` and answer every field. Create and edit need `catalog.manage`; their answer is built by `savedViewFor(actor, record)`: every field for an Owner or a holder of `cost.view`, otherwise the lookup's fields with `isActive` and `version`.
+- **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `suppliers`.
+- **Not built yet:** the cards and tabs of the profile (document 07 §2.3); the CSV export; `Parties.resolveSupplier` for purchases (§2.1), with purchasing.
+
 **Files as built** (`modules/files`; API-SET-06, 07; ADR-0014; document 09 §5).
 
 - **Storage.** `StoragePort` (`put`, `get`, `delete`), provided under the token `STORAGE`. The S3 adapter uses the five `S3_*` settings with path-style addresses, two attempts and a ten-second limit on each request; it creates a missing bucket at the first write only when `NODE_ENV` is not `production`. Tests replace it with storage in memory.

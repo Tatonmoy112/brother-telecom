@@ -6,6 +6,7 @@ import { AuditModule } from "./modules/audit/audit.module.js";
 import { CatalogModule } from "./modules/catalog/catalog.module.js";
 import { FilesModule } from "./modules/files/files.module.js";
 import { IamModule } from "./modules/iam/iam.module.js";
+import { PartiesModule } from "./modules/parties/parties.module.js";
 import { SettingsModule } from "./modules/settings/settings.module.js";
 import { ClockModule } from "./platform/clock/clock.module.js";
 import type { Config } from "./platform/config/config.js";
@@ -39,6 +40,7 @@ export class AppModule {
         FilesModule,
         SettingsModule,
         CatalogModule,
+        PartiesModule,
       ],
       // The one exception filter, for every route of every module.
       providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],
