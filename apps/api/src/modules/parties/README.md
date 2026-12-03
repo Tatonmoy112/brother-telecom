@@ -13,8 +13,12 @@ Suppliers and customers; find-or-create used by purchasing and sales.
 | `repositories/` | `supplier.repository.ts`: pages and export batches of suppliers, one supplier, the insert, the versioned update   |
 
 Customers have the same three files: `customers.controller.ts` (list, one customer, create,
-edit and redact; API-CUS-01 to 04, 08), `customers.service.ts` and `customer.repository.ts`.
+edit, redact and the CSV export; API-CUS-01 to 04, 07, 08), `customers.service.ts` and
+`customer.repository.ts`.
 Restoring a redacted customer is an edit that gives the address again.
 `repositories/party-search.ts` is the search by name, mobile and address that both lists use.
 
-The customer CSV export is added with the next part of milestone M2.
+`services/described-filters.ts` is what the audit entry of either export keeps of its filters.
+
+The cards and tabs of the two profiles read purchases, sales and payments; they are built with
+those modules (milestones M3 and M4).

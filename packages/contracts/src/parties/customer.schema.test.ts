@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   customerCreateRequestSchema,
+  customerExportQuerySchema,
   customerListQuerySchema,
   customerRedactRequestSchema,
   customerSchema,
   customerUpdateRequestSchema,
 } from "./customer.schema.js";
 
-// Customers as they cross the API (document 07 §2.4, API-CUS-01 to 04, 08; SRS §9 field table,
+// Customers as they cross the API (document 07 §2.4, API-CUS-01 to 04, 07, 08; SRS §9 field table,
 // FR-CUS-001, 002; FR-GEN-007; TC-CUS-01, 03). The names, mobiles and emails here are invented.
 
 const ID = "01890f3e-7b1c-7cc3-98c4-dc0c0c07398f";
@@ -277,5 +278,28 @@ describe("customerRedactRequestSchema (API-CUS-08)", () => {
     ["a version in the body", { reason: "Asked", version: 1 }],
   ])("refuses %s", (_case, body) => {
     expect(customerRedactRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("customerExportQuerySchema (API-CUS-07)", () => {
+  it("takes nothing at all: every customer, by name", () => {
+    expect(customerExportQuerySchema.parse({})).toEqual({});
+  });
+
+  it("takes the search, the status and the sort of the list", () => {
+    expect(customerExportQuerySchema.parse({ q: " zq ", status: "active", sort: "-code" })).toEqual(
+      { q: "zq", status: "active", sort: { key: "code", descending: true } },
+    );
+  });
+
+  it.each([
+    ["a page: the file has every row", { page: "1" }],
+    ["a page size", { pageSize: "25" }],
+    ["a status that is none", { status: "redacted" }],
+    ["a sort by mobile", { sort: "phone" }],
+    ["a filter it does not know", { format: "xlsx" }],
+    ["a search of 101 characters", { q: "q".repeat(101) }],
+  ])("refuses %s", (_case, query) => {
+    expect(customerExportQuerySchema.safeParse(query).success).toBe(false);
   });
 });

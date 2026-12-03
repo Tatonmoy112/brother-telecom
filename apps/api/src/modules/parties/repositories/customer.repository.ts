@@ -1,5 +1,6 @@
-import type { CustomerListQuery } from "@bt/contracts";
+import type { CustomerExportQuery, CustomerListQuery } from "@bt/contracts";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import type { Tx } from "../../../platform/db/database.js";
 import { customers } from "../../../platform/db/schema/index.js";
@@ -42,33 +43,68 @@ const NAME_ORDER = sql`lower(btrim(${customers.name}))`;
 
 export type CustomerPage = { readonly rows: CustomerRecord[]; readonly total: number };
 
-/** One page of customers of the status asked for, and how many match in all. */
-export const listCustomers = async (tx: Tx, query: CustomerListQuery): Promise<CustomerPage> => {
+/** Which customers, and in which order. */
+type Selection = { readonly matching: SQL | undefined; readonly order: readonly SQL[] };
+
+/** Which rows of a selection: a page of the list, or a batch of an export. */
+type Slice = { readonly offset: number; readonly limit: number };
+
+/** The customers the list or its export asks for: the search, the status and the sort. */
+const selectionOf = (query: CustomerExportQuery): Selection => {
   const direction = query.sort?.descending === true ? desc : asc;
-  const matching = and(
-    query.status === undefined ? undefined : eq(customers.isActive, query.status === "active"),
-    matchingParty(customers, query.q),
-  );
-  const rows = await tx
+  return {
+    matching: and(
+      query.status === undefined ? undefined : eq(customers.isActive, query.status === "active"),
+      matchingParty(customers, query.q),
+    ),
+    // A code is `CUS-` and a number of six digits or more: the shorter code is the earlier one.
+    order:
+      query.sort?.key === "code"
+        ? [direction(sql`length(${customers.code})`), direction(customers.code)]
+        : [direction(NAME_ORDER)],
+  };
+};
+
+// Names repeat, so the ID ends every order: two customers never change places between two reads.
+const sliceOf = (tx: Tx, { matching, order }: Selection, slice: Slice): Promise<CustomerRecord[]> =>
+  tx
     .select(RECORD)
     .from(customers)
     .where(matching)
-    .orderBy(
-      // A code is `CUS-` and a number of six digits or more: the shorter code is the earlier one.
-      ...(query.sort?.key === "code"
-        ? [direction(sql`length(${customers.code})`), direction(customers.code)]
-        : [direction(NAME_ORDER)]),
-      // Names repeat, so the ID ends the order: two customers never change places between pages.
-      asc(customers.id),
-    )
-    .limit(query.pageSize)
-    .offset((query.page - 1) * query.pageSize);
+    .orderBy(...order, asc(customers.id))
+    .limit(slice.limit)
+    .offset(slice.offset);
+
+const countOf = async (tx: Tx, { matching }: Selection): Promise<number> => {
   const [count] = await tx
     .select({ total: sql<number>`count(*)::int` })
     .from(customers)
     .where(matching);
-  return { rows, total: count?.total ?? 0 };
+  return count?.total ?? 0;
 };
+
+/** One page of customers of the status asked for, and how many match in all. */
+export const listCustomers = async (tx: Tx, query: CustomerListQuery): Promise<CustomerPage> => {
+  const selection = selectionOf(query);
+  return {
+    rows: await sliceOf(tx, selection, {
+      offset: (query.page - 1) * query.pageSize,
+      limit: query.pageSize,
+    }),
+    total: await countOf(tx, selection),
+  };
+};
+
+/** How many customers an export of the list would hold. */
+export const countCustomers = (tx: Tx, query: CustomerExportQuery): Promise<number> =>
+  countOf(tx, selectionOf(query));
+
+/** One batch of the list for an export: the list's own filter and order, so the two agree. */
+export const findCustomers = (
+  tx: Tx,
+  query: CustomerExportQuery,
+  slice: Slice,
+): Promise<CustomerRecord[]> => sliceOf(tx, selectionOf(query), slice);
 
 export const findCustomer = async (tx: Tx, id: string): Promise<CustomerRecord | undefined> => {
   const [row] = await tx.select(RECORD).from(customers).where(eq(customers.id, id));

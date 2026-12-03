@@ -1,6 +1,7 @@
 import type {
   Customer,
   CustomerCreateRequest,
+  CustomerExportQuery,
   CustomerListQuery,
   CustomerListResponse,
   CustomerRedactRequest,
@@ -14,17 +15,23 @@ import type { Database, Tx } from "../../../platform/db/database.js";
 import { DATABASE, NEW_ID } from "../../../platform/db/db.module.js";
 import type { IdGenerator } from "../../../platform/db/id-generator.js";
 import { AppError } from "../../../platform/errors/app-error.js";
+import { CsvExporter } from "../../../platform/http/csv-export.js";
+import type { ExportSink } from "../../../platform/http/csv-export.js";
 import type { CommandResult } from "../../../platform/idempotency/idempotency.js";
 import { nextCode } from "../../../platform/numbering/numbering.js";
 import { AuditService } from "../../audit/services/audit.service.js";
 import {
+  countCustomers,
   findCustomer,
+  findCustomers,
   insertCustomer,
   listCustomers,
   redactCustomer,
   updateCustomer,
 } from "../repositories/customer.repository.js";
 import type { CustomerRecord } from "../repositories/customer.repository.js";
+
+import { describedFilters } from "./described-filters.js";
 
 /** Who is making a change. The role decides who may switch a customer off or on. */
 type Actor = { readonly id: string; readonly role: "owner" | "staff" };
@@ -57,6 +64,28 @@ type CustomerFields = {
 };
 
 const FIELDS = ["name", "phone", "email", "address", "notes", "isActive"] as const;
+
+/**
+ * The columns of the export: those of the list on the screen and no more (SRS FR-CUS-002;
+ * docs/09-security.md §3). The code, the email and the notes are not exported.
+ */
+const EXPORT_HEADER = ["Customer", "Mobile", "Address", "Status"];
+
+/** The status as the file says it. A redacted customer has no address, and this says why. */
+const statusOf = (record: CustomerRecord): string => {
+  if (record.redactedAt !== null) {
+    return "Redacted";
+  }
+  return record.isActive ? "Active" : "Inactive";
+};
+
+const toExportRow = (record: CustomerRecord): string[] => [
+  record.name,
+  // As stored, `01XXXXXXXXX` (SRS FR-RPT-003).
+  record.phone,
+  record.address,
+  statusOf(record),
+];
 
 /** A customer as the API answers it. */
 const toCustomer = (record: CustomerRecord): Customer => ({
@@ -132,11 +161,13 @@ const only = (
  */
 @Injectable()
 export class CustomersService {
+  // eslint-disable-next-line max-params -- NestJS injects each dependency as its own parameter.
   constructor(
     @Inject(DATABASE) private readonly database: Database,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(NEW_ID) private readonly newId: IdGenerator,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CsvExporter) private readonly exporter: CsvExporter,
   ) {}
 
   async list(query: CustomerListQuery): Promise<CustomerListResponse> {
@@ -152,6 +183,29 @@ export class CustomersService {
 
   find(id: string): Promise<Customer> {
     return this.database.snapshot(async (tx) => toCustomer(await this.record(tx, id)));
+  }
+
+  /**
+   * Writes every customer the list would show for this query to the sink as a CSV file, in the
+   * list's order, by the rules of every export (`CsvExporter`; API-CUS-07).
+   */
+  export(query: CustomerExportQuery, sink: ExportSink): Promise<void> {
+    return this.exporter.run(
+      {
+        fileName: `customers-${this.clock.today()}.csv`,
+        header: EXPORT_HEADER,
+        count: (tx) => countCustomers(tx, query),
+        rows: async (tx, slice) => (await findCustomers(tx, query, slice)).map(toExportRow),
+        record: (tx, rows) =>
+          this.audit.record(tx, {
+            action: "customer.export",
+            entityType: "customer",
+            reference: "",
+            after: { filters: describedFilters(query), rows },
+          }),
+      },
+      sink,
+    );
   }
 
   /** Writes a new customer, inside the transaction of the idempotent request. */

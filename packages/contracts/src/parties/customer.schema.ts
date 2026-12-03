@@ -6,7 +6,7 @@ import { mobileSchema } from "../primitives/formats.schema.js";
 import { idSchema } from "../primitives/id.schema.js";
 import { reasonSchema, trimmedText } from "../primitives/text.schema.js";
 
-// Customers (document 07 §2.4, API-CUS-01 to 04, 08; SRS §9 field table, FR-CUS-001 to 007).
+// Customers (document 07 §2.4, API-CUS-01 to 04, 07, 08; SRS §9 field table, FR-CUS-001 to 007).
 // Name, mobile and address are required (C-01). The mobile is brought to its stored form before
 // it is checked (FR-GEN-007), so the parsed value is what the database holds. The mobile is what
 // identifies a customer: names may repeat.
@@ -104,6 +104,17 @@ export const customerListQuerySchema = listQuerySchema({
 });
 
 export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
+
+/**
+ * The query of `GET /customers/export` (API-CUS-07): the list's search, status and sort, without
+ * pages, for the file has every matching customer.
+ */
+export const customerExportQuerySchema = customerListQuerySchema.omit({
+  page: true,
+  pageSize: true,
+});
+
+export type CustomerExportQuery = z.infer<typeof customerExportQuerySchema>;
 
 export const customerListResponseSchema = listResponseSchema(customerSchema, noSummarySchema);
 

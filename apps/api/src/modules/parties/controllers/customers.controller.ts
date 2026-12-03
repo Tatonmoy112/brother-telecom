@@ -1,5 +1,6 @@
 import {
   customerCreateRequestSchema,
+  customerExportQuerySchema,
   customerListQuerySchema,
   customerRedactRequestSchema,
   customerUpdateRequestSchema,
@@ -10,6 +11,9 @@ import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req, Res } fr
 import type { Request, Response } from "express";
 
 import { OwnerOnly, Requires, StepUp } from "../../../platform/access/route-access.decorators.js";
+import { csvSinkOf } from "../../../platform/http/csv-export.js";
+import { ExportLimit } from "../../../platform/http/export-limit.js";
+import { assertSameOriginFetch } from "../../../platform/http/same-origin-fetch.js";
 import { readIdempotentRequest } from "../../../platform/idempotency/idempotency-request.js";
 import type { Idempotency } from "../../../platform/idempotency/idempotency.js";
 import { IDEMPOTENCY } from "../../../platform/idempotency/idempotency.module.js";
@@ -21,10 +25,11 @@ import { CustomersService } from "../services/customers.service.js";
 const etagOf = (customer: { readonly version: number }): string => `"${String(customer.version)}"`;
 
 /**
- * Customers (API-CUS-01 to 04, 08). Everyone who sells sees every customer and may create and edit
+ * Customers (API-CUS-01 to 04, 07, 08). Everyone who sells sees every customer and may create and edit
  * one (SRS FR-CUS-001; docs/09-security.md §3). Switching a customer off or on and restoring a
  * redacted one are for an Owner: the service decides that, for it needs the customer's present
- * state. Redacting has a route of its own, which only an Owner reaches.
+ * state. Redacting has a route of its own, which only an Owner reaches, and so has the export,
+ * which selling does not open (SRS FR-CUS-002, C-29).
  */
 @Controller("customers")
 @Requires("sales.create")
@@ -37,6 +42,27 @@ export class CustomersController {
   @Get()
   list(@Query() query: unknown): Promise<CustomerListResponse> {
     return this.customers.list(customerListQuerySchema.parse(query));
+  }
+
+  /**
+   * The list as a CSV file. Its declaration replaces the controller's: the list is for everyone
+   * who sells, the file only for a holder of `cost.view`. Before this code runs, the guards have
+   * also asked for the password entered again in the last ten minutes and counted the export
+   * against the user's ten in ten minutes. Declared before `:id`, so that `export` is not read as
+   * a customer's ID.
+   */
+  @Get("export")
+  @Requires("cost.view")
+  @StepUp()
+  @ExportLimit()
+  async export(
+    @Query() query: unknown,
+    @Req() request: Request,
+    @Res() response: Response,
+  ): Promise<void> {
+    assertSameOriginFetch(request);
+    await this.customers.export(customerExportQuerySchema.parse(query), csvSinkOf(response));
+    response.end();
   }
 
   @Get(":id")

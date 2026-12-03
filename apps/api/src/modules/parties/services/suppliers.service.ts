@@ -35,6 +35,8 @@ import {
 } from "../repositories/supplier.repository.js";
 import type { SupplierRecord } from "../repositories/supplier.repository.js";
 
+import { describedFilters } from "./described-filters.js";
+
 /** Who is making a change, and what they may see of its answer. */
 type Actor = {
   readonly id: string;
@@ -74,16 +76,6 @@ const toExportRow = (record: SupplierRecord): string[] => [
   record.address,
   record.isActive ? "Active" : "Inactive",
 ];
-
-/** The filters of an export as its audit entry keeps them: only those that were given. */
-const describedFilters = (query: SupplierExportQuery): Record<string, string> => {
-  const sort =
-    query.sort === undefined ? undefined : `${query.sort.descending ? "-" : ""}${query.sort.key}`;
-  const given = { q: query.q === "" ? undefined : query.q, status: query.status, sort };
-  return Object.fromEntries(
-    Object.entries(given).filter((pair): pair is [string, string] => pair[1] !== undefined),
-  );
-};
 
 const toSupplier = (record: SupplierRecord): Supplier => ({ ...record });
 

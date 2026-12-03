@@ -941,7 +941,7 @@ paths:
   "/customers/export":
     get:
       operationId: api_cus_07
-      summary: "CSV"
+      summary: "CSV of the list with the same q, status and sort and no paging: the columns Customer, Mobile, Address, Status. At most 10 exports in 10 minutes for each user (429); more than 100,000 rows answers 422 EXPORT_TOO_LARGE"
       tags: ["Customers"]
       x-api-id: API-CUS-07
       x-permission: "cost.view"

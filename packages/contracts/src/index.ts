@@ -180,6 +180,8 @@ export {
   type Customer,
   type CustomerCreateRequest,
   customerCreateRequestSchema,
+  type CustomerExportQuery,
+  customerExportQuerySchema,
   type CustomerListQuery,
   customerListQuerySchema,
   type CustomerListResponse,
