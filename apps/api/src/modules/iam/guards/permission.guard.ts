@@ -32,6 +32,12 @@ const isAllowed = (access: RouteAccess, user: RequestUser): boolean => {
     case "permission": {
       return user.role === "owner" || user.permissions.includes(access.permission);
     }
+    case "any_permission": {
+      return (
+        user.role === "owner" ||
+        access.permissions.some((permission) => user.permissions.includes(permission))
+      );
+    }
   }
 };
 

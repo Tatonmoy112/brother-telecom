@@ -332,7 +332,7 @@ The browser is treated as untrusted. Hiding a menu item is a convenience; the la
 | Layer | What it does | Where |
 |---|---|---|
 | 1. Session guard | Global. Rejects any request without a valid session (401). Only sign-in and the liveness check are exempt | `iam` module |
-| 2. Permission guard | Every controller method declares the permission or role it needs with a decorator. A method with no declaration is denied by default and fails a start-up check (built: document 08 §6.3) | `iam` module, all controllers |
+| 2. Permission guard | Every controller method declares the permission or role it needs with a decorator (`@RequiresAny(…)` for the one route two permissions share, the image upload; the service then asks for the one that fits the purpose). A method with no declaration is denied by default and fails a start-up check (built: document 08 §6.3) | `iam` module, all controllers |
 | 3. Step-up guard | Methods marked ⚿ require a recent step-up | `iam` module |
 | 4. Query scoping | Repositories take the current user as a required argument and add `sold_by = :me`, `created_by = :me` and status restrictions in SQL. There is no "fetch then filter" | `sales`, `purchasing`, `inventory`, `parties` |
 | 5. Response shaping | Each resource has one response schema per permission view (for example `DeviceOwnerView`, `DeviceStaffView`). Restricted columns are not selected from the database at all | all modules, schemas in `packages/contracts` |
@@ -436,7 +436,7 @@ flowchart LR
 | HTML | React escapes output. `dangerouslySetInnerHTML` is banned by a lint rule. Warranty and terms text are plain text |
 | CSV and Excel output | Cells beginning with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'`, and quotes are doubled. Applied on the server |
 | PDF | The invoice PDF is drawn from the invoice JSON as text, never from HTML |
-| Image uploads (SEC-26) | Logo and product images only. PNG, JPEG or WebP, 2 MB maximum, at most 4,096 × 4,096 pixels, single frame. Type is detected from content. Every image is decoded and re-encoded on the server, stored under a content-hash name, and served with a fixed content type and `nosniff`. SVG is not accepted |
+| Image uploads (SEC-26) | Logo and product images only. PNG, JPEG or WebP, 2 MB maximum, at most 4,096 × 4,096 pixels, single frame. Type is detected from content. Every image is decoded and re-encoded on the server, stored under a content-hash name, and served with a fixed content type and `nosniff`. SVG is not accepted. Built (document 08 §5, "Files as built"): a logo is also scaled down to at most 1,024 pixels on a side, and the name of the uploaded file is used nowhere |
 | Import files (SEC-03, SEC-26) | CSV or XLSX, 5 MB, 5,000 rows, 20 columns, 1,000 characters per cell, 50 MB decompressed, first sheet only, external entities and document type definitions disabled. Stored with purpose `import_source`, readable by Owners only, deleted 30 days after a successful import. The uploaded file name is recorded for display but never used in a path or a response header; downloads use a generated name |
 | Errors | Problem responses carry a stable code and a user-facing message. Stack traces, SQL and internal IDs of other users' records are never returned |
 

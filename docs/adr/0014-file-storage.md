@@ -57,3 +57,11 @@ Neither survives production: base64 in rows bloats `sales` and every query that 
 ## Amendment, 2026-11-30: file purposes
 
 The `files` table carries a `purpose`. Logo and product images are readable by any signed-in user and may be cached privately as immutable. Import source files and error reports are readable only by an Owner after step-up, are never cached, are downloaded as attachments with generated names, and are deleted 30 days after the import. This closes SEC-03, where any signed-in user could have fetched an import file by its ID. Images are limited to 4,096 pixels on a side and a single frame.
+
+## Amendment, 2026-12-03: as built
+
+- The storage port has `put`, `get` and `delete`. `signedUrl` is not built: every file is served through the API, so nothing needs a signed address.
+- An image is unique for each purpose and content hash (`files_image_sha_uq`), not by hash alone: the same picture may be a logo and a product image.
+- "A sensible maximum dimension" for a logo is 1,024 pixels on its longer side. An image keeps its format.
+- The local development double is the S3 mock container; the tests use storage in memory and test the S3 adapter against the mock. There is no filesystem adapter.
+- The job that removes unreferenced files is not built yet.

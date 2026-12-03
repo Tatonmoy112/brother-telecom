@@ -4,7 +4,8 @@ import type { Permission } from "@bt/contracts";
 import { SetMetadata } from "@nestjs/common";
 
 // How a route says who may use it (docs/09-security.md §3.5, layer 2). Every route carries exactly
-// one declaration: `@Public()`, `@SignedIn()`, `@Requires(permission)` or `@OwnerOnly()`. A route
+// one declaration: `@Public()`, `@SignedIn()`, `@Requires(permission)`, `@RequiresAny(...)` or
+// `@OwnerOnly()`. A route
 // with none, or with two, stops the application from starting, so forgetting one closes a route
 // and never opens it.
 
@@ -13,6 +14,7 @@ export type RouteAccess =
   | { readonly kind: "public" }
   | { readonly kind: "signed_in" }
   | { readonly kind: "permission"; readonly permission: Permission }
+  | { readonly kind: "any_permission"; readonly permissions: readonly Permission[] }
   | { readonly kind: "owner" };
 
 const ACCESS = "bt:access";
@@ -45,6 +47,14 @@ export const SignedIn = (): RouteDecorator => declare({ kind: "signed_in" });
 /** The route needs this permission. An Owner holds every permission. */
 export const Requires = (permission: Permission): RouteDecorator =>
   declare({ kind: "permission", permission });
+
+/**
+ * The route is open to a user who holds any one of these permissions; what each of them may do
+ * there is the service's business. For the one route two kinds of user share: the image upload,
+ * which is for `settings.manage` (a logo) or `catalog.manage` (a product image).
+ */
+export const RequiresAny = (...permissions: readonly Permission[]): RouteDecorator =>
+  declare({ kind: "any_permission", permissions });
 
 /** Only an Owner may use the route, whatever permissions a staff account holds (SEC-12). */
 export const OwnerOnly = (): RouteDecorator => declare({ kind: "owner" });

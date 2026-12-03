@@ -69,10 +69,17 @@ describe("businessSettingsUpdateSchema (API-SET-02)", () => {
     ["an address of 251 characters", { address: "a".repeat(251) }],
     ["a currency", { name: "Shop", currency: "USD" }],
     ["a time zone", { name: "Shop", timezone: "UTC" }],
-    ["a logo, which comes with uploads", { logoFileId: null }],
+    ["a logo that is no ID", { logoFileId: "logo.png" }],
     ["payment methods (C-23)", { name: "Shop", paymentMethods: ["cash", "bank"] }],
   ])("refuses a body with %s", (_name, body) => {
     expect(businessSettingsUpdateSchema.safeParse(body).success).toBe(false);
+  });
+
+  it("accepts the ID of a logo, and null to remove it", () => {
+    const id = "0190a1b2-0000-7000-8000-000000000001";
+
+    expect(businessSettingsUpdateSchema.parse({ logoFileId: id })).toEqual({ logoFileId: id });
+    expect(businessSettingsUpdateSchema.parse({ logoFileId: null })).toEqual({ logoFileId: null });
   });
 
   it("accepts the longest values", () => {

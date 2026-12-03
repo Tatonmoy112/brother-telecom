@@ -280,6 +280,17 @@ components:
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }
+    UploadedFile:
+      description: A stored image, as it was re-encoded.
+      type: object
+      additionalProperties: false
+      required: [fileId, mime, bytes, width, height]
+      properties:
+        fileId: { type: string, format: uuid }
+        mime: { type: string, enum: [image/png, image/jpeg, image/webp] }
+        bytes: { type: integer, minimum: 1 }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
     SuggestionLists:
       description: The four suggestion lists, each in the order it is shown.
       type: object
@@ -337,13 +348,17 @@ components:
         suggestions: { $ref: "#/components/schemas/SuggestionLists" }
         today: { type: string, format: date, description: Today in the shop's time zone. }
     BusinessSettingsUpdate:
-      description: Only the fields to change, and at least one. The logo is added with file upload.
+      description: Only the fields to change, and at least one.
       type: object
       additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         phone: { type: string, maxLength: 30 }
         address: { type: string, maxLength: 250 }
+        logoFileId:
+          type: [string, "null"]
+          format: uuid
+          description: The ID of an uploaded logo (API-SET-06), or null to remove the logo.
     InvoicingSettingsUpdate:
       description: Only the fields to change, and at least one.
       type: object

@@ -17,6 +17,7 @@ import type { IdGenerator } from "../../../platform/db/id-generator.js";
 import { AppError } from "../../../platform/errors/app-error.js";
 import { changeInvoiceCounter, readInvoiceCounter } from "../../../platform/numbering/numbering.js";
 import { AuditService } from "../../audit/services/audit.service.js";
+import { FilesService } from "../../files/services/files.service.js";
 import {
   findSettings,
   replaceSuggestions,
@@ -77,11 +78,13 @@ const toResponse = (
  */
 @Injectable()
 export class SettingsService {
+  // eslint-disable-next-line max-params -- NestJS injects by constructor parameter, one for each thing the settings need
   constructor(
     @Inject(DATABASE) private readonly database: Database,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(NEW_ID) private readonly newId: IdGenerator,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(FilesService) private readonly files: FilesService,
   ) {}
 
   read(): Promise<SettingsResponse> {
@@ -100,11 +103,12 @@ export class SettingsService {
 
   updateBusiness(edit: Edit<BusinessSettingsUpdate>): Promise<SettingsResponse> {
     return this.change(edit, async (step) => {
-      const { name, phone, address } = step.current.business;
-      const change = changeOf({ name, phone, address }, edit.body);
+      const { name, phone, address, logoFileId } = step.current.business;
+      const change = changeOf({ name, phone, address, logoFileId }, edit.body);
       if (isUnchanged(change)) {
         return false;
       }
+      await this.assertIsLogo(step.tx, change.after.logoFileId);
       await this.save(step, edit, change.after);
       await this.record(step.tx, "settings.business", change);
       return true;
@@ -189,6 +193,16 @@ export class SettingsService {
       }
       return (await work({ tx, current, now })) ? this.readIn(tx) : current;
     });
+  }
+
+  /** A logo is an uploaded image with the purpose `logo`; the files module knows. */
+  private async assertIsLogo(tx: Tx, fileId: string | null | undefined): Promise<void> {
+    if (fileId === undefined || fileId === null) {
+      return;
+    }
+    if (!(await this.files.isImage(tx, fileId, "logo"))) {
+      throw new AppError("VALIDATION_FAILED", [{ path: "logoFileId", code: "VALIDATION_FAILED" }]);
+    }
   }
 
   private async readIn(tx: Tx): Promise<SettingsResponse> {

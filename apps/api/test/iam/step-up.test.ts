@@ -1,4 +1,5 @@
 import { Controller, HttpCode, Inject, Post, Req, Res } from "@nestjs/common";
+import { hash } from "@node-rs/argon2";
 import type { Request, Response } from "express";
 import { describe, expect, it } from "vitest";
 
@@ -391,6 +392,11 @@ describe("a wrong password at re-entry (FR-AUTH-025, TC-AUTH-29)", () => {
     });
     const user = await createUser({ passwordHash: await realHasher.hash(PASSWORD) });
     const cookie = cookieOf(await signIn(real, { login: user.login, password: PASSWORD }));
+    // A hash that takes about a second to check, put in place after the sign-in. However busy
+    // the machine is, the thirty requests then meet while the first two are still being checked;
+    // with an ordinary hash they could trickle in one by one and never fill the queue.
+    const slowHash = await hash(PASSWORD, { memoryCost: 19_456, timeCost: 40, parallelism: 1 });
+    await database.query("update users set password_hash = $1 where id = $2", [slowHash, user.id]);
 
     const responses = await Promise.all(
       Array.from({ length: 30 }, () =>

@@ -1,5 +1,10 @@
+import { randomBytes } from "node:crypto";
+
+import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { STORAGE } from "../../src/modules/files/files.tokens.js";
+import { createMemoryStorage } from "../../src/modules/files/services/memory-storage.js";
 import { PASSWORD_HASHER } from "../../src/modules/iam/iam.tokens.js";
 import { CLOCK } from "../../src/platform/clock/clock.module.js";
 import type { Database } from "../../src/platform/db/database.js";
@@ -38,6 +43,7 @@ const server = await startApp({
   overrides: [
     [CLOCK, clock],
     [PASSWORD_HASHER, fakeHasher()],
+    [STORAGE, createMemoryStorage()],
   ],
 });
 const SETTINGS = "/api/v1/settings";
@@ -303,7 +309,7 @@ describe("PATCH /settings/business (API-SET-02)", () => {
     ["a currency", { name: "Shop", currency: "USD" }],
     ["a time zone", { timezone: "UTC" }],
     ["payment methods (TC-SET-03)", { name: "Shop", paymentMethods: ["cash", "bank"] }],
-    ["a logo", { logoFileId: null }],
+    ["a logo that is no ID", { logoFileId: "logo.png" }],
   ])("refuses a body with %s, and changes nothing", async (_name, body) => {
     const { cookie } = await owner();
     const before = await read(cookie);
@@ -656,6 +662,103 @@ describe("PATCH /settings/inventory (API-SET-04, TC-SET-04)", () => {
     expect((response.body as Settings).version).toBe(before.version);
     expect((await auditOf("settings.inventory")).length).toBe(audits);
     expect(await read(cookie)).toEqual(before);
+  });
+});
+
+describe("PATCH /settings/business: the logo (TC-SET-01)", () => {
+  /** Uploads a picture nobody else has, and gives the new file's ID. */
+  const uploadImage = async (cookie: string, purpose = "logo"): Promise<string> => {
+    const bytes = await sharp(randomBytes(16 * 16 * 3), {
+      raw: { width: 16, height: 16, channels: 3 },
+    })
+      .png()
+      .toBuffer();
+    const response = await server
+      .http()
+      .post("/api/v1/files")
+      .set("Cookie", cookie)
+      .field("purpose", purpose)
+      .attach("file", bytes, "logo.png");
+    expect(response.status).toBe(201);
+    return (response.body as { fileId: string }).fileId;
+  };
+
+  it("sets a logo, shows it with the settings, and removes it with null", async () => {
+    const { cookie } = await owner();
+    const logo = await uploadImage(cookie);
+
+    const set = await save(cookie, "business", { logoFileId: logo });
+    const shown = await read(cookie);
+    const removed = await save(cookie, "business", { logoFileId: null });
+
+    expect(set.status).toBe(200);
+    expect(shown.business["logoFileId"]).toBe(logo);
+    expect(removed.body).toMatchObject({ business: { logoFileId: null } });
+  });
+
+  it("refuses an ID that is not an uploaded logo, on its field, and changes nothing", async () => {
+    const { cookie } = await owner();
+    const productImage = await uploadImage(cookie, "product_image");
+    const importFile = newId();
+    await insertRow(
+      "files",
+      {
+        id: importFile,
+        sha256: randomBytes(32),
+        purpose: "import_source",
+        mime: "text/csv",
+        bytes: 10,
+        storage_key: `imports/${importFile}.csv`,
+      },
+      pool,
+    );
+    const before = await read(cookie);
+
+    for (const id of [productImage, importFile, newId()]) {
+      const response = await patch(cookie, "business", before.version, { logoFileId: id });
+
+      expect(response.status, id).toBe(422);
+      expect((response.body as { errors: { path: string }[] }).errors.map((e) => e.path)).toEqual([
+        "logoFileId",
+      ]);
+    }
+    expect(await read(cookie)).toEqual(before);
+  });
+
+  it("audits the old and the new logo, and writes nothing when it is set again", async () => {
+    const { id, cookie } = await owner();
+    const first = await uploadImage(cookie);
+    const second = await uploadImage(cookie);
+    await save(cookie, "business", { logoFileId: first });
+
+    await save(cookie, "business", { logoFileId: second });
+    const before = await read(cookie);
+    const again = await patch(cookie, "business", before.version, { logoFileId: second });
+
+    expect((await auditOf("settings.business")).at(-1)).toEqual({
+      actor_id: id,
+      action: "settings.business",
+      entity_type: "settings",
+      before: { logoFileId: first },
+      after: { logoFileId: second },
+    });
+    expect((again.body as Settings).version).toBe(before.version);
+  });
+
+  it("leaves a replaced logo readable: an old invoice keeps the logo it was issued with", async () => {
+    const { cookie } = await owner();
+    const old = await uploadImage(cookie);
+    await save(cookie, "business", { logoFileId: old });
+    await save(cookie, "business", { logoFileId: await uploadImage(cookie) });
+
+    const response = await server
+      .http()
+      .get(`/api/v1/files/${old}`)
+      .set("Cookie", cookie)
+      .set("Sec-Fetch-Site", "same-origin");
+
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toBe("image/png");
   });
 });
 

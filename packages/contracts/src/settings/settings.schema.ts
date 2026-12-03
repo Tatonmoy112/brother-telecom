@@ -91,6 +91,8 @@ export const businessSettingsUpdateSchema = z
     name: trimmedText(1, BUSINESS_NAME_MAX).optional(),
     phone: trimmedText(0, PHONE_MAX).optional(),
     address: trimmedText(0, ADDRESS_MAX).optional(),
+    /** The ID of an uploaded logo (API-SET-06), or null to remove the logo. */
+    logoFileId: idSchema.nullable().optional(),
   })
   .refine(hasAnyField, NOTHING_TO_CHANGE);
 

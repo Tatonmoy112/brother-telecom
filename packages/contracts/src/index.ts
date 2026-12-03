@@ -113,3 +113,13 @@ export {
   SUGGESTION_LISTS,
   type SuggestionList,
 } from "./settings/settings.schema.js";
+
+export {
+  IMAGE_MIME_TYPES,
+  IMAGE_PURPOSES,
+  type ImageMimeType,
+  type ImagePurpose,
+  uploadFileFieldsSchema,
+  type UploadFileResponse,
+  uploadFileResponseSchema,
+} from "./files/files.schema.js";

@@ -3,6 +3,7 @@ import type { DynamicModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 
 import { AuditModule } from "./modules/audit/audit.module.js";
+import { FilesModule } from "./modules/files/files.module.js";
 import { IamModule } from "./modules/iam/iam.module.js";
 import { SettingsModule } from "./modules/settings/settings.module.js";
 import { ClockModule } from "./platform/clock/clock.module.js";
@@ -32,6 +33,7 @@ export class AppModule {
         IdempotencyModule,
         AuditModule,
         IamModule,
+        FilesModule,
         SettingsModule,
       ],
       // The one exception filter, for every route of every module.

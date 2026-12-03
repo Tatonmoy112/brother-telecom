@@ -67,6 +67,7 @@ export type SettingsColumns = Partial<{
   name: string;
   phone: string;
   address: string;
+  logoFileId: string | null;
   warrantyText: string;
   termsText: string;
   staffPriceLimitPercent: number;

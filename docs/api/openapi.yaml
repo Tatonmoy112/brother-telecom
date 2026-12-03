@@ -444,7 +444,7 @@ paths:
   "/settings/business":
     patch:
       operationId: api_set_02
-      summary: "Name, phone, address, with If-Match. Returns all settings. logoFileId is added with file upload (API-SET-06)"
+      summary: "Name, phone, address, logo file, with If-Match. logoFileId is the ID of an uploaded logo (API-SET-06) or null to remove it. Returns all settings"
       tags: ["Settings and files"]
       x-api-id: API-SET-02
       x-permission: "settings.manage"
@@ -532,7 +532,7 @@ paths:
   "/files":
     post:
       operationId: api_set_06
-      summary: "Upload an image (multipart); returns fileId"
+      summary: "Upload an image (multipart): the part file and the field purpose (logo or product_image). Returns 201 with fileId, mime, bytes, width, height. Over 2 MB answers 413; anything that is not a PNG, JPEG or WebP of at most 4,096 pixels a side and one frame answers 422 on file. A logo needs settings.manage, a product image catalog.manage"
       tags: ["Settings and files"]
       x-api-id: API-SET-06
       x-permission: "settings.manage or catalog.manage"
@@ -551,7 +551,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/UploadedFile" }
         default:
           $ref: "#/components/responses/Problem"
   "/files/{id}":
@@ -562,7 +562,7 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: api_set_07
-      summary: "Serve a file. Logo and product images: any signed-in user. Import source files and error reports: Owner only, as an attachment with a generated name"
+      summary: "Serve a file. Logo and product images: any signed-in user, with the download check (Sec-Fetch-Site: same-origin), the stored content type and a long private cache header. Import source files and error reports: Owner only, as an attachment with a generated name; until the imports module exists they answer 404"
       tags: ["Settings and files"]
       x-api-id: API-SET-07
       x-permission: "any (images); owner (import files)"
@@ -2665,6 +2665,17 @@ components:
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }
+    UploadedFile:
+      description: A stored image, as it was re-encoded.
+      type: object
+      additionalProperties: false
+      required: [fileId, mime, bytes, width, height]
+      properties:
+        fileId: { type: string, format: uuid }
+        mime: { type: string, enum: [image/png, image/jpeg, image/webp] }
+        bytes: { type: integer, minimum: 1 }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
     SuggestionLists:
       description: The four suggestion lists, each in the order it is shown.
       type: object
@@ -2722,13 +2733,17 @@ components:
         suggestions: { $ref: "#/components/schemas/SuggestionLists" }
         today: { type: string, format: date, description: Today in the shop's time zone. }
     BusinessSettingsUpdate:
-      description: Only the fields to change, and at least one. The logo is added with file upload.
+      description: Only the fields to change, and at least one.
       type: object
       additionalProperties: false
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         phone: { type: string, maxLength: 30 }
         address: { type: string, maxLength: 250 }
+        logoFileId:
+          type: [string, "null"]
+          format: uuid
+          description: The ID of an uploaded logo (API-SET-06), or null to remove the logo.
     InvoicingSettingsUpdate:
       description: Only the fields to change, and at least one.
       type: object

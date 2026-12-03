@@ -8,6 +8,7 @@ import {
   OwnerOnly,
   Public,
   Requires,
+  RequiresAny,
   SignedIn,
   StepUp,
 } from "./route-access.decorators.js";
@@ -111,5 +112,30 @@ describe("the step-up marking", () => {
     expect(needsStepUp(method("sensitive"), Sample)).toBe(true);
     expect(needsStepUp(method("managers"), Sample)).toBe(false);
     expect(of(Sample, "sensitive")).toEqual([{ kind: "permission", permission: "sales.refund" }]);
+  });
+});
+
+describe("@RequiresAny", () => {
+  class Uploads {
+    @RequiresAny("settings.manage", "catalog.manage")
+    upload(): string {
+      return "upload";
+    }
+
+    @RequiresAny("settings.manage", "catalog.manage")
+    @SignedIn()
+    twice(): string {
+      return "twice";
+    }
+  }
+
+  it("declares a route for a user who holds any one of the permissions", () => {
+    expect(of(Uploads, "upload")).toEqual([
+      { kind: "any_permission", permissions: ["settings.manage", "catalog.manage"] },
+    ]);
+  });
+
+  it("counts as one declaration: a second one beside it is still found", () => {
+    expect(of(Uploads, "twice")).toHaveLength(2);
   });
 });
