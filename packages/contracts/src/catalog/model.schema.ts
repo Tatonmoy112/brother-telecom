@@ -5,6 +5,8 @@ import { listResponseSchema, noSummarySchema } from "../lists/list-response.sche
 import { idSchema } from "../primitives/id.schema.js";
 import { trimmedText } from "../primitives/text.schema.js";
 
+import { variantRowSchema } from "./variant.schema.js";
+
 // Product models (document 07 §2.5, API-CAT-04 to 07; SRS FR-CAT-002, 004).
 
 /** A model's name: 1 to 80 characters, one model within its brand. */
@@ -56,6 +58,14 @@ export const modelSchema = z.strictObject({
 });
 
 export type Model = z.infer<typeof modelSchema>;
+
+/** The answer of `GET /models/{id}` (API-CAT-06): the model with its variant table. */
+export const modelDetailSchema = modelSchema.extend({
+  /** Every variant of the model, active or not, in the order of its attributes. */
+  variants: z.array(variantRowSchema),
+});
+
+export type ModelDetail = z.infer<typeof modelDetailSchema>;
 
 /**
  * The query of `GET /models` (API-CAT-04). `q` searches the model's name and its brand's name;

@@ -151,11 +151,11 @@ stateDiagram-v2
 |---|---|
 | FR-CAT-001 | Create and edit brands (`BRAND_EXISTS`) |
 | FR-CAT-002 | Create and edit models (`MODEL_EXISTS`). A model is created under, or moved to, an active brand only; a model whose brand has been switched off can still be edited and keeps that brand |
-| FR-CAT-003 | Create and edit variants. The combination model + ROM + RAM + colour + region must be unique (`VARIANT_EXISTS`) |
+| FR-CAT-003 | Create and edit variants. The combination model + ROM + RAM + colour + region must be unique (`VARIANT_EXISTS`), whatever the letter case; a variant without a region and one with a region are two variants. A model code, when given, belongs to one variant (`VARIANT_CODE_EXISTS`). A variant is created under an active model, and can be moved only to an active model |
 | FR-CAT-004 | Products screen: tabs Product models (card grid: image, status, brand, variant count, available count), Brands, Variants; search; brand filter; "Show inactive" |
 | FR-CAT-005 | Model detail: Available units; Available stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ C-18** (the demo counted devices currently Sold); variant table |
 | FR-CAT-006 | An inactive brand, model or variant cannot be used on a new purchase. Existing stock of an inactive variant can still be sold |
-| FR-CAT-008 | Changing the ROM, RAM, colour or region of a variant that already has phones renames every one of them, sold or not, in lists and future reports (printed invoices keep what they showed). The edit therefore needs step-up, and the dialog states how many unsold and sold phones it affects. To move one wrongly recorded phone to another variant, use the correction of §8.3 instead |
+| FR-CAT-008 | Changing the ROM, RAM, colour or region of a variant that already has phones, or moving the variant to another model, renames every one of them, sold or not, in lists and future reports (printed invoices keep what they showed). The edit therefore needs step-up, and the dialog states how many unsold and sold phones it affects. To move one wrongly recorded phone to another variant, use the correction of §8.3 instead |
 | FR-CAT-007 | Suggestion lists for ROM, RAM, colour and region come from settings plus values already used on variants. Typing a value not on the list is allowed |
 
 ## 7. Purchases (`PUR`)

@@ -802,6 +802,7 @@ describe("GET /models/{id} (API-CAT-06)", () => {
       isActive: true,
       version: 4,
       variantCount: 0,
+      variants: [],
     });
   });
 

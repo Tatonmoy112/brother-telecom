@@ -149,6 +149,8 @@ export {
 export {
   type Model,
   type ModelCreateRequest,
+  type ModelDetail,
+  modelDetailSchema,
   modelCreateRequestSchema,
   type ModelListQuery,
   modelListQuerySchema,
@@ -158,6 +160,21 @@ export {
   type ModelUpdateRequest,
   modelUpdateRequestSchema,
 } from "./catalog/model.schema.js";
+
+export {
+  type Variant,
+  type VariantCreateRequest,
+  variantCreateRequestSchema,
+  type VariantListQuery,
+  variantListQuerySchema,
+  type VariantListResponse,
+  variantListResponseSchema,
+  type VariantRow,
+  variantRowSchema,
+  variantSchema,
+  type VariantUpdateRequest,
+  variantUpdateRequestSchema,
+} from "./catalog/variant.schema.js";
 
 export { cspReportRequestSchema, type CspViolation } from "./security/csp-report.schema.js";
 

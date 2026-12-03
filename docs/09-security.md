@@ -129,7 +129,7 @@ Some actions need the password again even inside a valid session, because a sess
 |---|---|
 | How | `POST /auth/step-up` with the current password sets `sessions.stepped_up_at` |
 | Valid for | 10 minutes |
-| Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return, void of a purchase or supplier return, device correction, target-price change, editing a variant that has phones; outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import and the undoing of one; customer redaction; ending other sessions; regenerating backup codes |
+| Required for | Customer return, exchange, sale cancellation, void of a return; stock action, supplier return, void of a purchase or supplier return, device correction, target-price change, changing the model, ROM, RAM, colour or region of a variant (asked whether or not it has phones: the catalog does not count them); outage sale; user create, edit, password or authenticator reset; any settings change; every export; every import and the undoing of one; customer redaction; ending other sessions; regenerating backup codes |
 | A wrong password | `422` on the password field; counted in the session. The fifth ends the session, and the user signs in again (§2.5, last row) |
 | When missing | `403 STEP_UP_REQUIRED`; the web app asks for the password and repeats the request with the same idempotency key |
 | Not required for | Sales, purchases, customer edits, reading anything |

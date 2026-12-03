@@ -1,6 +1,7 @@
 import type {
   Model,
   ModelCreateRequest,
+  ModelDetail,
   ModelListQuery,
   ModelListResponse,
   ModelUpdateRequest,
@@ -23,6 +24,9 @@ import {
   listModels,
   updateModel,
 } from "../repositories/model.repository.js";
+import { listVariantsOfModel } from "../repositories/variant.repository.js";
+
+import { toVariantRow } from "./variants.service.js";
 
 /** Who is making a change. */
 type Actor = { readonly id: string };
@@ -76,8 +80,12 @@ export class ModelsService {
     };
   }
 
-  find(id: string): Promise<Model> {
-    return this.database.snapshot((tx) => this.view(tx, id));
+  /** One model with its variant table: every variant, active or not. */
+  find(id: string): Promise<ModelDetail> {
+    return this.database.snapshot(async (tx) => ({
+      ...(await this.view(tx, id)),
+      variants: (await listVariantsOfModel(tx, id)).map(toVariantRow),
+    }));
   }
 
   /** Writes a new model, inside the transaction of the idempotent request. */

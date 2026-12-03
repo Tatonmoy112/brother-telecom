@@ -4,7 +4,7 @@ import {
   modelListQuerySchema,
   modelUpdateRequestSchema,
 } from "@bt/contracts";
-import type { Model, ModelListResponse } from "@bt/contracts";
+import type { Model, ModelDetail, ModelListResponse } from "@bt/contracts";
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 
@@ -41,7 +41,7 @@ export class ModelsController {
   async read(
     @Param("id") id: unknown,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<Model> {
+  ): Promise<ModelDetail> {
     const model = await this.models.find(idSchema.parse(id));
     response.setHeader("ETag", etagOf(model));
     return model;

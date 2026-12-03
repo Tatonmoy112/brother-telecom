@@ -609,17 +609,119 @@ components:
         pageSize: { type: integer, minimum: 1 }
         total: { type: integer, minimum: 0 }
         summary: { type: object, additionalProperties: false }
-    VariantInput:
+    ModelDetail:
+      description: A model with its variant table.
+      allOf:
+        - $ref: "#/components/schemas/Model"
+        - type: object
+          required: [variants]
+          properties:
+            variants:
+              description: Every variant of the model, active or not, ordered by ROM, RAM, colour and region.
+              type: array
+              items: { $ref: "#/components/schemas/VariantRow" }
+    VariantCreate:
+      description: A new variant. It is active.
       type: object
+      additionalProperties: false
+      required: [modelId, storage, ram, color]
       properties:
-        modelId: { type: string, format: uuid }
-        storage: { type: string, maxLength: 20 }
-        ram: { type: string, maxLength: 20 }
-        color: { type: string, maxLength: 30 }
+        modelId: { type: string, format: uuid, description: "An active model." }
+        storage: { type: string, minLength: 1, maxLength: 20, description: "ROM." }
+        ram: { type: string, minLength: 1, maxLength: 20 }
+        color: { type: string, minLength: 1, maxLength: 30 }
+        region: { type: string, maxLength: 30, default: "" }
+        code:
+          type: [string, "null"]
+          maxLength: 40
+          default: null
+          description: An empty code is stored as none.
+        suggestedPriceMinor: { $ref: "#/components/schemas/Money" }
+    VariantUpdate:
+      description: >-
+        Only the fields to change, and at least one. A change of modelId, storage, ram, color or
+        region needs step-up (STEP_UP_REQUIRED).
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        modelId: { type: string, format: uuid, description: "An active model, or the present one." }
+        storage: { type: string, minLength: 1, maxLength: 20 }
+        ram: { type: string, minLength: 1, maxLength: 20 }
+        color: { type: string, minLength: 1, maxLength: 30 }
         region: { type: string, maxLength: 30 }
         code: { type: [string, "null"], maxLength: 40 }
         suggestedPriceMinor: { $ref: "#/components/schemas/Money" }
         isActive: { type: boolean }
+    VariantRow:
+      description: A variant as a row of its model's variant table.
+      type: object
+      additionalProperties: false
+      required: [id, storage, ram, color, region, code, suggestedPriceMinor, isActive, version]
+      properties:
+        id: { type: string, format: uuid }
+        storage: { type: string, description: "ROM." }
+        ram: { type: string }
+        color: { type: string }
+        region: { type: string, description: "Empty when the variant has none." }
+        code: { type: [string, "null"] }
+        suggestedPriceMinor: { $ref: "#/components/schemas/Money" }
+        isActive: { type: boolean }
+        version:
+          { type: integer, minimum: 1, description: "The version an edit names in If-Match." }
+    Variant:
+      description: A product variant with the names of its model and brand.
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          model,
+          brand,
+          storage,
+          ram,
+          color,
+          region,
+          code,
+          suggestedPriceMinor,
+          isActive,
+          version,
+        ]
+      properties:
+        model:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        brand:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        id: { type: string, format: uuid }
+        storage: { type: string, description: "ROM." }
+        ram: { type: string }
+        color: { type: string }
+        region: { type: string, description: "Empty when the variant has none." }
+        code: { type: [string, "null"] }
+        suggestedPriceMinor: { $ref: "#/components/schemas/Money" }
+        isActive: { type: boolean }
+        version:
+          { type: integer, minimum: 1, description: "The version an edit names in If-Match." }
+    VariantList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Variant" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
     PartyRef:
       description: Either an existing record or the details of a new one.
       oneOf:

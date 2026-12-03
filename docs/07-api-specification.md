@@ -190,11 +190,11 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-CAT-03 | `PATCH /brands/{id}` | Edit `name`, `isActive`; answers the brand | `catalog.manage` | | FR-CAT-001 |
 | API-CAT-04 | `GET /models` | List with variant and available counts; filters `brandId`, `includeInactive`; sort `name` or `brand`. Fields below | `purchase.create` | | FR-CAT-004 |
 | API-CAT-05 | `POST /models` | Create; body `brandId`, `name`, optional `notes`, `imageFileId`; answers the model | `catalog.manage` | ✔ | FR-CAT-002 |
-| API-CAT-06 | `GET /models/{id}` | Detail with cards and variants (stock value ◆) | `purchase.create` | | FR-CAT-005 |
+| API-CAT-06 | `GET /models/{id}` | Detail with cards and variants (stock value ◆). The model's fields and `variants`, below | `purchase.create` | | FR-CAT-005 |
 | API-CAT-07 | `PATCH /models/{id}` | Edit `brandId`, `name`, `notes`, `imageFileId`, `isActive`; answers the model | `catalog.manage` | | FR-CAT-002 |
-| API-CAT-08 | `GET /variants` | List; filters `modelId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
-| API-CAT-09 | `POST /variants` | Create | `catalog.manage` | ✔ | FR-CAT-003 |
-| API-CAT-10 | `PATCH /variants/{id}` | Edit | `catalog.manage` | | FR-CAT-003 |
+| API-CAT-08 | `GET /variants` | List; filters `modelId`, `includeInactive`; sort `model` or `code`. Fields below | `purchase.create` | | FR-CAT-004 |
+| API-CAT-09 | `POST /variants` | Create; body `modelId`, `storage`, `ram`, `color`, optional `region`, `code`, `suggestedPriceMinor`; answers the variant | `catalog.manage` | ✔ | FR-CAT-003 |
+| API-CAT-10 | `PATCH /variants/{id}` | Edit any field of the create body and `isActive`; answers the variant. Needs step-up when it changes `modelId`, `storage`, `ram`, `color` or `region`, and not otherwise (below) | `catalog.manage` | | FR-CAT-003, 008 |
 
 **The two views of `GET /brands`** (§1.1). `q` searches the name; the only sort key is `name`.
 
@@ -207,7 +207,15 @@ A brand has no single-record `GET`: the `version` an edit names in `If-Match` co
 
 **A model** in the list, the detail and the answers to create and edit: `id`, `brand` (`id`, `name`), `name`, `notes`, `imageFileId` (or `null`), `isActive`, `version`, `variantCount`. `GET /models/{id}` and the `PATCH` answer carry `ETag`. `q` searches the model's name and its brand's name; `sort=brand` orders by brand and, within a brand, by model name. A name is 1 to 80 characters and notes at most 500, after trimming. `brandId` must be an active brand (on edit, the model's present brand is accepted whatever its state) and `imageFileId` an uploaded file of purpose `product_image`; either is otherwise answered `422` on its field. A name the brand already has, in any letter case, is `409 MODEL_EXISTS`.
 
-**Not built yet:** the available count of API-CAT-04, and the cards (available units, stock value ◆, units sold) and the variant table of API-CAT-06. The figures come from inventory and sales, which the catalog module does not read (document 05 B.3); which module supplies them is decided when those modules are built.
+**A variant** in the list and in the answers to create and edit: `id`, `model` (`id`, `name`), `brand` (`id`, `name`), `storage` (ROM), `ram`, `color`, `region` (`""` when there is none), `code` (or `null`), `suggestedPriceMinor`, `isActive`, `version`. The `PATCH` answer carries `ETag`; a variant has no single-record `GET`, and the `version` comes from the list or from the model's detail. `GET /models/{id}` adds `variants` to the model's fields: every variant of the model, active or not, each with the same fields except `model` and `brand`, ordered by ROM, RAM, colour and region as text. `GET /models` does not carry `variants`.
+
+After trimming, `storage` and `ram` are 1 to 20 characters, `color` 1 to 30, `region` at most 30 (default `""`) and `code` at most 40 (an empty code is stored as none, `null`). `suggestedPriceMinor` is money (§1.4), default 0. A combination of ROM, RAM, colour and region that the model already has, in any letter case, is `409 VARIANT_EXISTS`; no region is a value like any other. A code that another variant has, in any letter case, is `409 VARIANT_CODE_EXISTS`. `modelId` must be an active model, on create and when an edit moves the variant; otherwise `422` on `modelId`. A variant of a switched-off model can still be edited.
+
+`GET /variants`: `q` searches the brand's name, the model's name, the four attributes and the code. `sort=model` (the default) orders by brand, model and then ROM, RAM, colour and region; `-model` reverses the brands and models only. `sort=code` puts variants without a code last, and `-code` first.
+
+**Step-up on `PATCH /variants/{id}`** (FR-CAT-008). An edit that changes `modelId`, `storage`, `ram`, `color` or `region`, a change of letter case only included, needs the password to have been re-entered in the last 10 minutes (`403 STEP_UP_REQUIRED`, nothing written). An edit of only `code`, `suggestedPriceMinor` or `isActive` does not, nor does one that names the present values. The order of the answers is: `404`, `IF_MATCH_REQUIRED` or `412 STALE_VERSION`, then `STEP_UP_REQUIRED`, then `422` on `modelId`, then `409`.
+
+**Not built yet:** the available count of API-CAT-04, and the cards (available units, stock value ◆, units sold) of API-CAT-06. The figures come from inventory and sales, which the catalog module does not read (document 05 B.3); which module supplies them is decided when those modules are built.
 
 ### 2.6 Inventory (`INV`)
 

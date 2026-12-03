@@ -88,6 +88,17 @@ export const findModel = async (tx: Tx, id: string): Promise<Model | undefined> 
   return row === undefined ? undefined : toModel(row);
 };
 
+type VariantModel = { readonly id: string; readonly name: string; readonly isActive: boolean };
+
+/** A model as a variant refers to it; `undefined` when there is none with this ID. */
+export const findVariantModel = async (tx: Tx, id: string): Promise<VariantModel | undefined> => {
+  const [row] = await tx
+    .select({ id: models.id, name: models.name, isActive: models.isActive })
+    .from(models)
+    .where(eq(models.id, id));
+  return row;
+};
+
 /** The fields of a model that a create sets and an edit can change. */
 type ModelValues = {
   readonly brandId: string;
