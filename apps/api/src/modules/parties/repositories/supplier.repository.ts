@@ -1,11 +1,11 @@
 import type { SupplierExportQuery, SupplierListQuery, SupplierLookupQuery } from "@bt/contracts";
-import { normalizeMobile } from "@bt/domain";
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 
 import type { Tx } from "../../../platform/db/database.js";
 import { suppliers } from "../../../platform/db/schema/index.js";
-import { searchPattern } from "../../../platform/db/search-pattern.js";
+
+import { matchingParty } from "./party-search.js";
 
 // What the parties module reads and writes of suppliers (docs/08-lld.md §5). Every function takes
 // the transaction it runs in.
@@ -37,34 +37,8 @@ export type SupplierRecord = {
 /** Names in the order a person expects, whatever their letter case. */
 const NAME_ORDER = sql`lower(btrim(${suppliers.name}))`;
 
-/** The fewest digits of a typed mobile worth searching for in its stored form. */
-const MOBILE_SEARCH_MIN_DIGITS = 3;
-
-/**
- * The search text as part of a stored mobile, when it is one: `+880 1712-34` is searched as
- * `0171234`. `undefined` for text that is not digits once the separators are gone, or too short.
- */
-const mobilePatternOf = (text: string | undefined): string | undefined => {
-  const digits = normalizeMobile(text ?? "");
-  return /^\d+$/.test(digits) && digits.length >= MOBILE_SEARCH_MIN_DIGITS
-    ? searchPattern(digits)
-    : undefined;
-};
-
 /** Suppliers whose name, mobile or address holds the search text (SRS FR-SUP-002). */
-const matchingText = (text: string | undefined): SQL | undefined => {
-  const pattern = searchPattern(text);
-  if (pattern === undefined) {
-    return undefined;
-  }
-  const asMobile = mobilePatternOf(text);
-  return or(
-    ilike(suppliers.name, pattern),
-    ilike(suppliers.phone, pattern),
-    ilike(suppliers.address, pattern),
-    asMobile === undefined ? undefined : ilike(suppliers.phone, asMobile),
-  );
-};
+const matchingText = (text: string | undefined): SQL | undefined => matchingParty(suppliers, text);
 
 /** Which suppliers, and in which order. */
 type Selection = { readonly matching: SQL | undefined; readonly order: readonly SQL[] };

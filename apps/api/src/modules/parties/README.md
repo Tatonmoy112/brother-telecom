@@ -3,7 +3,7 @@
 Suppliers and customers; find-or-create used by purchasing and sales.
 
 - **Owns tables:** suppliers, customers
-- **Design:** docs/08-lld.md §5 ("Suppliers as built")
+- **Design:** docs/08-lld.md §5 ("Suppliers as built", "Customers as built")
 - **Allowed dependencies:** see the module graph in docs/05-architecture.md B.3; enforced by ESLint.
 
 | Folder          | What it holds                                                                                                     |
@@ -12,4 +12,8 @@ Suppliers and customers; find-or-create used by purchasing and sales.
 | `services/`     | `suppliers.service.ts`: the rules of a supplier, its views and its audit entries                                  |
 | `repositories/` | `supplier.repository.ts`: pages and export batches of suppliers, one supplier, the insert, the versioned update   |
 
-Customers are added with the next parts of milestone M2.
+Customers have the same three files: `customers.controller.ts` (list, one customer, create and
+edit; API-CUS-01 to 04), `customers.service.ts` and `customer.repository.ts`.
+`repositories/party-search.ts` is the search by name, mobile and address that both lists use.
+
+Customer redaction and the customer CSV export are added with the next parts of milestone M2.

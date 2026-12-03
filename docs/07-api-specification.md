@@ -190,14 +190,22 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-CUS-01 | `GET /customers` | List; filters `status` | `sales.create` | | FR-CUS-002 |
-| API-CUS-02 | `POST /customers` | Create | `sales.create` | ✔ | FR-CUS-001 |
+| API-CUS-01 | `GET /customers` | List; filter `status` (`active` or `inactive`); sort `name` or `code`. Fields below | `sales.create` | | FR-CUS-002 |
+| API-CUS-02 | `POST /customers` | Create; body `name`, `phone`, `address`, optional `email`, `notes`; answers the customer | `sales.create` | ✔ | FR-CUS-001 |
 | API-CUS-03 | `GET /customers/{id}` | Profile header and cards (scoped to own sales for staff) | `sales.create` | | FR-CUS-003 |
-| API-CUS-04 | `PATCH /customers/{id}` | Edit; `isActive` needs role Owner (role-only action, 09 §3.1) | `sales.create` | | FR-CUS-001 |
+| API-CUS-04 | `PATCH /customers/{id}` | Edit any field of the create body and `isActive`; answers the customer. A change of `isActive` needs role Owner (role-only action, 09 §3.1) | `sales.create` | | FR-CUS-001 |
 | API-CUS-05 | `GET /customers/{id}/sales` | Sales tab (own sales for staff) | `sales.create` | | FR-CUS-003 |
 | API-CUS-06 | `GET /customers/{id}/payments` | Payments tab | `cost.view` | | FR-CUS-003 |
 | API-CUS-07 | `GET /customers/export` | CSV ⚿ | `cost.view` | | FR-CUS-002 |
 | API-CUS-08 | `POST /customers/{id}/redact` | Redact a customer ⚿; body `{ "reason" }` | owner | ✔ | FR-CUS-005 to 007 |
+
+**A customer** in the list, in `GET /customers/{id}` and in the answers to create and edit: `id`, `code` (`CUS-000012`, given by the API and never changed), `name`, `phone`, `email` (or `null`), `address`, `notes`, `isActive`, `version`. There is one view: every caller with `sales.create` gets every field (document 09 §3). `GET /customers/{id}` and the `PATCH` answer carry `ETag`. After trimming, `name` is 1 to 120 characters, `address` 1 to 250 and `notes` at most 500; `name`, `phone` and `address` are required. `phone` is normalised before it is checked and stored (SRS FR-GEN-007); a number that is not a Bangladesh mobile is `422` with `MOBILE_INVALID` on `phone`. A mobile another customer has, active, inactive or redacted, is `409 CUSTOMER_MOBILE_EXISTS`; the answer does not say whose it is. Names, emails and addresses may repeat. `email` is at most 254 characters in the basic format of SRS §9 and is kept as typed; a customer without one has `null`, and `"email": null` in a `PATCH` removes it. A new customer is active.
+
+**The switch.** A `PATCH` that would change `isActive` is `403 FORBIDDEN` for anyone but an Owner, whatever permissions they hold, and nothing of that request is written. `isActive` with the value the customer already has is no change, so staff may send it.
+
+**The list.** `status` left out gives customers of both statuses. `q` searches the name, the mobile and the address; search text that is a mobile typed with a country code, spaces or hyphens also finds the stored form. The email, the notes and the code are not searched. `sort=code` orders by the number of the code. A page holds at most 100 customers (§1.1).
+
+**Not built yet:** the cards of API-CUS-03 (Net sales, Transactions) and API-CUS-05, 06, which read sales and payments and are built with them; API-CUS-07 and API-CUS-08 follow as their own parts. Until API-CUS-08 exists no customer can be redacted; an edit of a redacted customer is refused (`403`), and restoring one (SRS FR-CUS-006) is built with redaction.
 
 ### 2.5 Catalog (`CAT`)
 

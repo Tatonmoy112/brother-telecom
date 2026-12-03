@@ -1,0 +1,175 @@
+import type {
+  Customer,
+  CustomerCreateRequest,
+  CustomerListQuery,
+  CustomerListResponse,
+  CustomerUpdateRequest,
+} from "@bt/contracts";
+import { Inject, Injectable } from "@nestjs/common";
+
+import type { Clock } from "../../../platform/clock/clock.js";
+import { CLOCK } from "../../../platform/clock/clock.module.js";
+import type { Database, Tx } from "../../../platform/db/database.js";
+import { DATABASE, NEW_ID } from "../../../platform/db/db.module.js";
+import type { IdGenerator } from "../../../platform/db/id-generator.js";
+import { AppError } from "../../../platform/errors/app-error.js";
+import type { CommandResult } from "../../../platform/idempotency/idempotency.js";
+import { nextCode } from "../../../platform/numbering/numbering.js";
+import { AuditService } from "../../audit/services/audit.service.js";
+import {
+  findCustomer,
+  insertCustomer,
+  listCustomers,
+  updateCustomer,
+} from "../repositories/customer.repository.js";
+import type { CustomerRecord } from "../repositories/customer.repository.js";
+
+/** Who is making a change. The role decides who may switch a customer off or on. */
+type Actor = { readonly id: string; readonly role: "owner" | "staff" };
+
+type Edit = {
+  readonly id: string;
+  /** The version the edit was made against (`If-Match`). */
+  readonly version: number;
+  readonly request: CustomerUpdateRequest;
+};
+
+/** The fields of a customer an edit can change. */
+type CustomerFields = {
+  readonly name: string;
+  readonly phone: string;
+  readonly email: string | null;
+  readonly address: string;
+  readonly notes: string;
+  readonly isActive: boolean;
+};
+
+const FIELDS = ["name", "phone", "email", "address", "notes", "isActive"] as const;
+
+/** A customer as the API answers it. When it was redacted is not part of the answer. */
+const toCustomer = ({ redactedAt: _redactedAt, ...customer }: CustomerRecord): Customer => customer;
+
+const fieldsOf = (record: CustomerRecord): CustomerFields => ({
+  name: record.name,
+  phone: record.phone,
+  email: record.email,
+  address: record.address,
+  notes: record.notes,
+  isActive: record.isActive,
+});
+
+const withChanges = (before: CustomerFields, request: CustomerUpdateRequest): CustomerFields => ({
+  name: request.name ?? before.name,
+  phone: request.phone ?? before.phone,
+  // `null` is a value here: it removes the email. Only a field left out keeps what was there.
+  email: request.email === undefined ? before.email : request.email,
+  address: request.address ?? before.address,
+  notes: request.notes ?? before.notes,
+  isActive: request.isActive ?? before.isActive,
+});
+
+const only = (
+  fields: CustomerFields,
+  changed: readonly (keyof CustomerFields)[],
+): Record<string, string | boolean | null> =>
+  Object.fromEntries(changed.map((field) => [field, fields[field]]));
+
+/**
+ * Customers (docs/08-lld.md §5, `Parties.saveCustomer`; SRS §9, FR-CUS-001, 002). A mobile is one
+ * customer: the unique index decides, and its refusal is answered `CUSTOMER_MOBILE_EXISTS`. Names
+ * may repeat. Everyone who sells may create and edit a customer; switching one off or on is for
+ * an Owner alone. A customer is switched off, never deleted.
+ */
+@Injectable()
+export class CustomersService {
+  constructor(
+    @Inject(DATABASE) private readonly database: Database,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(NEW_ID) private readonly newId: IdGenerator,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  async list(query: CustomerListQuery): Promise<CustomerListResponse> {
+    const page = await this.database.snapshot((tx) => listCustomers(tx, query));
+    return {
+      items: page.rows.map(toCustomer),
+      page: query.page,
+      pageSize: query.pageSize,
+      total: page.total,
+      summary: {},
+    };
+  }
+
+  find(id: string): Promise<Customer> {
+    return this.database.snapshot(async (tx) => toCustomer(await this.record(tx, id)));
+  }
+
+  /** Writes a new customer, inside the transaction of the idempotent request. */
+  async create(tx: Tx, actor: Actor, request: CustomerCreateRequest): Promise<CommandResult> {
+    const id = this.newId();
+    const code = await nextCode(tx, "customer");
+    await insertCustomer(tx, { id, code, ...request, actorId: actor.id });
+    await this.audit.record(tx, {
+      action: "customer.create",
+      entityType: "customer",
+      entityId: id,
+      reference: code,
+      after: { ...request },
+    });
+    return { status: 201, body: toCustomer(await this.record(tx, id)) };
+  }
+
+  /** Edits a customer. Changes and writes nothing when every value is what it already was. */
+  async update(actor: Actor, edit: Edit): Promise<Customer> {
+    const now = this.clock.now();
+    return this.database.transaction(async (tx) => {
+      const current = await this.record(tx, edit.id);
+      if (current.version !== edit.version) {
+        throw new AppError("STALE_VERSION");
+      }
+      if (current.redactedAt !== null) {
+        // A redacted customer is changed only by restoring it (SRS FR-CUS-006), which is built
+        // with redaction. Until then nothing may write to the record.
+        throw new AppError("FORBIDDEN");
+      }
+      const before = fieldsOf(current);
+      const after = withChanges(before, edit.request);
+      const changed = FIELDS.filter((field) => before[field] !== after[field]);
+      if (changed.length === 0) {
+        return toCustomer(current);
+      }
+      if (changed.includes("isActive") && actor.role !== "owner") {
+        // A role-only action (docs/09-security.md §3.1): no permission stands in for the role.
+        throw new AppError("FORBIDDEN");
+      }
+      const isWritten = await updateCustomer(tx, {
+        id: edit.id,
+        version: edit.version,
+        ...after,
+        actorId: actor.id,
+        now,
+      });
+      if (!isWritten) {
+        // Changed by another request between the read and the write.
+        throw new AppError("STALE_VERSION");
+      }
+      await this.audit.record(tx, {
+        action: "customer.update",
+        entityType: "customer",
+        entityId: edit.id,
+        reference: current.code,
+        before: only(before, changed),
+        after: only(after, changed),
+      });
+      return toCustomer(await this.record(tx, edit.id));
+    });
+  }
+
+  private async record(tx: Tx, id: string): Promise<CustomerRecord> {
+    const record = await findCustomer(tx, id);
+    if (record === undefined) {
+      throw new AppError("NOT_FOUND");
+    }
+    return record;
+  }
+}

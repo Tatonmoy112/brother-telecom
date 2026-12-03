@@ -528,6 +528,17 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `suppliers`.
 - **Not built yet:** the cards and tabs of the profile (document 07 §2.3); `Parties.resolveSupplier` for purchases (§2.1), with purchasing.
 
+**Customers as built** (`modules/parties`; API-CUS-01 to 04). The same shape as suppliers, with these differences.
+
+- **One view.** All four routes need `sales.create` and answer every field. `CustomersService` takes only the caller's ID and role.
+- **Create.** Inside `Idempotency.run`: `nextCode(tx, 'customer')`, insert (active, version 1), audit `customer.create` with `after: {name, phone, email, address, notes}`. Only `customers_phone_uq` can refuse; there is no unique index on the name.
+- **Email.** The contract trims it, limits it to 254 characters and checks the basic format; `null` is "none". In an edit, a field left out keeps the email and `null` removes it, so the service does not read the email with `??`.
+- **Edit.** Read (`NOT_FOUND`); compare the version (`STALE_VERSION`); a redacted customer (`redacted_at` set) is refused with `FORBIDDEN`, until restoring is built with redaction; work out the changed fields; none: answer the customer and write nothing; `isActive` among them and the caller not an Owner: `FORBIDDEN`, the whole edit; then the versioned `UPDATE` and the audit entry `customer.update` with the changed fields only. The role is checked after the read because only a change of the switch needs it.
+- **Audit.** The reference is the customer's code. The entries hold the values, personal details included, as document 09 §8 lays down for master data.
+- **List.** As for suppliers, through the shared `matchingParty` (`repositories/party-search.ts`): name, mobile and address, and the mobile also in its normalised form. Names repeat, so the `id` that ends every order is what keeps pages stable.
+- **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `customers`.
+- **Not built yet:** the cards and tabs of the profile (document 07 §2.4); `Parties.redactCustomer` and restoring; the CSV export; `Parties.resolveCustomer` for a sale (§3.1), with sales.
+
 **Files as built** (`modules/files`; API-SET-06, 07; ADR-0014; document 09 §5).
 
 - **Storage.** `StoragePort` (`put`, `get`, `delete`), provided under the token `STORAGE`. The S3 adapter uses the five `S3_*` settings with path-style addresses, two attempts and a ten-second limit on each request; it creates a missing bucket at the first write only when `NODE_ENV` is not `production`. Tests replace it with storage in memory.

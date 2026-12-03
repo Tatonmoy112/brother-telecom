@@ -571,16 +571,59 @@ components:
         pageSize: { type: integer, minimum: 1 }
         total: { type: integer, minimum: 0 }
         summary: { type: object, additionalProperties: false }
-    CustomerInput:
+    CustomerCreate:
+      description: A new customer. It is active and is given its code.
       type: object
-      description: All of name, phone and address are required on create. isActive may be changed by the Owner only.
+      additionalProperties: false
+      required: [name, phone, address]
       properties:
-        name: { type: string, maxLength: 120 }
+        name: { type: string, minLength: 1, maxLength: 120 }
         phone: { $ref: "#/components/schemas/Mobile" }
-        address: { type: string, maxLength: 250 }
-        email: { type: [string, "null"], format: email }
+        email: { type: [string, "null"], format: email, maxLength: 254, default: null }
+        address: { type: string, minLength: 1, maxLength: 250 }
+        notes: { type: string, maxLength: 500, default: "" }
+    CustomerUpdate:
+      description: Only the fields to change, and at least one. A change of isActive needs role Owner.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { $ref: "#/components/schemas/Mobile" }
+        email:
+          type: [string, "null"]
+          format: email
+          maxLength: 254
+          description: "null removes the email."
+        address: { type: string, minLength: 1, maxLength: 250 }
         notes: { type: string, maxLength: 500 }
         isActive: { type: boolean }
+    Customer:
+      description: A customer as every caller with sales.create gets it. The cards of FR-CUS-003 are not part of it yet.
+      type: object
+      additionalProperties: false
+      required: [id, code, name, phone, email, address, notes, isActive, version]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, description: "For example CUS-000012. Given by the API." }
+        name: { type: string }
+        phone: { type: string, description: "The stored form, 01XXXXXXXXX." }
+        email: { type: [string, "null"] }
+        address: { type: string, description: "Empty only on a redacted customer." }
+        notes: { type: string }
+        isActive: { type: boolean }
+        version:
+          { type: integer, minimum: 1, description: "The version an edit names in If-Match." }
+    CustomerList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Customer" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
     BrandCreate:
       description: A new brand. It is active.
       type: object

@@ -319,7 +319,7 @@ Phone rows (one per physical device, at least one):
 | Customer name | text 1–120 | Yes | Names may repeat |
 | Mobile | text | Yes **Δ C-01** | FR-GEN-007; unique among customers (`CUSTOMER_MOBILE_EXISTS`) |
 | Address | text ≤ 250 | Yes **Δ C-01** | |
-| Email | text | No | Basic email format when given |
+| Email | text ≤ 254 | No | Basic email format when given |
 | Notes | text ≤ 500 | No | |
 | Active | boolean | Yes | Only the Owner may change it |
 

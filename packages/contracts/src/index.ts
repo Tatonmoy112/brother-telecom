@@ -177,6 +177,19 @@ export {
 } from "./catalog/variant.schema.js";
 
 export {
+  type Customer,
+  type CustomerCreateRequest,
+  customerCreateRequestSchema,
+  type CustomerListQuery,
+  customerListQuerySchema,
+  type CustomerListResponse,
+  customerListResponseSchema,
+  customerSchema,
+  type CustomerUpdateRequest,
+  customerUpdateRequestSchema,
+} from "./parties/customer.schema.js";
+
+export {
   type Supplier,
   type SupplierCreateRequest,
   supplierCreateRequestSchema,
