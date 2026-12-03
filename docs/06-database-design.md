@@ -232,7 +232,7 @@ PK `(user_id, code_hash)`.
 | kind | text | no | `login_failed`, `login_refused`, `account_paused`, `owner_delayed`, `forbidden`, `csp_report`, `new_address`, `approval_failed`, `clock_drift` |
 | user_id | uuid | yes | Only when the event concerns a known account |
 | ip | inet | yes | |
-| detail | jsonb | yes | Route pattern or policy directive. Never a typed login name, password or request body |
+| detail | jsonb | yes | Route pattern or policy directive. Never a typed login name, password or request body. For `csp_report`: `directive`, `blocked`, `document`, `source`, `line`, `disposition`, reduced as document 08 §6.2e says |
 
 Indexes: `(occurred_at)`; `(user_id, occurred_at)`. Purged after 90 days.
 

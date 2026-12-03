@@ -3,7 +3,7 @@
 Sign-in, sessions, users, permission guard.
 
 - **Owns tables:** users, user_permissions, sessions, login_attempts, login_challenges, user_totp, user_backup_codes, security_events
-- **Design:** docs/08-lld.md §6, docs/09-security.md §2 and §3
+- **Design:** docs/08-lld.md §6, docs/09-security.md §2 and §3; the receiver of browsers' policy-violation reports (docs/08-lld.md §6.2e) is here too, because it writes `security_events`
 - **Allowed dependencies:** see the module graph in docs/05-architecture.md B.3; enforced by ESLint.
 
 | Folder             | What it holds                                                                                         |

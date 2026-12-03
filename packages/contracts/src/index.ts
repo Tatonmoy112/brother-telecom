@@ -114,6 +114,8 @@ export {
   type SuggestionList,
 } from "./settings/settings.schema.js";
 
+export { cspReportRequestSchema, type CspViolation } from "./security/csp-report.schema.js";
+
 export {
   IMAGE_MIME_TYPES,
   IMAGE_PURPOSES,

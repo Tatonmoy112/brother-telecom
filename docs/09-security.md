@@ -369,7 +369,7 @@ Related controls against misrecording:
   - The session cookie is `SameSite=Strict`, so it is not sent on any request that starts from another site, including a followed link.
   - Every non-GET request must carry an `Origin` header equal to the site origin, otherwise 403. This includes sign-in.
   - Every download (exports, files, invoice data) must carry `Sec-Fetch-Site: same-origin`, otherwise 403. GET requests never change business data; the only thing a GET writes is an export's audit entry.
-  - JSON is the only accepted request content type, plus multipart on the upload and import endpoints.
+  - JSON is the only accepted request content type, plus multipart on the upload and import endpoints, and the two content types browsers use for policy-violation reports (`application/reports+json`, `application/csp-report`) on the report endpoint only.
 - **Headers:**
 
 | Header | Value | Set by |
@@ -392,7 +392,7 @@ Related controls against misrecording:
 | Exports | 10 per 10 minutes; 100,000 rows per export |
 | Imports | Dry runs 60 per hour; real imports 10 per hour (a stock file is usually corrected through many dry runs on cutover night) |
 | Approvals requested | 10 per 10 minutes |
-| Policy-violation reports (unauthenticated) | 60 per minute per address; body at most 8 KB |
+| Policy-violation reports (unauthenticated) | 60 per minute per address; body at most 8 KB. Built (document 08 §6.2e): an address over the limit is refused for the next minute; at most 10 violations are stored from one request; of a report only the directive, the blocked address and the source without their query, the page's path, the line and the disposition are kept |
 
 ### Trust boundaries
 

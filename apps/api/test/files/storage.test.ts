@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { createMemoryStorage } from "../../src/modules/files/services/memory-storage.js";
 import { createS3Storage } from "../../src/modules/files/services/s3-storage.js";
@@ -22,6 +22,23 @@ const adapters: [string, () => StoragePort][] = [
 describe.each(adapters)("%s", (_name, create) => {
   const storage = create();
   const key = (): string => `images/logo/${randomBytes(32).toString("hex")}.png`;
+
+  // While the whole suite runs, the local S3 mock can take longer than the adapter's time limit
+  // to create the bucket and answer its first write. That is the mock being busy, not the adapter
+  // being wrong, so the first write is tried until it is through before anything is measured.
+  beforeAll(async () => {
+    const attempts = 3;
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        await storage.put(key(), Buffer.from("ready"), "image/png");
+        return;
+      } catch (error) {
+        if (attempt === attempts) {
+          throw error;
+        }
+      }
+    }
+  }, 60_000);
 
   it("gives back exactly the bytes it was given", async () => {
     const name = key();

@@ -436,6 +436,7 @@ describe("deny by default (TC-AUTH-06)", () => {
       "get /api/health/jobs",
       "post /api/v1/auth/login",
       "post /api/v1/auth/login/verify",
+      "post /api/v1/csp-reports",
       "get /api/v1/guarded/open",
     ]);
 

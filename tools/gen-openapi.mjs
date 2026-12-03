@@ -43,6 +43,7 @@ const bodies = {
   "API-SET-02": "BusinessSettingsUpdate",
   "API-SET-03": "InvoicingSettingsUpdate",
   "API-SET-04": "InventorySettingsUpdate",
+  "API-SET-08": "PolicyViolationReports",
   "API-SUP-02": "SupplierInput",
   "API-SUP-04": "SupplierInput",
   "API-CUS-02": "CustomerInput",

@@ -1,3 +1,5 @@
+import type { IncomingMessage } from "node:http";
+
 import { RequestMethod } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import cookieParser from "cookie-parser";
@@ -5,6 +7,7 @@ import type { NextFunction, Request, Response } from "express";
 import helmet from "helmet";
 
 import { originCheck } from "./modules/iam/guards/origin.middleware.js";
+import { POLICY_REPORTS } from "./modules/iam/iam.constants.js";
 import { insertSecurityEvent } from "./modules/iam/repositories/sign-in.repository.js";
 import type { Clock } from "./platform/clock/clock.js";
 import { CLOCK } from "./platform/clock/clock.module.js";
@@ -29,6 +32,31 @@ import { ERROR_CODE_LOCAL, requestMiddleware } from "./platform/logging/request-
 const API_PREFIX = "api/v1";
 /** The largest JSON body accepted. Uploads and imports have their own limits (docs/09, T-21). */
 const JSON_BODY_LIMIT_BYTES = 1_048_576;
+
+/**
+ * Where browsers post policy-violation reports (API-SET-08), and the content types they use: the
+ * Reporting API's, the older one, and plain JSON.
+ */
+const POLICY_REPORTS_PATH = `/${API_PREFIX}/csp-reports`;
+const POLICY_REPORT_TYPES: ReadonlySet<string> = new Set([
+  "application/reports+json",
+  "application/csp-report",
+  "application/json",
+]);
+
+/**
+ * True for a request to the report endpoint that carries a report. The router matches an address
+ * whatever its letter case and with or without a closing slash, so this does too: no spelling of
+ * the address gets the larger limit of the other routes.
+ */
+const isPolicyReport = (request: IncomingMessage): boolean => {
+  const path = (request.url ?? "").split("?", 1)[0] ?? "";
+  const type = (request.headers["content-type"] ?? "").split(";", 1)[0] ?? "";
+  return (
+    path.toLowerCase().replace(/\/+$/u, "") === POLICY_REPORTS_PATH &&
+    POLICY_REPORT_TYPES.has(type.trim().toLowerCase())
+  );
+};
 
 const HEALTH_ROUTES = ["api/health/live", "api/health/ready", "api/health/jobs"].map((path) => ({
   path,
@@ -116,6 +144,9 @@ export const configureApp = (app: NestExpressApplication): void => {
     }),
   );
   app.use(cookieParser());
+  // Reports come from anyone, so they get a small limit of their own (docs/09-security.md §4).
+  // A body this parser has read is not read again by the next.
+  app.useBodyParser("json", { limit: POLICY_REPORTS.maxBytes, type: isPolicyReport });
   app.useBodyParser("json", { limit: JSON_BODY_LIMIT_BYTES });
 
   app.setGlobalPrefix(API_PREFIX, { exclude: HEALTH_ROUTES });

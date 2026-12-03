@@ -579,12 +579,17 @@ paths:
   "/csp-reports":
     post:
       operationId: api_set_08
-      summary: "Receives browser reports of content-security-policy violations; stored as security events; 8 KB limit, rate limited per address"
+      summary: "Receives browser reports of content-security-policy violations; stored as security events; 8 KB limit, rate limited per address. The body is a list of reports (application/reports+json) or one older report (application/csp-report); application/json is read too. Answers 204 with no body; 413 over 8 KB, 422 for a body that is not a report, 429 over 60 requests a minute from one address"
       tags: ["Settings and files"]
       x-api-id: API-SET-08
       x-permission: "public"
       x-requirements: "NFR-SEC"
       security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PolicyViolationReports" }
       responses:
         "200":
           description: Success
@@ -2665,6 +2670,44 @@ components:
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }
+    PolicyViolationReports:
+      description: >-
+        What a browser posts when the content security policy blocked something. A browser sends
+        the list as `application/reports+json` and the older single report as
+        `application/csp-report`. Fields not listed are ignored. The answer is 204 with no body.
+      oneOf:
+        - type: array
+          items:
+            type: object
+            required: [type]
+            properties:
+              type:
+                {
+                  type: string,
+                  description: "`csp-violation`; reports of other types are passed over.",
+                }
+              body:
+                type: object
+                properties:
+                  effectiveDirective: { type: [string, "null"] }
+                  blockedURL: { type: [string, "null"] }
+                  documentURL: { type: [string, "null"] }
+                  sourceFile: { type: [string, "null"] }
+                  lineNumber: { type: [number, "null"] }
+                  disposition: { type: [string, "null"] }
+        - type: object
+          required: [csp-report]
+          properties:
+            csp-report:
+              type: object
+              properties:
+                effective-directive: { type: [string, "null"] }
+                violated-directive: { type: [string, "null"] }
+                blocked-uri: { type: [string, "null"] }
+                document-uri: { type: [string, "null"] }
+                source-file: { type: [string, "null"] }
+                line-number: { type: [number, "null"] }
+                disposition: { type: [string, "null"] }
     UploadedFile:
       description: A stored image, as it was re-encoded.
       type: object

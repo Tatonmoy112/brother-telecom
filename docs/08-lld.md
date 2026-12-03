@@ -640,6 +640,19 @@ The notice shows an Owner what happened in the shop that they must know about, s
 - **Two clocks.** The audit history is timed by the database, security events and job runs by the application server. The notice orders and marks by those times as they are stored, so the two servers' clocks should agree; the clock check (§9) watches that.
 - **Not lines:** a replaced authenticator, a deactivation, a release, a new staff account. Document 09 §2.7 does not list them; they are in the audit history.
 
+### 6.2e Policy-violation reports — API-SET-08
+
+As built (`PolicyReportsController`, `PolicyReportsService`, `services/policy-report.ts` in `modules/iam`, which owns `security_events`; document 09 §4 and §7; threat T-17).
+
+- **Who.** The route is `@Public()`. The origin check applies as to every route: a browser sends `Origin` with a report from the application's own pages, and a report from anywhere else is refused `403` before its body is read.
+- **Body.** A JSON parser of its own, placed before the general one, reads a request to this path whose content type is `application/reports+json`, `application/csp-report` or `application/json`, up to 8,192 bytes (`413` beyond). The path is compared without regard to letter case or a closing slash, as the router matches it, so no spelling of the address gets the general limit of 1 MB. Any other content type is not read, and the empty body answers `422`.
+- **Limit.** `@nestjs/throttler`, on this route only, keyed by the client's address: 60 requests in a minute, counted in the API process. An address that goes over is refused `429 RATE_LIMITED` for the next minute. A request counts when its body could be read, also when it then turns out not to be a report (`422`). One the origin check or the body parser refused (`403`, `413`, `400`) was turned away earlier and is not counted; it stores nothing.
+- **Shape.** `cspReportRequestSchema` (`packages/contracts`) reads both formats into one list of violations. In a list, a report of another type, or a violation report whose body cannot be read, is passed over; a body that is neither format answers `422`.
+- **Storing.** The first 10 violations of a request become `csp_report` rows in `security_events`, in one transaction with relaxed durability, with the client's address, the application's time and no user, also when the sender is signed in. Nothing is written to the audit history or to the log.
+- **What is kept** in `detail`, each as text: `directive` (the name only, at most 100 characters; `unknown` when the report names none), `blocked` and `source` (an `http`, `https`, `ws` or `wss` address as origin and path; an address of another scheme as the scheme alone; other text up to its `?` or `#`; at most 200 characters), `document` (the path only), `line` (a whole number from 1 to 10,000,000), `disposition` (`enforce` or `report`). Control characters are removed. **Not kept:** the query and fragment of any address, the script sample, the referrer, the policy, and the body itself.
+- **Answer.** `204` with no body.
+- **Not shown** in the Owner's security notice (§6.2d). There is no screen and no alert for these rows yet; they are read from the table.
+
 ### 6.3 Permission guard
 
 Each route declares its permission with a decorator. A route without a declaration is rejected at start-up (deny by default). Role `owner` passes every check.

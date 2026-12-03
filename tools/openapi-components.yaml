@@ -280,6 +280,44 @@ components:
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }
+    PolicyViolationReports:
+      description: >-
+        What a browser posts when the content security policy blocked something. A browser sends
+        the list as `application/reports+json` and the older single report as
+        `application/csp-report`. Fields not listed are ignored. The answer is 204 with no body.
+      oneOf:
+        - type: array
+          items:
+            type: object
+            required: [type]
+            properties:
+              type:
+                {
+                  type: string,
+                  description: "`csp-violation`; reports of other types are passed over.",
+                }
+              body:
+                type: object
+                properties:
+                  effectiveDirective: { type: [string, "null"] }
+                  blockedURL: { type: [string, "null"] }
+                  documentURL: { type: [string, "null"] }
+                  sourceFile: { type: [string, "null"] }
+                  lineNumber: { type: [number, "null"] }
+                  disposition: { type: [string, "null"] }
+        - type: object
+          required: [csp-report]
+          properties:
+            csp-report:
+              type: object
+              properties:
+                effective-directive: { type: [string, "null"] }
+                violated-directive: { type: [string, "null"] }
+                blocked-uri: { type: [string, "null"] }
+                document-uri: { type: [string, "null"] }
+                source-file: { type: [string, "null"] }
+                line-number: { type: [number, "null"] }
+                disposition: { type: [string, "null"] }
     UploadedFile:
       description: A stored image, as it was re-encoded.
       type: object

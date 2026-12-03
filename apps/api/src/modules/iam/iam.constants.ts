@@ -57,3 +57,15 @@ export const SECURITY_EVENT_RETENTION_DAYS = 90;
 
 /** `sessions.last_seen_at` is written at most this often. */
 export const LAST_SEEN_INTERVAL_MS = MINUTE_MS;
+
+/**
+ * Policy-violation reports, which anyone can send without signing in (docs/09-security.md §4):
+ * this many requests a minute from one address, each of at most this many bytes, and at most this
+ * many violations stored from one request.
+ */
+export const POLICY_REPORTS = {
+  perMinute: 60,
+  windowMs: MINUTE_MS,
+  maxBytes: 8192,
+  maxPerRequest: 10,
+} as const;
