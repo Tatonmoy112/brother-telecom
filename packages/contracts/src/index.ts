@@ -180,6 +180,8 @@ export {
   type Supplier,
   type SupplierCreateRequest,
   supplierCreateRequestSchema,
+  type SupplierExportQuery,
+  supplierExportQuerySchema,
   type SupplierListQuery,
   supplierListQuerySchema,
   type SupplierListResponse,

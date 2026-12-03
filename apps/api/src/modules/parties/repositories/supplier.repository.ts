@@ -1,4 +1,4 @@
-import type { SupplierListQuery, SupplierLookupQuery } from "@bt/contracts";
+import type { SupplierExportQuery, SupplierListQuery, SupplierLookupQuery } from "@bt/contracts";
 import { normalizeMobile } from "@bt/domain";
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
@@ -66,37 +66,46 @@ const matchingText = (text: string | undefined): SQL | undefined => {
   );
 };
 
-type PageOf = {
-  readonly matching: SQL | undefined;
-  readonly order: readonly SQL[];
-  readonly page: number;
-  readonly pageSize: number;
-};
+/** Which suppliers, and in which order. */
+type Selection = { readonly matching: SQL | undefined; readonly order: readonly SQL[] };
+
+/** Which rows of a selection: a page of a list, or a batch of an export. */
+type Slice = { readonly offset: number; readonly limit: number };
+
+type Paging = { readonly page: number; readonly pageSize: number };
 
 export type SupplierPage = { readonly rows: SupplierRecord[]; readonly total: number };
 
-const pageOf = async (
-  tx: Tx,
-  { matching, order, page, pageSize }: PageOf,
-): Promise<SupplierPage> => {
-  const rows = await tx
+// The ID ends every order, so two suppliers never change places between two reads.
+const sliceOf = (tx: Tx, { matching, order }: Selection, slice: Slice): Promise<SupplierRecord[]> =>
+  tx
     .select(RECORD)
     .from(suppliers)
     .where(matching)
     .orderBy(...order, asc(suppliers.id))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
+    .limit(slice.limit)
+    .offset(slice.offset);
+
+const countOf = async (tx: Tx, { matching }: Selection): Promise<number> => {
   const [count] = await tx
     .select({ total: sql<number>`count(*)::int` })
     .from(suppliers)
     .where(matching);
-  return { rows, total: count?.total ?? 0 };
+  return count?.total ?? 0;
 };
 
-/** One page of suppliers of the status asked for, and how many match in all. */
-export const listSuppliers = (tx: Tx, query: SupplierListQuery): Promise<SupplierPage> => {
+const pageOf = async (tx: Tx, selection: Selection, paging: Paging): Promise<SupplierPage> => ({
+  rows: await sliceOf(tx, selection, {
+    offset: (paging.page - 1) * paging.pageSize,
+    limit: paging.pageSize,
+  }),
+  total: await countOf(tx, selection),
+});
+
+/** The suppliers a list or an export asks for: its search, its status and its sort. */
+const selectionOf = (query: SupplierExportQuery): Selection => {
   const direction = query.sort?.descending === true ? desc : asc;
-  return pageOf(tx, {
+  return {
     matching: and(
       query.status === undefined ? undefined : eq(suppliers.isActive, query.status === "active"),
       matchingText(query.q),
@@ -106,19 +115,34 @@ export const listSuppliers = (tx: Tx, query: SupplierListQuery): Promise<Supplie
       query.sort?.key === "code"
         ? [direction(sql`length(${suppliers.code})`), direction(suppliers.code)]
         : [direction(NAME_ORDER)],
-    page: query.page,
-    pageSize: query.pageSize,
-  });
+  };
 };
+
+/** One page of suppliers of the status asked for, and how many match in all. */
+export const listSuppliers = (tx: Tx, query: SupplierListQuery): Promise<SupplierPage> =>
+  pageOf(tx, selectionOf(query), query);
+
+/** How many suppliers an export of the list would hold. */
+export const countSuppliers = (tx: Tx, query: SupplierExportQuery): Promise<number> =>
+  countOf(tx, selectionOf(query));
+
+/** One batch of the list for an export: the list's own filter and order, so the two agree. */
+export const findSuppliers = (
+  tx: Tx,
+  query: SupplierExportQuery,
+  slice: Slice,
+): Promise<SupplierRecord[]> => sliceOf(tx, selectionOf(query), slice);
 
 /** One page of the active suppliers, for the purchase form. */
 export const listActiveSuppliers = (tx: Tx, query: SupplierLookupQuery): Promise<SupplierPage> =>
-  pageOf(tx, {
-    matching: and(eq(suppliers.isActive, true), matchingText(query.q)),
-    order: [(query.sort?.descending === true ? desc : asc)(NAME_ORDER)],
-    page: query.page,
-    pageSize: query.pageSize,
-  });
+  pageOf(
+    tx,
+    {
+      matching: and(eq(suppliers.isActive, true), matchingText(query.q)),
+      order: [(query.sort?.descending === true ? desc : asc)(NAME_ORDER)],
+    },
+    query,
+  );
 
 export const findSupplier = async (tx: Tx, id: string): Promise<SupplierRecord | undefined> => {
   const [row] = await tx.select(RECORD).from(suppliers).where(eq(suppliers.id, id));

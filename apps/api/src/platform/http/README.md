@@ -8,3 +8,6 @@ Small rules about HTTP requests that more than one module needs.
   `EXPORT_MAX_ROWS`, the most rows one export may hold.
 - `@ExportLimit()`: ten exports in ten minutes for each user, one count across all exports.
 - `beginAttachment`, `writeChunk`: sending a download piece by piece (docs/08-lld.md §7).
+- `CsvExporter`, `csvSinkOf`, `ExportSink`: the steps of every CSV export in their one order
+  (count, limit, audit entry, then the file in batches). A list gives a plan; it does not repeat
+  the steps.

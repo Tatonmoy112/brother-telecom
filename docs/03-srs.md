@@ -654,7 +654,7 @@ All reports need `reports.view`. Common features:
 |---|---|
 | FR-RPT-001 | Every report has free-text search, a date range, the filters listed below, a headline amount, a count of matching records, and a sortable table whose rows link to the underlying record |
 | FR-RPT-002 | Every report can be printed and exported to Excel and CSV. Exports contain all matching rows; an export of more than 100,000 rows is refused with the row count (`EXPORT_TOO_LARGE`) and asks for a shorter date range. It is never cut short silently. Amounts are exported as numbers in taka under headers ending "BDT" |
-| FR-RPT-003 | CSV files are UTF-8 with a byte-order mark; cells beginning with `=`, `+`, `-` or `@` are escaped |
+| FR-RPT-003 | CSV files are UTF-8 with a byte-order mark; cells beginning with `=`, `+`, `-` or `@` are escaped. A mobile number is written as it is stored (`01712345678`), as in the demo; a spreadsheet that reads the column as a number may hide the leading 0 |
 | FR-RPT-004 | Report totals are summed in poisha, never from rounded display values **Δ C-20** |
 | FR-RPT-011 | The Daily Payment Summary marks a payment that was entered on a later day than its own date (a backdated return, an outage sale) as "entered later", with the day it was entered, A payment that belongs to a voided return, purchase or supplier return, and the reversal entry that cancels it, are left out of every total of the report and listed in a separate "Voided" block, so nothing is hidden and no total shows money that did not move. A day's total that changes after the cash was counted can then be explained |
 | FR-RPT-012 | Wherever a report or list filters by supplier, the choices include "Unknown supplier", which selects opening-stock phones loaded without one |

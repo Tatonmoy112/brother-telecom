@@ -1,6 +1,7 @@
 import {
   idSchema,
   supplierCreateRequestSchema,
+  supplierExportQuerySchema,
   supplierListQuerySchema,
   supplierLookupQuerySchema,
   supplierUpdateRequestSchema,
@@ -14,7 +15,10 @@ import type {
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 
-import { Requires } from "../../../platform/access/route-access.decorators.js";
+import { Requires, StepUp } from "../../../platform/access/route-access.decorators.js";
+import { csvSinkOf } from "../../../platform/http/csv-export.js";
+import { ExportLimit } from "../../../platform/http/export-limit.js";
+import { assertSameOriginFetch } from "../../../platform/http/same-origin-fetch.js";
 import { readIdempotentRequest } from "../../../platform/idempotency/idempotency-request.js";
 import type { Idempotency } from "../../../platform/idempotency/idempotency.js";
 import { IDEMPOTENCY } from "../../../platform/idempotency/idempotency.module.js";
@@ -26,7 +30,7 @@ import { SuppliersService } from "../services/suppliers.service.js";
 const etagOf = (supplier: { readonly version: number }): string => `"${String(supplier.version)}"`;
 
 /**
- * Suppliers (API-SUP-01 to 04, 08). Who a phone was bought from is for those who see costs;
+ * Suppliers (API-SUP-01 to 04, 08, 09). Who a phone was bought from is for those who see costs;
  * staff with purchase entry get only the lookup of the purchase form.
  */
 @Controller("suppliers")
@@ -40,6 +44,25 @@ export class SuppliersController {
   @Requires("cost.view")
   list(@Query() query: unknown): Promise<SupplierListResponse> {
     return this.suppliers.list(supplierListQuerySchema.parse(query));
+  }
+
+  /**
+   * The list as a CSV file. Before this code runs, the guards have asked for the permission, for
+   * the password entered again in the last ten minutes, and counted the export against the user's
+   * ten in ten minutes. Declared before `:id`, so that `export` is not read as a supplier's ID.
+   */
+  @Get("export")
+  @Requires("cost.view")
+  @StepUp()
+  @ExportLimit()
+  async export(
+    @Query() query: unknown,
+    @Req() request: Request,
+    @Res() response: Response,
+  ): Promise<void> {
+    assertSameOriginFetch(request);
+    await this.suppliers.export(supplierExportQuerySchema.parse(query), csvSinkOf(response));
+    response.end();
   }
 
   // Declared before `:id`, so that `lookup` is not read as a supplier's ID.

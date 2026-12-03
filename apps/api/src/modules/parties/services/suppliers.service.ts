@@ -2,6 +2,7 @@ import type {
   Permission,
   Supplier,
   SupplierCreateRequest,
+  SupplierExportQuery,
   SupplierListQuery,
   SupplierListResponse,
   SupplierLookupQuery,
@@ -18,11 +19,15 @@ import type { Database, Tx } from "../../../platform/db/database.js";
 import { DATABASE, NEW_ID } from "../../../platform/db/db.module.js";
 import type { IdGenerator } from "../../../platform/db/id-generator.js";
 import { AppError } from "../../../platform/errors/app-error.js";
+import { CsvExporter } from "../../../platform/http/csv-export.js";
+import type { ExportSink } from "../../../platform/http/csv-export.js";
 import type { CommandResult } from "../../../platform/idempotency/idempotency.js";
 import { nextCode } from "../../../platform/numbering/numbering.js";
 import { AuditService } from "../../audit/services/audit.service.js";
 import {
+  countSuppliers,
   findSupplier,
+  findSuppliers,
   insertSupplier,
   listActiveSuppliers,
   listSuppliers,
@@ -55,6 +60,30 @@ type SupplierFields = {
 };
 
 const FIELDS = ["name", "contactPerson", "phone", "address", "notes", "isActive"] as const;
+
+/**
+ * The columns of the export: those of the list on the screen and no more (SRS FR-SUP-002;
+ * docs/09-security.md §3). The code, the contact person and the notes are not exported.
+ */
+const EXPORT_HEADER = ["Supplier", "Mobile", "Address", "Status"];
+
+const toExportRow = (record: SupplierRecord): string[] => [
+  record.name,
+  // As stored, `01XXXXXXXXX` (SRS FR-RPT-003).
+  record.phone,
+  record.address,
+  record.isActive ? "Active" : "Inactive",
+];
+
+/** The filters of an export as its audit entry keeps them: only those that were given. */
+const describedFilters = (query: SupplierExportQuery): Record<string, string> => {
+  const sort =
+    query.sort === undefined ? undefined : `${query.sort.descending ? "-" : ""}${query.sort.key}`;
+  const given = { q: query.q === "" ? undefined : query.q, status: query.status, sort };
+  return Object.fromEntries(
+    Object.entries(given).filter((pair): pair is [string, string] => pair[1] !== undefined),
+  );
+};
 
 const toSupplier = (record: SupplierRecord): Supplier => ({ ...record });
 
@@ -107,11 +136,13 @@ const only = (
  */
 @Injectable()
 export class SuppliersService {
+  // eslint-disable-next-line max-params -- NestJS injects each dependency as its own parameter.
   constructor(
     @Inject(DATABASE) private readonly database: Database,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(NEW_ID) private readonly newId: IdGenerator,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CsvExporter) private readonly exporter: CsvExporter,
   ) {}
 
   async list(query: SupplierListQuery): Promise<SupplierListResponse> {
@@ -139,6 +170,29 @@ export class SuppliersService {
 
   find(id: string): Promise<Supplier> {
     return this.database.snapshot(async (tx) => toSupplier(await this.record(tx, id)));
+  }
+
+  /**
+   * Writes every supplier the list would show for this query to the sink as a CSV file, in the
+   * list's order, by the rules of every export (`CsvExporter`; API-SUP-09).
+   */
+  export(query: SupplierExportQuery, sink: ExportSink): Promise<void> {
+    return this.exporter.run(
+      {
+        fileName: `suppliers-${this.clock.today()}.csv`,
+        header: EXPORT_HEADER,
+        count: (tx) => countSuppliers(tx, query),
+        rows: async (tx, slice) => (await findSuppliers(tx, query, slice)).map(toExportRow),
+        record: (tx, rows) =>
+          this.audit.record(tx, {
+            action: "supplier.export",
+            entityType: "supplier",
+            reference: "",
+            after: { filters: describedFilters(query), rows },
+          }),
+      },
+      sink,
+    );
   }
 
   /** Writes a new supplier, inside the transaction of the idempotent request. */

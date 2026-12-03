@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   supplierCreateRequestSchema,
+  supplierExportQuerySchema,
   supplierListQuerySchema,
   supplierLookupQuerySchema,
   supplierNameSchema,
@@ -242,5 +243,28 @@ describe("supplierLookupQuerySchema (API-SUP-08)", () => {
     ["a filter it does not know", { includeInactive: "true" }],
   ])("refuses %s", (_case, query) => {
     expect(supplierLookupQuerySchema.safeParse(query).success).toBe(false);
+  });
+});
+
+describe("supplierExportQuerySchema (API-SUP-09)", () => {
+  it("takes nothing at all: every supplier, by name", () => {
+    expect(supplierExportQuerySchema.parse({})).toEqual({});
+  });
+
+  it("takes the search, the status and the sort of the list", () => {
+    expect(supplierExportQuerySchema.parse({ q: " zq ", status: "active", sort: "-code" })).toEqual(
+      { q: "zq", status: "active", sort: { key: "code", descending: true } },
+    );
+  });
+
+  it.each([
+    ["a page: the file has every row", { page: "1" }],
+    ["a page size", { pageSize: "25" }],
+    ["a status that is none", { status: "all" }],
+    ["a sort by mobile", { sort: "phone" }],
+    ["a filter it does not know", { format: "xlsx" }],
+    ["a search of 101 characters", { q: "q".repeat(101) }],
+  ])("refuses %s", (_case, query) => {
+    expect(supplierExportQuerySchema.safeParse(query).success).toBe(false);
   });
 });

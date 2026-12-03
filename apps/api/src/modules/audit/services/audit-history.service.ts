@@ -5,34 +5,24 @@ import type {
   AuditListQuery,
   AuditListResponse,
 } from "@bt/contracts";
-import { addDays, CSV_BYTE_ORDER_MARK, csvLine } from "@bt/domain";
+import { addDays } from "@bt/domain";
 import { Inject, Injectable } from "@nestjs/common";
 
 import { shopDateTimeOf } from "../../../platform/clock/clock.js";
 import type { Clock } from "../../../platform/clock/clock.js";
 import { CLOCK } from "../../../platform/clock/clock.module.js";
 import { startOfShopDay } from "../../../platform/clock/shop-time.js";
-import type { Database, Tx } from "../../../platform/db/database.js";
+import type { Database } from "../../../platform/db/database.js";
 import { DATABASE } from "../../../platform/db/db.module.js";
 import { AppError } from "../../../platform/errors/app-error.js";
-import { EXPORT_MAX_ROWS } from "../../../platform/http/export.tokens.js";
+import { CsvExporter } from "../../../platform/http/csv-export.js";
+import type { ExportSink } from "../../../platform/http/csv-export.js";
 import { namesOfUsers } from "../../iam/services/user-names.js";
 import type { NamedUser } from "../../iam/services/user-names.js";
 import { countLines, findDetail, findLines } from "../repositories/audit.repository.js";
 import type { AuditFilter, AuditLine } from "../repositories/audit.repository.js";
 
 import { AuditService } from "./audit.service.js";
-
-/** Where an export is written to. The service knows nothing of HTTP. */
-export type ExportSink = {
-  /** Called once, when the export is allowed and recorded: the file begins. */
-  readonly begin: (fileName: string) => void;
-  /** Takes the next piece of the file. `false` when the reader has gone and the rest is not wanted. */
-  readonly write: (text: string) => Promise<boolean>;
-};
-
-/** An export reads this many rows at a time, so it never holds the whole history in memory. */
-const EXPORT_BATCH = 1000;
 
 /** The columns of the export, as the screen has them (SRS FR-AUD-004). */
 const EXPORT_HEADER = ["Date and time", "Action", "Reference", "User", "Reason"];
@@ -90,7 +80,7 @@ export class AuditHistoryService {
     @Inject(DATABASE) private readonly database: Database,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(EXPORT_MAX_ROWS) private readonly maxExportRows: number,
+    @Inject(CsvExporter) private readonly exporter: CsvExporter,
   ) {}
 
   /** One page of the history, and how many entries match in all. */
@@ -133,60 +123,40 @@ export class AuditHistoryService {
   }
 
   /**
-   * Writes every matching entry to the sink as a CSV file.
-   *
-   * All of it is read in one snapshot, so the file is the history as it stood at one moment. The
-   * rows are counted first: more than the limit is refused before anything is sent, never cut
-   * short. Then the export is recorded, and only then does the file begin; if the download breaks
-   * afterwards the entry still says that an export was made, which is the safe side. The entry is
-   * written after the snapshot was taken, so an export never contains itself.
+   * Writes every matching entry to the sink as a CSV file, by the rules of every export
+   * (`CsvExporter`). The entry that records the export is written after the snapshot was taken,
+   * so an export never contains itself.
    */
-  async export(query: AuditExportQuery, sink: ExportSink): Promise<void> {
+  export(query: AuditExportQuery, sink: ExportSink): Promise<void> {
     const filter = filterOf(query);
-    await this.database.snapshot(async (tx) => {
-      const rows = await countLines(tx, filter);
-      if (rows > this.maxExportRows) {
-        throw new AppError("EXPORT_TOO_LARGE");
-      }
-      await this.database.transaction((write) =>
-        this.audit.record(write, {
-          action: "audit.export",
-          entityType: "audit_log",
-          reference: "",
-          after: { filters: describedFilters(query), rows },
-        }),
-      );
-
-      sink.begin(`audit-history-${this.clock.today()}.csv`);
-      let isWanted = await sink.write(CSV_BYTE_ORDER_MARK + csvLine(EXPORT_HEADER));
-      for (let offset = 0; isWanted && offset < rows; offset += EXPORT_BATCH) {
-        isWanted = await sink.write(await this.batch(tx, filter, { query, offset }));
-      }
-    });
-  }
-
-  /** The lines of the file for one batch of entries. */
-  private async batch(
-    tx: Tx,
-    filter: AuditFilter,
-    part: { readonly query: AuditExportQuery; readonly offset: number },
-  ): Promise<string> {
-    const lines = await findLines(tx, filter, {
-      isDescending: isDescending(part.query),
-      limit: EXPORT_BATCH,
-      offset: part.offset,
-    });
-    const names = await namesOfUsers(tx, actorIdsOf(lines));
-    return lines
-      .map((line) =>
-        csvLine([
-          shopDateTimeOf(line.occurredAt),
-          line.action,
-          line.reference,
-          line.actorId === null ? "" : (names.get(line.actorId)?.name ?? ""),
-          line.reason,
-        ]),
-      )
-      .join("");
+    return this.exporter.run(
+      {
+        fileName: `audit-history-${this.clock.today()}.csv`,
+        header: EXPORT_HEADER,
+        count: (tx) => countLines(tx, filter),
+        rows: async (tx, slice) => {
+          const lines = await findLines(tx, filter, {
+            isDescending: isDescending(query),
+            ...slice,
+          });
+          const names = await namesOfUsers(tx, actorIdsOf(lines));
+          return lines.map((line) => [
+            shopDateTimeOf(line.occurredAt),
+            line.action,
+            line.reference,
+            line.actorId === null ? "" : (names.get(line.actorId)?.name ?? ""),
+            line.reason,
+          ]);
+        },
+        record: (tx, rows) =>
+          this.audit.record(tx, {
+            action: "audit.export",
+            entityType: "audit_log",
+            reference: "",
+            after: { filters: describedFilters(query), rows },
+          }),
+      },
+      sink,
+    );
   }
 }

@@ -786,7 +786,7 @@ paths:
   "/suppliers/export":
     get:
       operationId: api_sup_09
-      summary: "CSV of the filtered list"
+      summary: "CSV of the list with the same q, status and sort and no paging: the columns Supplier, Mobile, Address, Status. At most 10 exports in 10 minutes for each user (429); more than 100,000 rows answers 422 EXPORT_TOO_LARGE"
       tags: ["Suppliers"]
       x-api-id: API-SUP-09
       x-permission: "cost.view"

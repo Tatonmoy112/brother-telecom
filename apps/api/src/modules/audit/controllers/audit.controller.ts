@@ -4,7 +4,7 @@ import { Controller, Get, Inject, Param, Query, Req, Res } from "@nestjs/common"
 import type { Request, Response } from "express";
 
 import { Requires, StepUp } from "../../../platform/access/route-access.decorators.js";
-import { beginAttachment, writeChunk } from "../../../platform/http/attachment.js";
+import { csvSinkOf } from "../../../platform/http/csv-export.js";
 import { ExportLimit } from "../../../platform/http/export-limit.js";
 import { assertSameOriginFetch } from "../../../platform/http/same-origin-fetch.js";
 import { AuditHistoryService } from "../services/audit-history.service.js";
@@ -38,12 +38,7 @@ export class AuditController {
     @Res() response: Response,
   ): Promise<void> {
     assertSameOriginFetch(request);
-    await this.history.export(auditExportQuerySchema.parse(query), {
-      begin: (fileName) => {
-        beginAttachment(response, { fileName, contentType: "text/csv; charset=utf-8" });
-      },
-      write: (text) => writeChunk(response, text),
-    });
+    await this.history.export(auditExportQuerySchema.parse(query), csvSinkOf(response));
     response.end();
   }
 

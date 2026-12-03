@@ -515,7 +515,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **Used values.** `usedAttributeValues(tx)` gives the ROM, RAM, colour and region values of the active variants to the settings module for the lookups (FR-CAT-007; "Settings as built", Lookups).
 - **Not built yet:** the count of phones an edit renames (API-INV-20, with inventory).
 
-**Suppliers as built** (`modules/parties`; API-SUP-01 to 04, 08). The same shape as brands, with these additions.
+**Suppliers as built** (`modules/parties`; API-SUP-01 to 04, 08, 09). The same shape as brands, with these additions.
 
 - **Create.** Inside `Idempotency.run`: take the next code with `nextCode(tx, 'supplier')` (a sequence, so a refused create leaves a gap in the codes, which FR-GEN-016 allows), insert the supplier (active, version 1), audit `supplier.create` with `after: {name, contactPerson, phone, address, notes}`. The service makes no check of its own for the mobile or the name: `suppliers_phone_uq` and `suppliers_name_uq` (on `lower(btrim(name))`) decide, also between two requests at the same moment. When both are taken the answer names one of them, whichever index PostgreSQL checks first.
 - **The mobile.** The contract's `mobileSchema` normalises and then checks it, so the service and the database only ever see the stored form. A supplier's own mobile typed another way is therefore no change.
@@ -524,8 +524,9 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **List.** `status` becomes a predicate on `is_active`, or none. `q` matches part of the name, the mobile or the address in any letter case; when the text is three or more digits once `normalizeMobile` has removed separators and the country code, the mobile is also matched against that form. Order: `lower(btrim(name))`, or the code by its length and then its text (so `SUP-1000000` comes after `SUP-999999`), then `id`.
 - **Lookup.** The same query with `is_active` fixed to true and four columns answered. It has its own contract schema, so `status` and `sort=code` are refused there like unknown keys.
 - **Views.** `GET` routes need `cost.view` and answer every field. Create and edit need `catalog.manage`; their answer is built by `savedViewFor(actor, record)`: every field for an Owner or a holder of `cost.view`, otherwise the lookup's fields with `isActive` and `version`.
+- **Export** (API-SUP-09). `SuppliersService.export` gives `CsvExporter` (§7) its plan: the count and the batches come from the list's own filter and order (`selectionOf` in the repository, so the file and the screen cannot disagree), the columns are Supplier, Mobile, Address and Status, the file is `suppliers-<today>.csv`, and the audit entry is `supplier.export` with entity type `supplier`, no reference, and `after: {filters, rows}`. The route is declared before `:id` and needs `cost.view`, step-up, the export limit and the download check.
 - **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `suppliers`.
-- **Not built yet:** the cards and tabs of the profile (document 07 §2.3); the CSV export; `Parties.resolveSupplier` for purchases (§2.1), with purchasing.
+- **Not built yet:** the cards and tabs of the profile (document 07 §2.3); `Parties.resolveSupplier` for purchases (§2.1), with purchasing.
 
 **Files as built** (`modules/files`; API-SET-06, 07; ADR-0014; document 09 §5).
 
@@ -728,12 +729,14 @@ Each report is one SQL statement for the page and one for the totals, both built
 
 Exports run in a `Db.snapshot` and stream rows from a cursor through the CSV writer or `exceljs` streaming workbook, applying the same filters without paging. The row count is taken first in the same snapshot; above 100,000 the export is refused (`EXPORT_TOO_LARGE`) before a byte is sent. CSV cells are escaped as in SRS FR-RPT-003.
 
-**Exports as built** (first used by the audit history; `platform/http`, `packages/domain/src/exports/csv.ts`).
+**Exports as built** (`platform/http`, `packages/domain/src/exports/csv.ts`; used by the audit history and the supplier list).
+
+- **One piece for every export.** `CsvExporter.run(plan, sink)` (`platform/http/csv-export.ts`) holds the steps below and their order. A list gives it a plan: `fileName`, `header`, `count(tx)`, `rows(tx, {offset, limit})` answering the cells of one batch, and `record(tx, rows)`, which writes the list's audit entry. The exporter writes every cell through `csvLine`, so no list can leave a formula unescaped. The sink is `csvSinkOf(response)` in a route; the services know nothing of HTTP.
 
 - **Order of the checks.** The permission guard; the step-up guard (`STEP_UP_REQUIRED`); `@ExportLimit()`, which counts 10 exports in 10 minutes for each signed-in user, one count across every export of the application (`429 RATE_LIMITED`; kept in the API process with `@nestjs/throttler`); then, in the route, `assertSameOriginFetch` and the query's schema. A request the first two guards refuse is not counted.
 - **Reading.** One `Db.snapshot`. The rows are counted; above `EXPORT_MAX_ROWS` (100,000) the answer is `EXPORT_TOO_LARGE`. The rows are then read in batches of 1,000 with `LIMIT` and `OFFSET` in the list's order, which is stable inside one snapshot, and each batch is written to the response before the next is read, waiting for the connection to take it. No database cursor is used. If the reader goes away, reading stops.
-- **The audit entry** `<list>.export` (here `audit.export`) is written in a transaction of its own after the count and before the first byte: `after` holds `filters` (those that were given) and `rows`. A download that breaks afterwards leaves the entry, which is the safe side. Because the snapshot is older than the entry, an export never contains itself.
-- **The file.** `CSV_BYTE_ORDER_MARK`, a header line and one `csvLine` for each row (`@bt/domain`): a cell beginning with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe; a cell with a comma, a quote or a line break is quoted and its quotes doubled; lines end with CRLF. Sent as `text/csv; charset=utf-8` with `Content-Disposition: attachment` and a name the application makes (`audit-history-<today>.csv`), `Cache-Control: no-store` and `nosniff`. A time is written in shop time as `YYYY-MM-DD HH:MM:SS`.
+- **The audit entry** `<list>.export` (`audit.export`, `supplier.export`) is written in a transaction of its own after the count and before the first byte: `after` holds `filters` (those that were given) and `rows`. A download that breaks afterwards leaves the entry, which is the safe side. Because the snapshot is older than the entry, an export never contains itself.
+- **The file.** `CSV_BYTE_ORDER_MARK`, a header line and one `csvLine` for each row (`@bt/domain`): a cell beginning with `=`, `+`, `-`, `@`, tab or carriage return gets a leading apostrophe; a cell with a comma, a quote or a line break is quoted and its quotes doubled; lines end with CRLF. Sent as `text/csv; charset=utf-8` with `Content-Disposition: attachment` and a name the application makes (`audit-history-<today>.csv`, `suppliers-<today>.csv`), `Cache-Control: no-store` and `nosniff`. A time is written in shop time as `YYYY-MM-DD HH:MM:SS`. A mobile is written as it is stored (SRS FR-RPT-003).
 
 **Audit history as built** (`modules/audit`: `AuditController`, `AuditHistoryService`, `repositories/audit.repository.ts`; API-AUD-01 to 03).
 

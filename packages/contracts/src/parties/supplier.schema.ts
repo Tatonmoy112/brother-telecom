@@ -6,7 +6,7 @@ import { mobileSchema } from "../primitives/formats.schema.js";
 import { idSchema } from "../primitives/id.schema.js";
 import { trimmedText } from "../primitives/text.schema.js";
 
-// Suppliers (document 07 §2.3, API-SUP-01 to 04, 08; SRS §5 field table, FR-SUP-001, 002).
+// Suppliers (document 07 §2.3, API-SUP-01 to 04, 08, 09; SRS §5 field table, FR-SUP-001, 002).
 // Name, mobile and address are required (C-01). The mobile is brought to its stored form before
 // it is checked (FR-GEN-007), so the parsed value is what the database holds.
 
@@ -99,6 +99,17 @@ export const supplierListQuerySchema = listQuerySchema({
 });
 
 export type SupplierListQuery = z.infer<typeof supplierListQuerySchema>;
+
+/**
+ * The query of `GET /suppliers/export` (API-SUP-09): the list's search, status and sort, without
+ * pages, for the file has every matching supplier.
+ */
+export const supplierExportQuerySchema = supplierListQuerySchema.omit({
+  page: true,
+  pageSize: true,
+});
+
+export type SupplierExportQuery = z.infer<typeof supplierExportQuerySchema>;
 
 export const supplierListResponseSchema = listResponseSchema(supplierSchema, noSummarySchema);
 
