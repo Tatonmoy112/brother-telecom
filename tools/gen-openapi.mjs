@@ -48,6 +48,7 @@ const bodies = {
   "API-SUP-04": "SupplierUpdate",
   "API-CUS-02": "CustomerCreate",
   "API-CUS-04": "CustomerUpdate",
+  "API-CUS-08": "CustomerRedact",
   "API-CAT-02": "BrandCreate",
   "API-CAT-03": "BrandUpdate",
   "API-CAT-05": "ModelCreate",
@@ -95,6 +96,7 @@ const responses = {
   "API-CUS-02": "Customer",
   "API-CUS-03": "Customer",
   "API-CUS-04": "Customer",
+  "API-CUS-08": "Customer",
   "API-CAT-01": "BrandList",
   "API-CAT-02": "Brand",
   "API-CAT-03": "Brand",
@@ -112,6 +114,8 @@ const responses = {
   "API-SAL-03": "SaleConfirmed",
   "API-SAL-05": "InvoiceDocument",
 };
+// Commands that change one record and create none: they name its version in If-Match and answer 200.
+const versionedCommands = new Set(["API-CUS-08"]);
 const multipart = new Set(["API-SET-06", "API-MIG-01"]);
 const binary = new Set([
   "API-SET-07",
@@ -219,7 +223,8 @@ for (const [p, ops] of paths) {
     if (r.perm === "public") out += `      security: []\n`;
     const ps = [];
     if (r.idem) ps.push(`        - $ref: "#/components/parameters/IdempotencyKey"`);
-    if (r.method === "patch") ps.push(`        - $ref: "#/components/parameters/IfMatch"`);
+    if (r.method === "patch" || versionedCommands.has(r.id))
+      ps.push(`        - $ref: "#/components/parameters/IfMatch"`);
     // A user's own sessions are a handful of rows: that list is not paged.
     if (isList && r.id !== "API-AUTH-12")
       ps.push(
@@ -243,7 +248,7 @@ for (const [p, ops] of paths) {
     } else if (bodies[r.id]) {
       out += `      requestBody:\n        required: true\n        content:\n          application/json:\n            schema: { $ref: "#/components/schemas/${bodies[r.id]}" }\n`;
     }
-    const ok = r.method === "post" && r.idem ? "201" : "200";
+    const ok = r.method === "post" && r.idem && !versionedCommands.has(r.id) ? "201" : "200";
     out += `      responses:\n        ${q(ok)}:\n          description: Success\n`;
     if (binary.has(r.id)) {
       out += `          content:\n            application/octet-stream:\n              schema: { type: string, format: binary }\n`;

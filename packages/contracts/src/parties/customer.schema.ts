@@ -4,9 +4,9 @@ import { listQuerySchema } from "../lists/list-query.schema.js";
 import { listResponseSchema, noSummarySchema } from "../lists/list-response.schema.js";
 import { mobileSchema } from "../primitives/formats.schema.js";
 import { idSchema } from "../primitives/id.schema.js";
-import { trimmedText } from "../primitives/text.schema.js";
+import { reasonSchema, trimmedText } from "../primitives/text.schema.js";
 
-// Customers (document 07 §2.4, API-CUS-01 to 04; SRS §9 field table, FR-CUS-001, 002).
+// Customers (document 07 §2.4, API-CUS-01 to 04, 08; SRS §9 field table, FR-CUS-001 to 007).
 // Name, mobile and address are required (C-01). The mobile is brought to its stored form before
 // it is checked (FR-GEN-007), so the parsed value is what the database holds. The mobile is what
 // identifies a customer: names may repeat.
@@ -57,6 +57,14 @@ export const customerUpdateRequestSchema = z
 export type CustomerUpdateRequest = z.infer<typeof customerUpdateRequestSchema>;
 
 /**
+ * The body of `POST /customers/{id}/redact` (API-CUS-08): why the customer is redacted. What is
+ * cleared is not chosen: it is always the address, the email and the notes (SRS FR-CUS-005).
+ */
+export const customerRedactRequestSchema = z.strictObject({ reason: reasonSchema });
+
+export type CustomerRedactRequest = z.infer<typeof customerRedactRequestSchema>;
+
+/**
  * A customer as everyone who sells gets it: the list, one customer, create and edit. There is
  * one view (document 09 §3): staff see every customer and every field, on screen.
  */
@@ -72,6 +80,12 @@ export const customerSchema = z.strictObject({
   address: z.string(),
   notes: z.string(),
   isActive: z.boolean(),
+  /**
+   * When an Owner redacted the customer, and `null` for every other customer. A redacted customer
+   * cannot be chosen for a sale until an Owner restores it (FR-CUS-006). The reason is not here:
+   * it is in the audit history.
+   */
+  redactedAt: z.iso.datetime().nullable(),
   /** The version an edit must name in `If-Match` (document 07 §1.3). */
   version: z.int().min(1),
 });

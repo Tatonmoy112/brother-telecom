@@ -463,7 +463,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 | Service method | Extra rules |
 |---|---|
 | `Parties.saveSupplier` | Name, mobile, address required |
-| `Parties.saveCustomer` | Name, mobile, address required; email format; changing `isActive` needs role Owner. Saving a redacted customer with an address clears `redacted_at` and `redaction_reason` (Owner only) |
+| `Parties.saveCustomer` | Name, mobile, address required; email format; changing `isActive` needs role Owner. Saving a redacted customer with an address clears `redacted_at` and `redaction_reason` and switches the customer on, unless the same save says `isActive` false (Owner only) |
 | `Parties.redactCustomer` | Owner only; reason required. One `UPDATE` with the usual `version` condition: address `''`, email null, notes `''`, `is_active = false`, `redacted_at = now()`, `redaction_reason = $reason`, `version = version + 1`, `updated_at`, `updated_by`. Audit `customer.redact` with `after: {fields: ['address', 'email', 'notes'], reason}` and no `before` values |
 | `Catalog.saveBrand / saveModel / saveVariant` | ROM, RAM, colour required for a variant. Changing an existing variant's ROM, RAM, colour or region, or moving it to another model, always needs step-up (no count is taken here: `catalog` does not read `inventory`). The dialog shows how many unsold and sold phones the edit renames, from `Inventory.variantUsage` (API-INV-20) |
 | `Settings.updateBusiness` | `logoFileId` must reference an image file |
@@ -528,16 +528,18 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `suppliers`.
 - **Not built yet:** the cards and tabs of the profile (document 07 §2.3); `Parties.resolveSupplier` for purchases (§2.1), with purchasing.
 
-**Customers as built** (`modules/parties`; API-CUS-01 to 04). The same shape as suppliers, with these differences.
+**Customers as built** (`modules/parties`; API-CUS-01 to 04, 08). The same shape as suppliers, with these differences.
 
-- **One view.** All four routes need `sales.create` and answer every field. `CustomersService` takes only the caller's ID and role.
+- **One view.** The four routes of the list, the record, create and edit need `sales.create` and answer every field, `redactedAt` included; the reason of a redaction is answered by none. `CustomersService` takes only the caller's ID and role.
 - **Create.** Inside `Idempotency.run`: `nextCode(tx, 'customer')`, insert (active, version 1), audit `customer.create` with `after: {name, phone, email, address, notes}`. Only `customers_phone_uq` can refuse; there is no unique index on the name.
 - **Email.** The contract trims it, limits it to 254 characters and checks the basic format; `null` is "none". In an edit, a field left out keeps the email and `null` removes it, so the service does not read the email with `??`.
-- **Edit.** Read (`NOT_FOUND`); compare the version (`STALE_VERSION`); a redacted customer (`redacted_at` set) is refused with `FORBIDDEN`, until restoring is built with redaction; work out the changed fields; none: answer the customer and write nothing; `isActive` among them and the caller not an Owner: `FORBIDDEN`, the whole edit; then the versioned `UPDATE` and the audit entry `customer.update` with the changed fields only. The role is checked after the read because only a change of the switch needs it.
-- **Audit.** The reference is the customer's code. The entries hold the values, personal details included, as document 09 §8 lays down for master data.
+- **Edit.** Read (`NOT_FOUND`); compare the version (`STALE_VERSION`); for a redacted customer the edit is a restore (below); work out the changed fields; none: answer the customer and write nothing; `isActive` among them and the caller not an Owner: `FORBIDDEN`, the whole edit; then the versioned `UPDATE` and the audit entry `customer.update` with the changed fields only. The role is checked after the read because only a change of the switch needs it.
+- **Redact** (`CustomersService.redact`, inside `Idempotency.run`; route `@OwnerOnly() @StepUp()`, which replaces the controller's `sales.create`). Read (`NOT_FOUND`); compare the version from `If-Match` (`STALE_VERSION`); already redacted: answer the customer, write nothing; otherwise the one `UPDATE` of the table above with the version condition (zero rows: `STALE_VERSION`), and the audit entry `customer.redact` with the reason in the entry's `reason` and `after: {fields: ['address', 'email', 'notes'], reason}`. The former values are never read into the entry. Two redactions at the same moment: one writes, the other is `412`.
+- **Restore.** In `update`, when `redacted_at` is set: the caller must be an Owner (`FORBIDDEN`) and the body must name `address` (`VALIDATION_FAILED` on `address`). The new values are those of an edit with `isActive` true unless the body says false; `updateCustomer` sets `redacted_at` and `redaction_reason` to `NULL` in every edit, so an edited customer is never redacted. The audit entry is `customer.restore` with the changed fields, which include `isActive` when it changes. No step-up: document 09 §2.6 asks for it on redaction, not on a customer edit.
+- **Audit.** The reference is the customer's code. The entries of a create, an edit and a restore hold the values, personal details included, as document 09 §8 lays down for master data; the entry of a redaction holds field names only, and earlier entries are not touched (SRS FR-CUS-007).
 - **List.** As for suppliers, through the shared `matchingParty` (`repositories/party-search.ts`): name, mobile and address, and the mobile also in its normalised form. Names repeat, so the `id` that ends every order is what keeps pages stable.
 - **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `customers`.
-- **Not built yet:** the cards and tabs of the profile (document 07 §2.4); `Parties.redactCustomer` and restoring; the CSV export; `Parties.resolveCustomer` for a sale (§3.1), with sales.
+- **Not built yet:** the cards and tabs of the profile (document 07 §2.4); the CSV export; `Parties.resolveCustomer` for a sale (§3.1), with sales, which is also where a redacted customer is refused a sale.
 
 **Files as built** (`modules/files`; API-SET-06, 07; ADR-0014; document 09 §5).
 

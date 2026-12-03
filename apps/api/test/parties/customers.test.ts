@@ -182,6 +182,7 @@ describe("POST /customers (API-CUS-02)", () => {
       code: expect.stringMatching(/^CUS-\d{6,}$/) as unknown,
       ...customer,
       email: null,
+      redactedAt: null,
       notes: "",
       isActive: true,
       version: 1,
@@ -468,6 +469,7 @@ describe("PATCH /customers/{id} (API-CUS-04)", () => {
       name,
       phone: stored.phone,
       email: null,
+      redactedAt: null,
       address: stored.address,
       notes: "",
       isActive: true,
@@ -780,66 +782,6 @@ describe("only an Owner switches a customer off or on (TC-CUS-04; document 09 §
   });
 });
 
-describe("a redacted customer (FR-CUS-005, 006): restoring it comes with redaction", () => {
-  it("is listed and read like any other, with nothing in the cleared fields", async () => {
-    const { cookie } = await actingOwner();
-    const redacted = await insertRedacted();
-    const expected = {
-      id: redacted.id,
-      code: redacted.code,
-      name: redacted.name,
-      phone: redacted.phone,
-      email: null,
-      address: "",
-      notes: "",
-      isActive: false,
-      version: 1,
-    };
-
-    const read = await routes(cookie).read(redacted.id);
-    const listed = await routes(cookie).list(`?q=${redacted.phone}&status=inactive`);
-
-    expect(read.status).toBe(200);
-    expect(read.body).toEqual(expected);
-    expect(pageOf(listed).items).toEqual([expected]);
-  });
-
-  it.each([
-    ["a new address", { address: "1 Zq Lane" }],
-    ["a new name", { name: "Zq Another" }],
-    ["notes", { notes: "back again" }],
-    ["an email", { email: "zq@shop.example" }],
-    ["the switch", { isActive: true }],
-  ])("refuses an Owner's edit of it with %s, and writes nothing", async (_case, body) => {
-    const { cookie } = await actingOwner();
-    const redacted = await insertRedacted();
-
-    const response = await routes(cookie).edit(redacted.id, 1, body);
-
-    expect([response.status, codeOf(response)]).toEqual([403, "FORBIDDEN"]);
-    expect(await customerRow(redacted.id)).toMatchObject({
-      name: redacted.name,
-      address: "",
-      email: null,
-      notes: "",
-      is_active: false,
-      version: 1,
-    });
-    expect((await customerRow(redacted.id))?.["redacted_at"]).not.toBeNull();
-    expect(await entriesOf(redacted.id)).toEqual([]);
-  });
-
-  it("refuses a seller's edit of it", async () => {
-    const staff = await actingStaff(SELLER);
-    const redacted = await insertRedacted();
-
-    const response = await routes(staff.cookie).edit(redacted.id, 1, { address: "1 Zq Lane" });
-
-    expect([response.status, codeOf(response)]).toEqual([403, "FORBIDDEN"]);
-    expect(await customerRow(redacted.id)).toMatchObject({ address: "", version: 1 });
-  });
-});
-
 describe("GET /customers (API-CUS-01)", () => {
   /** Three customers that share a word in their address, the second switched off. */
   const three = async (): Promise<{ tag: string; all: Stored[] }> => {
@@ -867,6 +809,7 @@ describe("GET /customers (API-CUS-01)", () => {
         name: customer.name,
         phone: customer.phone,
         email: null,
+        redactedAt: null,
         address: customer.address,
         notes: "",
         isActive: index !== 1,
@@ -1032,6 +975,7 @@ describe("GET /customers/{id} (API-CUS-03)", () => {
       name: stored.name,
       phone: stored.phone,
       email,
+      redactedAt: null,
       address: stored.address,
       notes: "note",
       isActive: true,

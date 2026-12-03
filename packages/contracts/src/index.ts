@@ -184,6 +184,8 @@ export {
   customerListQuerySchema,
   type CustomerListResponse,
   customerListResponseSchema,
+  type CustomerRedactRequest,
+  customerRedactRequestSchema,
   customerSchema,
   type CustomerUpdateRequest,
   customerUpdateRequestSchema,

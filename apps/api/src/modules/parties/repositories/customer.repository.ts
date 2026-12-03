@@ -114,7 +114,11 @@ type CustomerEdit = CustomerValues & {
   readonly now: Date;
 };
 
-/** Writes an edit, if the customer still has the version it was made against. */
+/**
+ * Writes an edit, if the customer still has the version it was made against. An edited customer
+ * is never redacted: for a redacted one the edit is the restoring (SRS FR-CUS-006), and the two
+ * columns of the redaction are cleared with it.
+ */
 export const updateCustomer = async (tx: Tx, edit: CustomerEdit): Promise<boolean> => {
   const updated = await tx
     .update(customers)
@@ -125,11 +129,46 @@ export const updateCustomer = async (tx: Tx, edit: CustomerEdit): Promise<boolea
       address: edit.address,
       notes: edit.notes,
       isActive: edit.isActive,
+      redactedAt: null,
+      redactionReason: null,
       version: sql`${customers.version} + 1`,
       updatedAt: edit.now,
       updatedBy: edit.actorId,
     })
     .where(and(eq(customers.id, edit.id), eq(customers.version, edit.version)))
+    .returning({ id: customers.id });
+  return updated.length === 1;
+};
+
+type Redaction = {
+  readonly id: string;
+  /** The version the redaction was asked against. */
+  readonly version: number;
+  readonly reason: string;
+  readonly actorId: string;
+  readonly now: Date;
+};
+
+/**
+ * Redacts a customer in one statement (docs/08-lld.md §5; SRS FR-CUS-005), if it still has the
+ * version the redaction was asked against: the address, the email and the notes are cleared and
+ * the customer is switched off. The name, the mobile and the code stay.
+ */
+export const redactCustomer = async (tx: Tx, redaction: Redaction): Promise<boolean> => {
+  const updated = await tx
+    .update(customers)
+    .set({
+      address: "",
+      email: null,
+      notes: "",
+      isActive: false,
+      redactedAt: redaction.now,
+      redactionReason: redaction.reason,
+      version: sql`${customers.version} + 1`,
+      updatedAt: redaction.now,
+      updatedBy: redaction.actorId,
+    })
+    .where(and(eq(customers.id, redaction.id), eq(customers.version, redaction.version)))
     .returning({ id: customers.id });
   return updated.length === 1;
 };

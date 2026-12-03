@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   customerCreateRequestSchema,
   customerListQuerySchema,
+  customerRedactRequestSchema,
   customerSchema,
   customerUpdateRequestSchema,
 } from "./customer.schema.js";
 
-// Customers as they cross the API (document 07 §2.4, API-CUS-01 to 04; SRS §9 field table,
+// Customers as they cross the API (document 07 §2.4, API-CUS-01 to 04, 08; SRS §9 field table,
 // FR-CUS-001, 002; FR-GEN-007; TC-CUS-01, 03). The names, mobiles and emails here are invented.
 
 const ID = "01890f3e-7b1c-7cc3-98c4-dc0c0c07398f";
@@ -179,6 +180,7 @@ describe("a customer in answers", () => {
     address: "12 Zq Lane",
     notes: "",
     isActive: true,
+    redactedAt: null,
     version: 1,
   };
 
@@ -189,9 +191,23 @@ describe("a customer in answers", () => {
     );
   });
 
+  it("says when it was redacted, and has nothing in the cleared fields then (FR-CUS-005)", () => {
+    const redacted = {
+      ...CUSTOMER,
+      address: "",
+      isActive: false,
+      redactedAt: "2026-12-03T04:00:00.000Z",
+    };
+
+    expect(customerSchema.parse(redacted)).toEqual(redacted);
+  });
+
   it.each([
     ["a missing code", { code: undefined }],
     ["a missing email: none is null", { email: undefined }],
+    ["a missing redactedAt: not redacted is null", { redactedAt: undefined }],
+    ["a day for redactedAt: it is a moment", { redactedAt: "2026-12-03" }],
+    ["the reason of the redaction: it is not answered", { redactionReason: "Asked" }],
     ["version 0", { version: 0 }],
     ["an ID that is none", { id: "12" }],
     ["a field it does not know", { netSalesMinor: 0 }],
@@ -240,5 +256,26 @@ describe("customerListQuerySchema (API-CUS-01)", () => {
     ["a search of 101 characters", { q: "q".repeat(101) }],
   ])("refuses %s", (_case, query) => {
     expect(customerListQuerySchema.safeParse(query).success).toBe(false);
+  });
+});
+
+describe("customerRedactRequestSchema (API-CUS-08)", () => {
+  it("takes the reason, trimmed", () => {
+    expect(customerRedactRequestSchema.parse({ reason: "  Asked at the counter " })).toEqual({
+      reason: "Asked at the counter",
+    });
+    expect(customerRedactRequestSchema.parse({ reason: "r".repeat(300) }).reason).toHaveLength(300);
+  });
+
+  it.each([
+    ["no reason", {}],
+    ["an empty reason", { reason: "" }],
+    ["a reason of spaces only", { reason: "   " }],
+    ["a reason of 301 characters", { reason: "r".repeat(301) }],
+    ["null for the reason", { reason: null }],
+    ["the fields to clear: they are always the same three", { reason: "Asked", fields: ["name"] }],
+    ["a version in the body", { reason: "Asked", version: 1 }],
+  ])("refuses %s", (_case, body) => {
+    expect(customerRedactRequestSchema.safeParse(body).success).toBe(false);
   });
 });

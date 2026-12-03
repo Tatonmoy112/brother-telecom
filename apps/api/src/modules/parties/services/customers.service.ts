@@ -3,6 +3,7 @@ import type {
   CustomerCreateRequest,
   CustomerListQuery,
   CustomerListResponse,
+  CustomerRedactRequest,
   CustomerUpdateRequest,
 } from "@bt/contracts";
 import { Inject, Injectable } from "@nestjs/common";
@@ -20,6 +21,7 @@ import {
   findCustomer,
   insertCustomer,
   listCustomers,
+  redactCustomer,
   updateCustomer,
 } from "../repositories/customer.repository.js";
 import type { CustomerRecord } from "../repositories/customer.repository.js";
@@ -34,6 +36,16 @@ type Edit = {
   readonly request: CustomerUpdateRequest;
 };
 
+type Redaction = {
+  readonly id: string;
+  /** The version the redaction was asked against (`If-Match`). */
+  readonly version: number;
+  readonly request: CustomerRedactRequest;
+};
+
+/** What a redaction clears (SRS FR-CUS-005). Its audit entry names these and holds no value. */
+const REDACTED_FIELDS = ["address", "email", "notes"] as const;
+
 /** The fields of a customer an edit can change. */
 type CustomerFields = {
   readonly name: string;
@@ -46,8 +58,15 @@ type CustomerFields = {
 
 const FIELDS = ["name", "phone", "email", "address", "notes", "isActive"] as const;
 
-/** A customer as the API answers it. When it was redacted is not part of the answer. */
-const toCustomer = ({ redactedAt: _redactedAt, ...customer }: CustomerRecord): Customer => customer;
+/** A customer as the API answers it. */
+const toCustomer = (record: CustomerRecord): Customer => ({
+  ...record,
+  redactedAt: record.redactedAt?.toISOString() ?? null,
+});
+
+/** The refusal of an edit that names no address for a customer that has none. */
+const addressRequired = (): AppError =>
+  new AppError("VALIDATION_FAILED", [{ path: "address", code: "VALIDATION_FAILED" }]);
 
 const fieldsOf = (record: CustomerRecord): CustomerFields => ({
   name: record.name,
@@ -58,6 +77,11 @@ const fieldsOf = (record: CustomerRecord): CustomerFields => ({
   isActive: record.isActive,
 });
 
+type Change = {
+  readonly action: "customer.update" | "customer.restore";
+  readonly after: CustomerFields;
+};
+
 const withChanges = (before: CustomerFields, request: CustomerUpdateRequest): CustomerFields => ({
   name: request.name ?? before.name,
   phone: request.phone ?? before.phone,
@@ -67,6 +91,32 @@ const withChanges = (before: CustomerFields, request: CustomerUpdateRequest): Cu
   notes: request.notes ?? before.notes,
   isActive: request.isActive ?? before.isActive,
 });
+
+/**
+ * What an edit asks for. For a redacted customer the edit is the restoring (SRS FR-CUS-006): only
+ * an Owner may do it, it must give the address again, and it switches the customer on unless it
+ * says otherwise.
+ */
+const changeOf = (
+  actor: Actor,
+  current: CustomerRecord,
+  request: CustomerUpdateRequest,
+): Change => {
+  const before = fieldsOf(current);
+  if (current.redactedAt === null) {
+    return { action: "customer.update", after: withChanges(before, request) };
+  }
+  if (actor.role !== "owner") {
+    throw new AppError("FORBIDDEN");
+  }
+  if (request.address === undefined) {
+    throw addressRequired();
+  }
+  return {
+    action: "customer.restore",
+    after: { ...withChanges(before, request), isActive: request.isActive ?? true },
+  };
+};
 
 const only = (
   fields: CustomerFields,
@@ -127,13 +177,8 @@ export class CustomersService {
       if (current.version !== edit.version) {
         throw new AppError("STALE_VERSION");
       }
-      if (current.redactedAt !== null) {
-        // A redacted customer is changed only by restoring it (SRS FR-CUS-006), which is built
-        // with redaction. Until then nothing may write to the record.
-        throw new AppError("FORBIDDEN");
-      }
       const before = fieldsOf(current);
-      const after = withChanges(before, edit.request);
+      const { action, after } = changeOf(actor, current, edit.request);
       const changed = FIELDS.filter((field) => before[field] !== after[field]);
       if (changed.length === 0) {
         return toCustomer(current);
@@ -154,7 +199,7 @@ export class CustomersService {
         throw new AppError("STALE_VERSION");
       }
       await this.audit.record(tx, {
-        action: "customer.update",
+        action,
         entityType: "customer",
         entityId: edit.id,
         reference: current.code,
@@ -163,6 +208,42 @@ export class CustomersService {
       });
       return toCustomer(await this.record(tx, edit.id));
     });
+  }
+
+  /**
+   * Redacts a customer on that person's request (SRS FR-CUS-005 to 007), inside the transaction
+   * of the idempotent request. The audit entry names the fields that were cleared and the reason,
+   * and holds none of the values. A customer that is redacted already is answered as it is.
+   */
+  async redact(tx: Tx, actor: Actor, redaction: Redaction): Promise<CommandResult> {
+    const current = await this.record(tx, redaction.id);
+    if (current.version !== redaction.version) {
+      throw new AppError("STALE_VERSION");
+    }
+    if (current.redactedAt !== null) {
+      return { status: 200, body: toCustomer(current) };
+    }
+    const { reason } = redaction.request;
+    const isWritten = await redactCustomer(tx, {
+      id: redaction.id,
+      version: redaction.version,
+      reason,
+      actorId: actor.id,
+      now: this.clock.now(),
+    });
+    if (!isWritten) {
+      // Changed by another request between the read and the write.
+      throw new AppError("STALE_VERSION");
+    }
+    await this.audit.record(tx, {
+      action: "customer.redact",
+      entityType: "customer",
+      entityId: redaction.id,
+      reference: current.code,
+      reason,
+      after: { fields: [...REDACTED_FIELDS], reason },
+    });
+    return { status: 200, body: toCustomer(await this.record(tx, redaction.id)) };
   }
 
   private async record(tx: Tx, id: string): Promise<CustomerRecord> {

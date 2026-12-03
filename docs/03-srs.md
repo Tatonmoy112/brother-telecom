@@ -330,7 +330,7 @@ Phone rows (one per physical device, at least one):
 | FR-CUS-003 | Customer profile: cards Net sales (sum of the net revenue of the customer's sales, §13.2) and Transactions; tabs Overview, Sales, and Payments (Owner). Staff see only sales they created, and totals computed from those |
 | FR-CUS-004 | An inactive customer cannot be chosen for a new sale |
 | FR-CUS-005 | The Owner can **redact** a customer on that person's request, giving a reason. Redaction clears the address, email and notes on the customer record, marks the record redacted and inactive, and keeps the name and mobile so the customer's invoices can still be found |
-| FR-CUS-006 | A redacted customer cannot be chosen for a sale. If the person buys again, the Owner restores the record by entering the address again, which clears the redaction |
+| FR-CUS-006 | A redacted customer cannot be chosen for a sale. If the person buys again, the Owner restores the record by entering the address again, which clears the redaction and makes the customer active again |
 | FR-CUS-007 | Redaction does not change issued invoices, which keep the details printed on them, and does not remove earlier audit entries or existing backups. The confirmation dialog says so in plain words. The audit entry for a redaction records which fields were cleared, not their former values |
 
 ## 10. Sales (`SAL`)

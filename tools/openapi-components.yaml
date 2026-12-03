@@ -598,11 +598,18 @@ components:
         address: { type: string, minLength: 1, maxLength: 250 }
         notes: { type: string, maxLength: 500 }
         isActive: { type: boolean }
+    CustomerRedact:
+      description: Why the customer is redacted. The address, the email and the notes are cleared.
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 300 }
     Customer:
       description: A customer as every caller with sales.create gets it. The cards of FR-CUS-003 are not part of it yet.
       type: object
       additionalProperties: false
-      required: [id, code, name, phone, email, address, notes, isActive, version]
+      required: [id, code, name, phone, email, address, notes, isActive, redactedAt, version]
       properties:
         id: { type: string, format: uuid }
         code: { type: string, description: "For example CUS-000012. Given by the API." }
@@ -612,6 +619,10 @@ components:
         address: { type: string, description: "Empty only on a redacted customer." }
         notes: { type: string }
         isActive: { type: boolean }
+        redactedAt:
+          type: [string, "null"]
+          format: date-time
+          description: "When an Owner redacted the customer; null for every other customer."
         version:
           { type: integer, minimum: 1, description: "The version an edit names in If-Match." }
     CustomerList:
