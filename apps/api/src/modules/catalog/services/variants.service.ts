@@ -21,12 +21,13 @@ import { AuditService } from "../../audit/services/audit.service.js";
 import { assertSteppedUp } from "../../iam/guards/step-up.guard.js";
 import { findVariantModel } from "../repositories/model.repository.js";
 import {
+  findUsedAttributeValues,
   findVariant,
   insertVariant,
   listVariants,
   updateVariant,
 } from "../repositories/variant.repository.js";
-import type { VariantRecord } from "../repositories/variant.repository.js";
+import type { UsedAttributeValues, VariantRecord } from "../repositories/variant.repository.js";
 
 /** Who is making a change, and when they last entered their password again. */
 type Actor = { readonly id: string; readonly steppedUpAt: Date | null };
@@ -153,6 +154,15 @@ export class VariantsService {
       total: page.total,
       summary: {},
     };
+  }
+
+  /**
+   * The ROM, RAM, colour and region values of the active variants, for the suggestion lists of
+   * the forms (SRS FR-CAT-007). The settings module asks for them here and joins them to its own
+   * lists; it does not read `variants`.
+   */
+  usedAttributeValues(tx: Tx): Promise<UsedAttributeValues> {
+    return findUsedAttributeValues(tx);
   }
 
   /** Writes a new variant, inside the transaction of the idempotent request. */

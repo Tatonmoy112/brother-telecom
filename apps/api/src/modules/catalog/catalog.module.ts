@@ -15,5 +15,7 @@ import { VariantsService } from "./services/variants.service.js";
   imports: [AuditModule, FilesModule],
   controllers: [BrandsController, ModelsController, VariantsController],
   providers: [BrandsService, ModelsService, VariantsService],
+  // The settings module asks for the values used on variants (the lookups of the forms).
+  exports: [VariantsService],
 })
 export class CatalogModule {}

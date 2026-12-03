@@ -516,7 +516,7 @@ paths:
   "/lookups":
     get:
       operationId: api_set_05
-      summary: "businessName, the four suggestion lists (suggestions), today's business date (today). Values already used on variants are added to the lists with the catalog module"
+      summary: "businessName, the four suggestion lists (suggestions), today's business date (today). Each list is the settings list in its order, then the values in use on active variants that are not in it (compared without regard to letter case; each once; ordered as text). GET /settings shows only the settings lists"
       tags: ["Settings and files"]
       x-api-id: API-SET-05
       x-permission: "any"
@@ -2769,7 +2769,9 @@ components:
         width: { type: integer, minimum: 1 }
         height: { type: integer, minimum: 1 }
     SuggestionLists:
-      description: The four suggestion lists, each in the order it is shown.
+      description: >-
+        The four suggestion lists, each in the order it is shown. In the settings they are the
+        Owner's lists; in the lookups each is followed by the values in use on active variants.
       type: object
       additionalProperties: false
       required: [storage, ram, color, region]

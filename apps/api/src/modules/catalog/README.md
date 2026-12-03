@@ -4,6 +4,7 @@ Brands, models, variants; find-or-create used by purchasing.
 
 - **Owns tables:** brands, models, variants
 - **Design:** docs/08-lld.md §5 ("Brands as built", "Models as built", "Variants as built")
+- **Gives other modules:** `VariantsService.usedAttributeValues` to `settings`, for the suggestion lists of `GET /lookups`.
 - **Allowed dependencies:** see the module graph in docs/05-architecture.md B.3; enforced by ESLint.
 
 | Folder          | What it holds                                                                         |

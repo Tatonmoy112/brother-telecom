@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import sharp from "sharp";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { STORAGE } from "../../src/modules/files/files.tokens.js";
 import { createMemoryStorage } from "../../src/modules/files/services/memory-storage.js";
@@ -812,5 +812,248 @@ describe("GET /lookups (API-SET-05)", () => {
     expect(before).toBe(day);
     expect(after).not.toBe(day);
     expect(after).toBe(clock.today());
+  });
+});
+
+describe("GET /lookups: the values used on variants (FR-CAT-007)", () => {
+  type Lists = Record<"storage" | "ram" | "color" | "region", string[]>;
+
+  // Other tests of this file expect the lists as the settings hold them.
+  afterEach(async () => {
+    await pool.query("update variants set is_active = false where is_active");
+  });
+
+  const listsFor = async (cookie: string): Promise<Lists> =>
+    ((await server.http().get(LOOKUPS).set("Cookie", cookie)).body as { suggestions: Lists })
+      .suggestions;
+
+  const insertModel = async (change: Row = {}): Promise<string> => {
+    const brandId = newId();
+    const modelId = newId();
+    await insertRow("brands", { id: brandId, name: `Brand ${brandId}`, ...change }, pool);
+    await insertRow(
+      "models",
+      { id: modelId, brand_id: brandId, name: `Model ${modelId}`, ...change },
+      pool,
+    );
+    return modelId;
+  };
+
+  const insertVariant = async (modelId: string, change: Row = {}): Promise<void> => {
+    await insertRow(
+      "variants",
+      { id: newId(), model_id: modelId, storage: "256 GB", ram: "8 GB", color: "Black", ...change },
+      pool,
+    );
+  };
+
+  /** The four lists as the Owner keeps them, the same in every test. */
+  const keep = async (cookie: string): Promise<Lists> => {
+    const lists = {
+      storage: ["128 GB", "256 GB"],
+      ram: ["8 GB", "12 GB"],
+      color: ["Silver", "Black"],
+      region: ["Global"],
+    };
+    await save(cookie, "inventory", { suggestions: lists });
+    return lists;
+  };
+
+  it("adds a colour used on a variant after the colours of the settings", async () => {
+    const { cookie } = await owner();
+    const kept = await keep(cookie);
+    await insertVariant(await insertModel(), { color: "Zq Teal" });
+
+    const lists = await listsFor(cookie);
+
+    expect(lists.color).toEqual(["Silver", "Black", "Zq Teal"]);
+    expect(lists.storage).toEqual(kept.storage);
+    expect(lists.ram).toEqual(kept.ram);
+    expect(lists.region).toEqual(kept.region);
+  });
+
+  it("adds to each of the four lists the values of its own field", async () => {
+    const { cookie } = await owner();
+    await keep(cookie);
+    await insertVariant(await insertModel(), {
+      storage: "1 TB",
+      ram: "24 GB",
+      color: "Zq Coral",
+      region: "Zq Land",
+    });
+
+    expect(await listsFor(cookie)).toEqual({
+      storage: ["128 GB", "256 GB", "1 TB"],
+      ram: ["8 GB", "12 GB", "24 GB"],
+      color: ["Silver", "Black", "Zq Coral"],
+      region: ["Global", "Zq Land"],
+    });
+  });
+
+  it("adds nothing to the regions for a variant without a region", async () => {
+    const { cookie } = await owner();
+    const kept = await keep(cookie);
+    await insertVariant(await insertModel(), { region: "" });
+
+    expect((await listsFor(cookie)).region).toEqual(kept.region);
+  });
+
+  it("shows a value once when the settings and a variant both have it, as the settings spell it", async () => {
+    const { cookie } = await owner();
+    await save(cookie, "inventory", { suggestions: { color: ["Rose Gold"] } });
+    const modelId = await insertModel();
+    await insertVariant(modelId, { color: "rose gold" });
+    await insertVariant(modelId, { color: "ROSE GOLD", ram: "12 GB" });
+
+    expect((await listsFor(cookie)).color).toEqual(["Rose Gold"]);
+  });
+
+  it("shows a value once when variants spell it differently or use it many times", async () => {
+    const { cookie } = await owner();
+    await save(cookie, "inventory", { suggestions: { color: [] } });
+    const first = await insertModel();
+    const second = await insertModel();
+    await insertVariant(first, { color: "zq mint" });
+    await insertVariant(second, { color: "Zq Mint" });
+    await insertVariant(second, { color: "Zq Mint", storage: "512 GB" });
+
+    expect((await listsFor(cookie)).color).toEqual(["Zq Mint"]);
+  });
+
+  it("orders the added values as text, after the list of the settings in its own order", async () => {
+    const { cookie } = await owner();
+    await save(cookie, "inventory", { suggestions: { color: ["Zq Z first", "Zq A second"] } });
+    const modelId = await insertModel();
+    await insertVariant(modelId, { color: "zq cyan" });
+    await insertVariant(modelId, { color: "Zq Amber" });
+    await insertVariant(modelId, { color: "zq blue" });
+
+    expect((await listsFor(cookie)).color).toEqual([
+      "Zq Z first",
+      "Zq A second",
+      "Zq Amber",
+      "zq blue",
+      "zq cyan",
+    ]);
+  });
+
+  it("leaves out the values of a variant that is switched off", async () => {
+    const { cookie } = await owner();
+    const kept = await keep(cookie);
+    await insertVariant(await insertModel(), { color: "Zq Off", is_active: false });
+
+    expect((await listsFor(cookie)).color).toEqual(kept.color);
+  });
+
+  it("follows a variant as it is created, switched off, switched on and renamed", async () => {
+    const { cookie } = await owner();
+    await keep(cookie);
+    const modelId = await insertModel();
+    const edit = async (id: string, version: number, body: object): Promise<number> => {
+      const response = await server
+        .http()
+        .patch(`/api/v1/variants/${id}`)
+        .set("Cookie", cookie)
+        .set("If-Match", `"${String(version)}"`)
+        .send(body);
+      return response.status;
+    };
+    const colours = async (): Promise<string[]> => (await listsFor(cookie)).color;
+
+    const created = await server
+      .http()
+      .post("/api/v1/variants")
+      .set("Cookie", cookie)
+      .set("Idempotency-Key", newId())
+      .send({ modelId, storage: "256 GB", ram: "8 GB", color: "Zq Plum" });
+    const id = String((created.body as { id: unknown }).id);
+    const afterCreate = await colours();
+    const off = await edit(id, 1, { isActive: false });
+    const afterOff = await colours();
+    const on = await edit(id, 2, { isActive: true });
+    const afterOn = await colours();
+    const renamed = await edit(id, 3, { color: "Zq Grape" });
+    const afterRename = await colours();
+
+    expect([created.status, off, on, renamed]).toEqual([201, 200, 200, 200]);
+    expect(afterCreate).toEqual(["Silver", "Black", "Zq Plum"]);
+    expect(afterOff).toEqual(["Silver", "Black"]);
+    expect(afterOn).toEqual(["Silver", "Black", "Zq Plum"]);
+    expect(afterRename).toEqual(["Silver", "Black", "Zq Grape"]);
+  });
+
+  it("counts an active variant whose model and brand are switched off", async () => {
+    const { cookie } = await owner();
+    await keep(cookie);
+    await insertVariant(await insertModel({ is_active: false }), { color: "Zq Orphan" });
+
+    expect((await listsFor(cookie)).color).toEqual(["Silver", "Black", "Zq Orphan"]);
+  });
+
+  it("gives a seller, who may not read the catalog, the same lists as the Owner", async () => {
+    const { cookie } = await owner();
+    await keep(cookie);
+    await insertVariant(await insertModel(), { color: "Zq Shared", region: "Zq Region" });
+    const seller = await staff(["sales.create"]);
+
+    const forSeller = await server.http().get(LOOKUPS).set("Cookie", seller.cookie);
+    const catalog = await server.http().get("/api/v1/variants").set("Cookie", seller.cookie);
+
+    expect(catalog.status).toBe(403);
+    expect(forSeller.status).toBe(200);
+    expect((forSeller.body as { suggestions: Lists }).suggestions).toEqual(await listsFor(cookie));
+    expect(Object.keys(forSeller.body as object).sort()).toEqual([
+      "businessName",
+      "suggestions",
+      "today",
+    ]);
+    expect(Object.keys((forSeller.body as { suggestions: Lists }).suggestions).sort()).toEqual([
+      "color",
+      "ram",
+      "region",
+      "storage",
+    ]);
+  });
+
+  it("still needs a session when variants have values", async () => {
+    await insertVariant(await insertModel(), { color: "Zq Hidden" });
+
+    const response = await server.http().get(LOOKUPS);
+
+    expect(response.status).toBe(401);
+    expect(JSON.stringify(response.body)).not.toContain("Zq Hidden");
+  });
+
+  it("keeps the settings screen to the Owner's own lists, and saves none of the variants' values", async () => {
+    const { cookie } = await owner();
+    const kept = await keep(cookie);
+    await insertVariant(await insertModel(), { color: "Zq Stray", ram: "Zq Ram" });
+
+    const shown = await read(cookie);
+    const saved = await save(cookie, "inventory", { suggestions: { color: ["Black", "White"] } });
+    const stored = await pool.query(
+      "select value from attribute_values where value in ('Zq Stray', 'Zq Ram')",
+    );
+
+    expect(shown.inventory.suggestions).toEqual(kept);
+    expect(saved.status).toBe(200);
+    expect((saved.body as Settings).inventory.suggestions["color"]).toEqual(["Black", "White"]);
+    expect((saved.body as Settings).inventory.suggestions["ram"]).toEqual(kept.ram);
+    expect(stored.rows).toEqual([]);
+    expect((await listsFor(cookie)).color).toEqual(["Black", "White", "Zq Stray"]);
+  });
+
+  it("writes no audit entry and changes no version when the lists are read", async () => {
+    const { cookie } = await owner();
+    await keep(cookie);
+    await insertVariant(await insertModel(), { color: "Zq Quiet" });
+    const count = async (): Promise<unknown> =>
+      (await pool.query("select count(*)::int as n from audit_log")).rows[0];
+    const before = { audit: await count(), version: (await read(cookie)).version };
+
+    await listsFor(cookie);
+    await listsFor(cookie);
+
+    expect({ audit: await count(), version: (await read(cookie)).version }).toEqual(before);
   });
 });

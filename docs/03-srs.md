@@ -156,7 +156,7 @@ stateDiagram-v2
 | FR-CAT-005 | Model detail: Available units; Available stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ C-18** (the demo counted devices currently Sold); variant table |
 | FR-CAT-006 | An inactive brand, model or variant cannot be used on a new purchase. Existing stock of an inactive variant can still be sold |
 | FR-CAT-008 | Changing the ROM, RAM, colour or region of a variant that already has phones, or moving the variant to another model, renames every one of them, sold or not, in lists and future reports (printed invoices keep what they showed). The edit therefore needs step-up, and the dialog states how many unsold and sold phones it affects. To move one wrongly recorded phone to another variant, use the correction of §8.3 instead |
-| FR-CAT-007 | Suggestion lists for ROM, RAM, colour and region come from settings plus values already used on variants. Typing a value not on the list is allowed |
+| FR-CAT-007 | Suggestion lists for ROM, RAM, colour and region come from settings plus values already used on active variants **Δ C-39** (the demo took the values of every variant). The settings list comes first, in the Owner's order; then the other values in use, each once whatever its letter case, ordered as text. A value used only on switched-off variants is not suggested. Typing a value not on the list is allowed |
 
 ## 7. Purchases (`PUR`)
 

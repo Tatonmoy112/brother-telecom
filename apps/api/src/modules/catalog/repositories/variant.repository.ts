@@ -122,6 +122,36 @@ export const findVariant = async (tx: Tx, id: string): Promise<VariantRecord | u
   return row;
 };
 
+/** The values of each attribute, as variants have them: not yet joined, and with repeats. */
+export type UsedAttributeValues = {
+  readonly storage: string[];
+  readonly ram: string[];
+  readonly color: string[];
+  readonly region: string[];
+};
+
+/**
+ * What the active variants have as ROM, RAM, colour and region (SRS FR-CAT-007). One row for
+ * each distinct combination; a variant without a region gives an empty one.
+ */
+export const findUsedAttributeValues = async (tx: Tx): Promise<UsedAttributeValues> => {
+  const rows = await tx
+    .selectDistinct({
+      storage: variants.storage,
+      ram: variants.ram,
+      color: variants.color,
+      region: variants.region,
+    })
+    .from(variants)
+    .where(eq(variants.isActive, true));
+  return {
+    storage: rows.map((row) => row.storage),
+    ram: rows.map((row) => row.ram),
+    color: rows.map((row) => row.color),
+    region: rows.map((row) => row.region),
+  };
+};
+
 /** The fields of a variant that a create sets and an edit can change. */
 type VariantValues = {
   readonly modelId: string;

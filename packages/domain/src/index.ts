@@ -56,6 +56,7 @@ export { formatInvoiceNo, INVOICE_PAD_WIDTH } from "./sales/invoice-number.js";
 export { OUTAGE_MAX_DAYS_BACK, type OutageSale, outageSaleDate } from "./sales/outage-sale-date.js";
 
 export { variantDescription, type VariantParts } from "./catalog/variant-description.js";
+export { mergeSuggestions } from "./catalog/merge-suggestions.js";
 export { ageBand, type AgingBoundaries } from "./stock/age-band.js";
 
 export { CSV_BYTE_ORDER_MARK, csvCell, csvLine } from "./exports/csv.js";

@@ -162,7 +162,7 @@ flowchart TD
     imports --> inventory & parties & catalog & files
     inventory --> catalog & numbering
     payments --> numbering
-    settings --> files & numbering
+    settings --> files & numbering & catalog
     catalog --> files
     reporting --> db
     Workflows --> audit & idempotency & clock & iam
@@ -172,7 +172,7 @@ flowchart TD
 | Module | Owns (tables) | Responsibility |
 |---|---|---|
 | `iam` | `users`, `user_permissions`, `sessions`, `login_attempts`, `login_challenges`, `user_totp`, `user_backup_codes`, `security_events` | Sign-in, throttling, second factor, step-up, sessions, password rules, permission guard, current-user context |
-| `settings` | `business_settings`, `attribute_values` | Settings sections |
+| `settings` | `business_settings`, `attribute_values` | Settings sections; the lookups of the forms, for which it asks `catalog` for the values used on variants (FR-CAT-007) |
 | `catalog` | `brands`, `models`, `variants` | Catalog maintenance; find-or-create used by purchasing |
 | `parties` | `suppliers`, `customers` | Directories and profiles; find-or-create used by purchasing and sales |
 | `inventory` | `devices`, `device_imeis`, `device_events`, `stock_adjustments`, `stock_verifications`, `stock_verification_scans` | Device queries; the only code that changes device status, and the only code that writes any column of a device; adjustments; verification; device corrections (IMEI, variant); target prices, for one phone or a variant's phones |

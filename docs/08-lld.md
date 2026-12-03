@@ -480,9 +480,8 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **Audit.** `settings.business`; `settings.inventory`; `settings.invoicing` **only** when the prefix or the next number changed, with the old and new `invoicePrefix` and `nextInvoiceNumber` as the counter held them under the lock; a change of warranty text, terms or staff price limit is `settings.invoice_terms`. R-08 (document 06 §6) reads `settings.invoicing` as the start of a new run of numbers, so an entry of that name for a changed warranty text would let a real gap pass. One request that changes both writes both entries.
 - **Inventory.** The three boundaries are sent together as `agingDays`. A suggestion list that is named is replaced as a whole (delete and insert, `sort_order` from the order given); a list that is not named is untouched; a value may be in a list once, whatever its letter case (`422`, not silently dropped).
 - **Lengths:** name 1 to 120, phone up to 30, address up to 250, warranty text and terms up to 2,000 characters each; a suggestion 1 to 40 characters, at most 50 in a list.
-- **Lookups** (`GET /lookups`, any signed-in user): the business name, the four lists and `Clock.today()`. Nothing else of the settings.
+- **Lookups** (`GET /lookups`, any signed-in user): the business name, the four lists and `Clock.today()`. Nothing else of the settings. Each list is joined by `mergeSuggestions` (`packages/domain`): the stored list as it is, then the values in use on active variants that it does not hold, compared trimmed and without regard to letter case, each once (of two spellings, the first in text order), ordered as text. The values come from `VariantsService.usedAttributeValues(tx)` of the catalog, read in the same snapshot as the settings; the settings module does not read `variants` (document 05 B.3: `settings` may ask `catalog`). "Active" is the variant's own switch, whatever the state of its model and brand. `GET /settings` and the inventory edit are not joined: they show and store only what the Owner listed.
 - **The logo.** `PATCH /settings/business` takes `logoFileId`: an ID for which `FilesService.isImage(tx, id, 'logo')` is true, or `null`. Any other ID (a product image, an import file, an unknown one) answers `422` on `logoFileId`. The settings module asks the files module and does not read `files` itself. A replaced logo's file stays: an old invoice keeps the logo it was issued with.
-- **Not built yet:** values already used on variants in the lookups (with the catalog module).
 
 **Brands as built** (`modules/catalog`; API-CAT-01 to 03). The other master records of the catalog and the parties follow the same shape.
 
@@ -501,7 +500,7 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **List and detail.** One view: every caller holds `purchase.create` and a model has no cost field. The list joins the brand, filters by `brandId` and `includeInactive`, searches the model's name and the brand's name, and orders by `lower(btrim(name))` of the model, or of the brand and then the model. `variantCount` counts every variant, active or not. The detail answers the same fields with `ETag`.
 - **Switching off** a model leaves its variants as they are (FR-CAT-006 is checked by purchasing).
 - **Shared with other lists:** `searchPattern` in `platform/db` builds the `LIKE` pattern of every `q` (users, audit, brands, models); `flagFilterSchema` in the contracts is the value of every yes-or-no query parameter.
-- **Not built yet:** the available count in the list and the cards of the detail (document 07 §2.5); the values already used on variants in the lookups.
+- **Not built yet:** the available count in the list and the cards of the detail (document 07 §2.5).
 
 **Variants as built** (`modules/catalog`; API-CAT-08 to 10, and the variant table of API-CAT-06). The same shape as models, with these additions.
 
@@ -513,7 +512,8 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **List.** One view: a variant has no cost field. The query joins the model and the brand, filters by `modelId` and `includeInactive`, and searches the brand's name, the model's name, the four attributes and the code. Order: brand, model, then ROM, RAM, colour and region, each lower-cased and compared as text (`128 GB` comes before `64 GB`), then `id`. `sort=-model` reverses the brand and the model only; `sort=code` orders by the lower-cased code with `NULL` as PostgreSQL places it (last ascending, first descending).
 - **Model detail.** `ModelsService.find` adds `variants`: every variant of the model in the attribute order above, without the model and brand names.
 - **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `variants`.
-- **Not built yet:** the values already used on variants in the lookups (FR-CAT-007); the count of phones an edit renames (API-INV-20, with inventory).
+- **Used values.** `usedAttributeValues(tx)` gives the ROM, RAM, colour and region values of the active variants to the settings module for the lookups (FR-CAT-007; "Settings as built", Lookups).
+- **Not built yet:** the count of phones an edit renames (API-INV-20, with inventory).
 
 **Files as built** (`modules/files`; API-SET-06, 07; ADR-0014; document 09 §5).
 

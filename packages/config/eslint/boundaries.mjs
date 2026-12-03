@@ -10,7 +10,8 @@ const apiModuleGraph = {
   payments: [],
   parties: [],
   catalog: ["files"],
-  settings: ["files"],
+  // `catalog`: the lookups join the values used on variants to the suggestion lists (FR-CAT-007).
+  settings: ["files", "catalog"],
   reporting: [],
   files: [],
   audit: [],

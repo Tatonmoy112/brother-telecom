@@ -106,6 +106,7 @@ While turning the demo into a real system we changed these things. Most make the
 | C-36 | If a phone's IMEI or model was typed wrongly, the Owner can correct it as long as the phone has not been sold |
 | C-37 | The Owner can change the target price of phones in stock when prices change. Phones already sold are not affected |
 | C-38 | If the opening stock file was loaded with mistakes, it can be undone and loaded again before those phones are sold, and the cost of a single phone can be corrected until it is sold |
+| C-39 | The lists that suggest ROM, RAM, colour and region no longer show a value that is used only on switched-off products, for example one typed wrongly. Any value can still be typed |
 
 **New in reports**
 

@@ -37,6 +37,7 @@ The fixed decision is a modular monolith: one deployable API, with boundaries en
 5. Every module may depend on the infrastructure modules and on `iam` guards.
 6. A module writes only the tables it owns. Another module's data is changed only through that module's exported service, inside the caller's transaction (ADR-0003).
 7. No circular imports. A dependency-graph check runs in CI.
+8. `settings` may depend on `catalog`, for one read: `GET /lookups` gives each form's suggestion lists as the settings lists followed by the values in use on active variants (FR-CAT-007), and asks `catalog` for those through its service. Added on 2026-12-03 by the project owner's decision, in place of a second route that the web app would have had to join. `catalog` depends only on `files`, so no cycle arises, and `catalog` still may not depend on `settings`.
 
 ## Consequences
 

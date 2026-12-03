@@ -7,6 +7,7 @@ import type {
   SettingsResponse,
   SuggestionList,
 } from "@bt/contracts";
+import { mergeSuggestions } from "@bt/domain";
 import { Inject, Injectable } from "@nestjs/common";
 
 import type { Clock } from "../../../platform/clock/clock.js";
@@ -17,6 +18,7 @@ import type { IdGenerator } from "../../../platform/db/id-generator.js";
 import { AppError } from "../../../platform/errors/app-error.js";
 import { changeInvoiceCounter, readInvoiceCounter } from "../../../platform/numbering/numbering.js";
 import { AuditService } from "../../audit/services/audit.service.js";
+import { VariantsService } from "../../catalog/services/variants.service.js";
 import { FilesService } from "../../files/services/files.service.js";
 import {
   findSettings,
@@ -85,18 +87,31 @@ export class SettingsService {
     @Inject(NEW_ID) private readonly newId: IdGenerator,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(FilesService) private readonly files: FilesService,
+    @Inject(VariantsService) private readonly variants: VariantsService,
   ) {}
 
   read(): Promise<SettingsResponse> {
     return this.database.snapshot((tx) => this.readIn(tx));
   }
 
-  /** What every signed-in user's forms need, and nothing else of the settings. */
+  /**
+   * What every signed-in user's forms need, and nothing else of the settings. Each suggestion
+   * list is the Owner's list followed by the values the active variants use (SRS FR-CAT-007):
+   * the catalog is asked for those, in the same snapshot.
+   */
   async lookups(): Promise<LookupsResponse> {
-    const stored = await this.database.snapshot((tx) => findSettings(tx));
+    const { stored, used } = await this.database.snapshot(async (tx) => ({
+      stored: await findSettings(tx),
+      used: await this.variants.usedAttributeValues(tx),
+    }));
     return {
       businessName: stored.name,
-      suggestions: toResponse(stored, { prefix: "", nextValue: 1n }).inventory.suggestions,
+      suggestions: {
+        storage: mergeSuggestions(stored.suggestions.storage, used.storage),
+        ram: mergeSuggestions(stored.suggestions.ram, used.ram),
+        color: mergeSuggestions(stored.suggestions.color, used.color),
+        region: mergeSuggestions(stored.suggestions.region, used.region),
+      },
       today: this.clock.today(),
     };
   }
