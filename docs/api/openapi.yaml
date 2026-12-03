@@ -428,7 +428,7 @@ paths:
   "/settings":
     get:
       operationId: api_set_01
-      summary: "All settings sections"
+      summary: "All settings: version and the sections business (name, phone, address, logoFileId, the fixed currency and timezone), invoicing (invoicePrefix, nextInvoiceNumber, warrantyText, termsText, staffPriceLimitPercent) and inventory (lowStockThreshold, agingDays, suggestions). One version for all sections, also sent as ETag"
       tags: ["Settings and files"]
       x-api-id: API-SET-01
       x-permission: "settings.manage"
@@ -438,13 +438,13 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/Settings" }
         default:
           $ref: "#/components/responses/Problem"
   "/settings/business":
     patch:
       operationId: api_set_02
-      summary: "Name, phone, address, logo file"
+      summary: "Name, phone, address, with If-Match. Returns all settings. logoFileId is added with file upload (API-SET-06)"
       tags: ["Settings and files"]
       x-api-id: API-SET-02
       x-permission: "settings.manage"
@@ -462,13 +462,13 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/Settings" }
         default:
           $ref: "#/components/responses/Problem"
   "/settings/invoicing":
     patch:
       operationId: api_set_03
-      summary: "Prefix, next number, staff price limit, warranty, terms"
+      summary: "Prefix, next number, staff price limit, warranty, terms, with If-Match. Returns all settings. 409 INVOICE_NUMBER_IN_USE when the next number is not above every number used with the prefix"
       tags: ["Settings and files"]
       x-api-id: API-SET-03
       x-permission: "settings.manage"
@@ -486,13 +486,13 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/Settings" }
         default:
           $ref: "#/components/responses/Problem"
   "/settings/inventory":
     patch:
       operationId: api_set_04
-      summary: "Threshold, aging boundaries, suggestion lists"
+      summary: "Threshold, the three aging boundaries, suggestion lists, with If-Match. A list that is named is replaced as a whole. Returns all settings"
       tags: ["Settings and files"]
       x-api-id: API-SET-04
       x-permission: "settings.manage"
@@ -510,13 +510,13 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/Settings" }
         default:
           $ref: "#/components/responses/Problem"
   "/lookups":
     get:
       operationId: api_set_05
-      summary: "Suggestion lists, business name, today's business date"
+      summary: "businessName, the four suggestion lists (suggestions), today's business date (today). Values already used on variants are added to the lists with the catalog module"
       tags: ["Settings and files"]
       x-api-id: API-SET-05
       x-permission: "any"
@@ -526,7 +526,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/Lookups" }
         default:
           $ref: "#/components/responses/Problem"
   "/files":
@@ -2665,32 +2665,106 @@ components:
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }
+    SuggestionLists:
+      description: The four suggestion lists, each in the order it is shown.
+      type: object
+      additionalProperties: false
+      required: [storage, ram, color, region]
+      properties:
+        storage: { type: array, items: { type: string } }
+        ram: { type: array, items: { type: string } }
+        color: { type: array, items: { type: string } }
+        region: { type: array, items: { type: string } }
+    Settings:
+      description: All settings. One version for the three sections.
+      type: object
+      additionalProperties: false
+      required: [version, business, invoicing, inventory]
+      properties:
+        version: { type: integer, minimum: 1 }
+        business:
+          type: object
+          additionalProperties: false
+          required: [name, phone, address, logoFileId, currency, timezone]
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            address: { type: string }
+            logoFileId: { type: [string, "null"], format: uuid }
+            currency: { type: string, enum: [BDT] }
+            timezone: { type: string, enum: [Asia/Dhaka] }
+        invoicing:
+          type: object
+          additionalProperties: false
+          required:
+            [invoicePrefix, nextInvoiceNumber, warrantyText, termsText, staffPriceLimitPercent]
+          properties:
+            invoicePrefix: { type: string }
+            nextInvoiceNumber: { type: integer, minimum: 1 }
+            warrantyText: { type: string }
+            termsText: { type: string }
+            staffPriceLimitPercent: { type: integer, minimum: 0, maximum: 100 }
+        inventory:
+          type: object
+          additionalProperties: false
+          required: [lowStockThreshold, agingDays, suggestions]
+          properties:
+            lowStockThreshold: { type: integer, minimum: 0 }
+            agingDays:
+              { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 1 } }
+            suggestions: { $ref: "#/components/schemas/SuggestionLists" }
+    Lookups:
+      type: object
+      additionalProperties: false
+      required: [businessName, suggestions, today]
+      properties:
+        businessName: { type: string }
+        suggestions: { $ref: "#/components/schemas/SuggestionLists" }
+        today: { type: string, format: date, description: Today in the shop's time zone. }
     BusinessSettingsUpdate:
+      description: Only the fields to change, and at least one. The logo is added with file upload.
       type: object
+      additionalProperties: false
       properties:
-        name: { type: string }
-        phone: { type: string }
-        address: { type: string }
-        logoFileId: { type: [string, "null"], format: uuid }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: string, maxLength: 30 }
+        address: { type: string, maxLength: 250 }
     InvoicingSettingsUpdate:
+      description: Only the fields to change, and at least one.
       type: object
+      additionalProperties: false
       properties:
-        invoicePrefix: { type: string, pattern: "^[A-Za-z0-9-]+$" }
+        invoicePrefix:
+          type: string
+          pattern: "^[A-Za-z0-9-]{1,10}$"
+          description: Stored in upper case.
         nextInvoiceNumber: { type: integer, minimum: 1 }
-        warrantyText: { type: string }
-        termsText: { type: string }
+        warrantyText: { type: string, maxLength: 2000 }
+        termsText: { type: string, maxLength: 2000 }
+        staffPriceLimitPercent: { type: integer, minimum: 0, maximum: 100 }
     InventorySettingsUpdate:
+      description: Only the fields to change, and at least one. A list that is named is replaced as a whole.
       type: object
+      additionalProperties: false
       properties:
         lowStockThreshold: { type: integer, minimum: 0 }
-        agingDays: { type: array, minItems: 3, maxItems: 3, items: { type: integer, minimum: 1 } }
+        agingDays:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { type: integer, minimum: 1 }
+          description: Three boundaries, each above the one before.
         suggestions:
           type: object
+          additionalProperties: false
           properties:
-            storage: { type: array, items: { type: string } }
-            ram: { type: array, items: { type: string } }
-            color: { type: array, items: { type: string } }
-            region: { type: array, items: { type: string } }
+            storage:
+              { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 40 } }
+            ram: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 40 } }
+            color:
+              { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 40 } }
+            region:
+              { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 40 } }
     SupplierInput:
       type: object
       description: All of name, phone and address are required on create.

@@ -51,6 +51,62 @@ export const nextInvoice = async (tx: Tx): Promise<InvoiceNumber> => {
   };
 };
 
+/** The invoice counter as it stands: the prefix in force and the number the next sale gets. */
+export type InvoiceCounter = { readonly prefix: string; readonly nextValue: bigint };
+
+type CounterState = { prefix: string; next_value: bigint } & Record<string, unknown>;
+type HighestRow = { highest: bigint | null } & Record<string, unknown>;
+
+const toCounter = (row: CounterState | undefined): InvoiceCounter => {
+  if (row === undefined) {
+    throw new Error("The invoice counter row is missing: the database was not seeded.");
+  }
+  return { prefix: row.prefix, nextValue: row.next_value };
+};
+
+/** Reads the counter without locking it, to show it. */
+export const readInvoiceCounter = async (tx: Tx): Promise<InvoiceCounter> => {
+  const result = await tx.execute<CounterState>(
+    sql`SELECT prefix, next_value FROM document_counters WHERE key = 'invoice'`,
+  );
+  return toCounter(result.rows[0]);
+};
+
+/**
+ * Sets the invoice prefix, the next number, or both; what is not given stays (SRS FR-SAL-019).
+ *
+ * The counter row is locked first, so a sale that is taking a number finishes before the change
+ * and none is issued twice; like `nextInvoice`, this is the last lock a transaction takes. The new
+ * next number must be above every number already used with the new prefix, or the next sale would
+ * fail on it: the answer is then `in_use` and nothing is changed.
+ */
+export const changeInvoiceCounter = async (
+  tx: Tx,
+  change: { readonly prefix?: string | undefined; readonly nextValue?: bigint | undefined },
+): Promise<{ before: InvoiceCounter; after: InvoiceCounter } | "in_use"> => {
+  const locked = await tx.execute<CounterState>(
+    sql`SELECT prefix, next_value FROM document_counters WHERE key = 'invoice' FOR NO KEY UPDATE`,
+  );
+  const before = toCounter(locked.rows[0]);
+  const after = {
+    prefix: change.prefix ?? before.prefix,
+    nextValue: change.nextValue ?? before.nextValue,
+  };
+  const used = await tx.execute<HighestRow>(
+    sql`SELECT max(invoice_seq) AS highest FROM sales WHERE invoice_prefix = ${after.prefix}`,
+  );
+  const highest = used.rows[0]?.highest ?? null;
+  if (highest !== null && after.nextValue <= highest) {
+    return "in_use";
+  }
+  await tx.execute(
+    sql`UPDATE document_counters
+           SET prefix = ${after.prefix}, next_value = ${String(after.nextValue)}::bigint
+         WHERE key = 'invoice'`,
+  );
+  return { before, after };
+};
+
 /** The sequence behind each kind of code. Names are fixed here and sent as parameters. */
 const SEQUENCES = {
   supplier: "supplier_code_seq",

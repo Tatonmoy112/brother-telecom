@@ -145,11 +145,11 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 
 | ID | Method and path | Purpose | Perm | Idem | Requirements |
 |---|---|---|---|---|---|
-| API-SET-01 | `GET /settings` | All settings sections | `settings.manage` | | FR-SET-001 |
-| API-SET-02 | `PATCH /settings/business` | Name, phone, address, logo file ⚿ | `settings.manage` | | FR-SET-001, 002 |
-| API-SET-03 | `PATCH /settings/invoicing` | Prefix, next number, staff price limit, warranty, terms ⚿ | `settings.manage` | | FR-SET-001, FR-SAL-019 |
-| API-SET-04 | `PATCH /settings/inventory` | Threshold, aging boundaries, suggestion lists ⚿ | `settings.manage` | | FR-SET-001 |
-| API-SET-05 | `GET /lookups` | Suggestion lists, business name, today's business date | any | | FR-CAT-007, FR-SAL-009 |
+| API-SET-01 | `GET /settings` | All settings: `version` and the sections `business` (name, phone, address, `logoFileId`, the fixed `currency` and `timezone`), `invoicing` (`invoicePrefix`, `nextInvoiceNumber`, `warrantyText`, `termsText`, `staffPriceLimitPercent`) and `inventory` (`lowStockThreshold`, `agingDays`, `suggestions`). One version for all sections, also sent as `ETag` | `settings.manage` | | FR-SET-001 |
+| API-SET-02 | `PATCH /settings/business` | Name, phone, address ⚿, with `If-Match`. Returns all settings. `logoFileId` is added with file upload (API-SET-06) | `settings.manage` | | FR-SET-001, 002 |
+| API-SET-03 | `PATCH /settings/invoicing` | Prefix, next number, staff price limit, warranty, terms ⚿, with `If-Match`. Returns all settings. `409 INVOICE_NUMBER_IN_USE` when the next number is not above every number used with the prefix | `settings.manage` | | FR-SET-001, FR-SAL-019 |
+| API-SET-04 | `PATCH /settings/inventory` | Threshold, the three aging boundaries, suggestion lists ⚿, with `If-Match`. A list that is named is replaced as a whole. Returns all settings | `settings.manage` | | FR-SET-001 |
+| API-SET-05 | `GET /lookups` | `businessName`, the four suggestion lists (`suggestions`), today's business date (`today`). Values already used on variants are added to the lists with the catalog module | any | | FR-CAT-007, FR-SAL-009 |
 | API-SET-06 | `POST /files` | Upload an image (multipart); returns `fileId` | `settings.manage` or `catalog.manage` | | FR-CAT (model image), FR-SET (logo) |
 | API-SET-07 | `GET /files/{id}` | Serve a file. Logo and product images: any signed-in user. Import source files and error reports: Owner only ⚿, as an attachment with a generated name | any (images); owner (import files) | | FR-MIG-012 |
 | API-SET-08 | `POST /csp-reports` | Receives browser reports of content-security-policy violations; stored as security events; 8 KB limit, rate limited per address | public | | NFR-SEC |
