@@ -127,6 +127,25 @@ export {
   auditListResponseSchema,
 } from "./audit/audit.schema.js";
 
+export {
+  type Brand,
+  type BrandCatalogQuery,
+  brandCatalogQuerySchema,
+  type BrandCatalogResponse,
+  brandCatalogResponseSchema,
+  type BrandCreateRequest,
+  brandCreateRequestSchema,
+  type BrandNameItem,
+  brandNameItemSchema,
+  type BrandNamesQuery,
+  brandNamesQuerySchema,
+  type BrandNamesResponse,
+  brandNamesResponseSchema,
+  brandSchema,
+  type BrandUpdateRequest,
+  brandUpdateRequestSchema,
+} from "./catalog/brand.schema.js";
+
 export { cspReportRequestSchema, type CspViolation } from "./security/csp-report.schema.js";
 
 export {

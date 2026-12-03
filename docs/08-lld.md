@@ -484,6 +484,15 @@ Creates insert with a display code from `Numbering` where the entity has one, an
 - **The logo.** `PATCH /settings/business` takes `logoFileId`: an ID for which `FilesService.isImage(tx, id, 'logo')` is true, or `null`. Any other ID (a product image, an import file, an unknown one) answers `422` on `logoFileId`. The settings module asks the files module and does not read `files` itself. A replaced logo's file stays: an old invoice keeps the logo it was issued with.
 - **Not built yet:** values already used on variants in the lookups (with the catalog module).
 
+**Brands as built** (`modules/catalog`; API-CAT-01 to 03). The other master records of the catalog and the parties follow the same shape.
+
+- **Create.** Order: parse the body, read the idempotency key, then `Idempotency.run`: insert the brand (active, version 1, `created_by` and `updated_by` the acting user), audit `brand.create` with `after: {name}`. The service makes no check of its own for the name: `brands_name_uq` on `lower(btrim(name))` decides, also between two requests at the same moment, and its refusal is answered `409 BRAND_EXISTS` with nothing written.
+- **Edit.** One transaction: read the brand (`NOT_FOUND`); compare the version with `If-Match` (`IF_MATCH_REQUIRED`, `STALE_VERSION`); work out what would change; if nothing would, answer with the brand as it is and write nothing. Otherwise `UPDATE … WHERE id = $id AND version = $ifMatch` (zero rows: `STALE_VERSION`), then audit `brand.update` with `before` and `after` of the changed fields only. A change of only the letter case of a name is a change. The audit reference is the brand's name after the edit.
+- **Switching off.** A brand that has models can be switched off; its models and variants are left as they are. That an inactive brand cannot be used on a new purchase (FR-CAT-006) is checked by purchasing.
+- **List.** The controller chooses the view by the caller (`purchase.create`, or role Owner) and parses the query with that view's schema, so the names view has no `includeInactive` at all. Both read the same query in a snapshot: by `lower(btrim(name))`, then `id`; `q` matches part of the name in any letter case, with `%`, `_` and `\` as ordinary characters. `modelCount` counts every model of the brand, active or not, as the demo's Brands tab does.
+- **Never deleted.** There is no route that deletes, and the application's database role has no `DELETE` on `brands`.
+- **Not built yet:** models, variants, product images and the values already used on variants in the lookups.
+
 **Files as built** (`modules/files`; API-SET-06, 07; ADR-0014; document 09 §5).
 
 - **Storage.** `StoragePort` (`put`, `get`, `delete`), provided under the token `STORAGE`. The S3 adapter uses the five `S3_*` settings with path-style addresses, two attempts and a ten-second limit on each request; it creates a missing bucket at the first write only when `NODE_ENV` is not `production`. Tests replace it with storage in memory.

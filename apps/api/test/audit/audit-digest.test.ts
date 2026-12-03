@@ -545,14 +545,26 @@ describe("the worker's list of jobs", () => {
     // The bucket is part of the installation; here the test makes it, and reads it back, with an
     // adapter of its own. The job's adapter does neither.
     const reader = createS3Storage({ ...config.storage, bucket }, { canCreateBucket: true });
-    await reader.put("made-by-the-test", Buffer.from("x"), "text/plain");
+    // While the whole suite runs, the local mock can take longer than the adapter's time limit to
+    // create a bucket (see test/files/storage.test.ts), so making it is tried until it is through.
+    const attempts = 3;
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        await reader.put("made-by-the-test", Buffer.from("x"), "text/plain");
+        break;
+      } catch (error) {
+        if (attempt === attempts) {
+          throw error;
+        }
+      }
+    }
     await entry("2023-03-04T05:00:00.000Z");
 
     expect(await harness("2023-03-05T01:00:00.000Z").run(jobFor(backup(bucket)))).toBe("succeeded");
 
     const stored = await reader.get("audit-digests/2023-03-04.json");
     expect(stored?.toString("utf8")).toBe((await objectFor("2023-03-04")).body);
-  });
+  }, 90_000);
 
   it("fails when the backup bucket does not exist, and does not create it", async () => {
     const bucket = `bt-test-missing-${randomBytes(6).toString("hex")}`;

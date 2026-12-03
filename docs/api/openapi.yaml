@@ -982,7 +982,7 @@ paths:
   "/brands":
     get:
       operationId: api_cat_01
-      summary: "List of brand names (the sale form needs them); includeInactive needs purchase.create"
+      summary: "List of brand names (the sale form needs them), sorted by name; includeInactive needs purchase.create. Two views, below"
       tags: ["Catalog"]
       x-api-id: API-CAT-01
       x-permission: "sales.create"
@@ -997,12 +997,12 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ListResponse" }
+              schema: { $ref: "#/components/schemas/BrandList" }
         default:
           $ref: "#/components/responses/Problem"
     post:
       operationId: api_cat_02
-      summary: "Create"
+      summary: "Create; body { name }; answers the brand"
       tags: ["Catalog"]
       x-api-id: API-CAT-02
       x-permission: "catalog.manage"
@@ -1013,13 +1013,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/BrandInput" }
+            schema: { $ref: "#/components/schemas/BrandCreate" }
       responses:
         "201":
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/Brand" }
         default:
           $ref: "#/components/responses/Problem"
   "/brands/{id}":
@@ -1030,7 +1030,7 @@ paths:
         schema: { type: string, format: uuid }
     patch:
       operationId: api_cat_03
-      summary: "Edit"
+      summary: "Edit name, isActive; answers the brand"
       tags: ["Catalog"]
       x-api-id: API-CAT-03
       x-permission: "catalog.manage"
@@ -1041,13 +1041,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/BrandInput" }
+            schema: { $ref: "#/components/schemas/BrandUpdate" }
       responses:
         "200":
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/Brand" }
         default:
           $ref: "#/components/responses/Problem"
   "/models":
@@ -2892,11 +2892,56 @@ components:
         email: { type: [string, "null"], format: email }
         notes: { type: string, maxLength: 500 }
         isActive: { type: boolean }
-    BrandInput:
+    BrandCreate:
+      description: A new brand. It is active.
       type: object
+      additionalProperties: false
+      required: [name]
       properties:
-        name: { type: string, maxLength: 60 }
+        name: { type: string, minLength: 1, maxLength: 60 }
+    BrandUpdate:
+      description: Only the fields to change, and at least one.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
         isActive: { type: boolean }
+    Brand:
+      description: A brand as the Products screen shows it.
+      type: object
+      additionalProperties: false
+      required: [id, name, isActive, version, modelCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        isActive: { type: boolean }
+        version:
+          { type: integer, minimum: 1, description: "The version an edit names in If-Match." }
+        modelCount:
+          { type: integer, minimum: 0, description: "The models of the brand, active or not." }
+    BrandName:
+      description: A brand as the sale form needs it.
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    BrandList:
+      description: Items are Brand for a caller with purchase.create, and BrandName for any other.
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items:
+          oneOf:
+            - { type: array, items: { $ref: "#/components/schemas/Brand" } }
+            - { type: array, items: { $ref: "#/components/schemas/BrandName" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
     ModelInput:
       type: object
       properties:

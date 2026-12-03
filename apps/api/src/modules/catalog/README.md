@@ -3,7 +3,13 @@
 Brands, models, variants; find-or-create used by purchasing.
 
 - **Owns tables:** brands, models, variants
-- **Design:** docs/08-lld.md (§5)
+- **Design:** docs/08-lld.md §5 ("Brands as built")
 - **Allowed dependencies:** see the module graph in docs/05-architecture.md B.3; enforced by ESLint.
 
-Layers: `controllers/`, `services/`, `repositories/`, `presenters/`, `dto/`.
+| Folder          | What it holds                                                                         |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `controllers/`  | `brands.controller.ts`: the list in its two views, create and edit (API-CAT-01 to 03) |
+| `services/`     | `brands.service.ts`: the rules of a brand and its audit entries                       |
+| `repositories/` | `brand.repository.ts`: a page of brands, one brand, the insert, the versioned update  |
+
+Models and variants are added with the next parts of milestone M2.
