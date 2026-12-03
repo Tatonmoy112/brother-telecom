@@ -3,6 +3,7 @@ import { and, asc, desc, eq, ilike, sql } from "drizzle-orm";
 
 import type { Tx } from "../../../platform/db/database.js";
 import { brands } from "../../../platform/db/schema/index.js";
+import { searchPattern } from "../../../platform/db/search-pattern.js";
 
 // What the catalog reads and writes of brands (docs/08-lld.md §5). Every function takes the
 // transaction it runs in.
@@ -14,9 +15,6 @@ const RECORD = {
   version: brands.version,
   modelCount: sql<number>`(SELECT count(*)::int FROM models m WHERE m.brand_id = brands.id)`,
 };
-
-/** In a search, `%`, `_` and `\` are what the user typed, not wildcards (SRS FR-GEN-018). */
-const containing = (text: string): string => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 
 /** The name as the unique index holds it, so the list is in the order a person expects. */
 const NAME_ORDER = sql`lower(btrim(${brands.name}))`;
@@ -30,9 +28,10 @@ export type BrandPage = { readonly rows: Brand[]; readonly total: number };
 
 /** One page of brands by name, and how many match in all. The search looks at the name. */
 export const listBrands = async (tx: Tx, query: BrandListQuery): Promise<BrandPage> => {
+  const pattern = searchPattern(query.q);
   const matching = and(
     query.includeInactive ? undefined : eq(brands.isActive, true),
-    query.q === undefined || query.q === "" ? undefined : ilike(brands.name, containing(query.q)),
+    pattern === undefined ? undefined : ilike(brands.name, pattern),
   );
   const direction = query.sort?.descending === true ? desc : asc;
 
@@ -71,6 +70,17 @@ type BrandEdit = {
   readonly isActive: boolean;
   readonly actorId: string;
   readonly now: Date;
+};
+
+type ModelBrand = { readonly id: string; readonly name: string; readonly isActive: boolean };
+
+/** A brand as a model refers to it; `undefined` when there is none with this ID. */
+export const findModelBrand = async (tx: Tx, id: string): Promise<ModelBrand | undefined> => {
+  const [row] = await tx
+    .select({ id: brands.id, name: brands.name, isActive: brands.isActive })
+    .from(brands)
+    .where(eq(brands.id, id));
+  return row;
 };
 
 /** Writes an edit, if the brand still has the version it was made against. */

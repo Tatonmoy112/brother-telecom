@@ -146,6 +146,19 @@ export {
   brandUpdateRequestSchema,
 } from "./catalog/brand.schema.js";
 
+export {
+  type Model,
+  type ModelCreateRequest,
+  modelCreateRequestSchema,
+  type ModelListQuery,
+  modelListQuerySchema,
+  type ModelListResponse,
+  modelListResponseSchema,
+  modelSchema,
+  type ModelUpdateRequest,
+  modelUpdateRequestSchema,
+} from "./catalog/model.schema.js";
+
 export { cspReportRequestSchema, type CspViolation } from "./security/csp-report.schema.js";
 
 export {

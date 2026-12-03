@@ -10,6 +10,7 @@ Connection pool, transaction helpers and the Drizzle schema (docs/06-database-de
 | `timeouts.ts`         | The longer limits of an import, a worker job and a report                                                 |
 | `limiter.ts`          | At most three snapshots at once                                                                           |
 | `schema/`             | The tables, as Drizzle definitions                                                                        |
+| `search-pattern.ts`   | `searchPattern`: the `LIKE` pattern of a list's search text, with `%` and `_` as ordinary characters      |
 
 Tests that need PostgreSQL are in `apps/api/test/platform/`.
 

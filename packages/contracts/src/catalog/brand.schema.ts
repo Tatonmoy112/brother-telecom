@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { listQuerySchema } from "../lists/list-query.schema.js";
+import { flagFilterSchema, listQuerySchema } from "../lists/list-query.schema.js";
 import { listResponseSchema, noSummarySchema } from "../lists/list-response.schema.js";
 import { idSchema } from "../primitives/id.schema.js";
 import { trimmedText } from "../primitives/text.schema.js";
@@ -58,13 +58,7 @@ export type BrandNamesQuery = z.infer<typeof brandNamesQuerySchema>;
 /** The query of `GET /brands` for a caller with `purchase.create`. */
 export const brandCatalogQuerySchema = listQuerySchema({
   sortKeys: SORT_KEYS,
-  filters: {
-    /** Query values arrive as text: `true` or `false`. */
-    includeInactive: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((text) => text === "true"),
-  },
+  filters: { includeInactive: flagFilterSchema },
 });
 
 export type BrandCatalogQuery = z.infer<typeof brandCatalogQuerySchema>;

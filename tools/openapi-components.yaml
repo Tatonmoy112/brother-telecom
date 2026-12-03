@@ -552,14 +552,63 @@ components:
         pageSize: { type: integer, minimum: 1 }
         total: { type: integer, minimum: 0 }
         summary: { type: object, additionalProperties: false }
-    ModelInput:
+    ModelCreate:
+      description: A new model. It is active.
       type: object
+      additionalProperties: false
+      required: [brandId, name]
       properties:
-        brandId: { type: string, format: uuid }
-        name: { type: string, maxLength: 80 }
+        brandId: { type: string, format: uuid, description: "An active brand." }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        notes: { type: string, maxLength: 500, default: "" }
+        imageFileId:
+          type: [string, "null"]
+          format: uuid
+          default: null
+          description: An uploaded file of purpose product_image.
+    ModelUpdate:
+      description: Only the fields to change, and at least one.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        brandId: { type: string, format: uuid, description: "An active brand, or the present one." }
+        name: { type: string, minLength: 1, maxLength: 80 }
         notes: { type: string, maxLength: 500 }
         imageFileId: { type: [string, "null"], format: uuid }
         isActive: { type: boolean }
+    Model:
+      description: A product model. The stock figures of FR-CAT-005 are not part of it yet.
+      type: object
+      additionalProperties: false
+      required: [id, brand, name, notes, imageFileId, isActive, version, variantCount]
+      properties:
+        id: { type: string, format: uuid }
+        brand:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        name: { type: string }
+        notes: { type: string }
+        imageFileId: { type: [string, "null"], format: uuid }
+        isActive: { type: boolean }
+        version:
+          { type: integer, minimum: 1, description: "The version an edit names in If-Match." }
+        variantCount:
+          { type: integer, minimum: 0, description: "The variants of the model, active or not." }
+    ModelList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Model" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
     VariantInput:
       type: object
       properties:

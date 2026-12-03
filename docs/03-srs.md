@@ -150,7 +150,7 @@ stateDiagram-v2
 | ID | Requirement |
 |---|---|
 | FR-CAT-001 | Create and edit brands (`BRAND_EXISTS`) |
-| FR-CAT-002 | Create and edit models (`MODEL_EXISTS`) |
+| FR-CAT-002 | Create and edit models (`MODEL_EXISTS`). A model is created under, or moved to, an active brand only; a model whose brand has been switched off can still be edited and keeps that brand |
 | FR-CAT-003 | Create and edit variants. The combination model + ROM + RAM + colour + region must be unique (`VARIANT_EXISTS`) |
 | FR-CAT-004 | Products screen: tabs Product models (card grid: image, status, brand, variant count, available count), Brands, Variants; search; brand filter; "Show inactive" |
 | FR-CAT-005 | Model detail: Available units; Available stock value (needs `cost.view`); Units sold = number of sale lines for the model that are not returned or cancelled **Δ C-18** (the demo counted devices currently Sold); variant table |

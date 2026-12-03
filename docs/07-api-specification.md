@@ -188,10 +188,10 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-CAT-01 | `GET /brands` | List of brand names (the sale form needs them), sorted by `name`; `includeInactive` needs `purchase.create`. Two views, below | `sales.create` | | FR-CAT-004 |
 | API-CAT-02 | `POST /brands` | Create; body `{ name }`; answers the brand | `catalog.manage` | ✔ | FR-CAT-001 |
 | API-CAT-03 | `PATCH /brands/{id}` | Edit `name`, `isActive`; answers the brand | `catalog.manage` | | FR-CAT-001 |
-| API-CAT-04 | `GET /models` | List with variant and available counts; filters `brandId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
-| API-CAT-05 | `POST /models` | Create | `catalog.manage` | ✔ | FR-CAT-002 |
+| API-CAT-04 | `GET /models` | List with variant and available counts; filters `brandId`, `includeInactive`; sort `name` or `brand`. Fields below | `purchase.create` | | FR-CAT-004 |
+| API-CAT-05 | `POST /models` | Create; body `brandId`, `name`, optional `notes`, `imageFileId`; answers the model | `catalog.manage` | ✔ | FR-CAT-002 |
 | API-CAT-06 | `GET /models/{id}` | Detail with cards and variants (stock value ◆) | `purchase.create` | | FR-CAT-005 |
-| API-CAT-07 | `PATCH /models/{id}` | Edit | `catalog.manage` | | FR-CAT-002 |
+| API-CAT-07 | `PATCH /models/{id}` | Edit `brandId`, `name`, `notes`, `imageFileId`, `isActive`; answers the model | `catalog.manage` | | FR-CAT-002 |
 | API-CAT-08 | `GET /variants` | List; filters `modelId`, `includeInactive` | `purchase.create` | | FR-CAT-004 |
 | API-CAT-09 | `POST /variants` | Create | `catalog.manage` | ✔ | FR-CAT-003 |
 | API-CAT-10 | `PATCH /variants/{id}` | Edit | `catalog.manage` | | FR-CAT-003 |
@@ -204,6 +204,10 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | With `purchase.create` (an Owner included) | `id`, `name`, `isActive`, `version`, `modelCount` | Active only, or all with `includeInactive=true` | `includeInactive` (`true` or `false`) |
 
 A brand has no single-record `GET`: the `version` an edit names in `If-Match` comes from the list. `POST /brands` and `PATCH /brands/{id}` answer the brand as the second view shows it, and the `PATCH` answer carries `ETag`. A name is 1 to 60 characters after trimming; a name that exists in any letter case, on an active or an inactive brand, is `409 BRAND_EXISTS`. A new brand is active; `isActive` is changed by `PATCH`.
+
+**A model** in the list, the detail and the answers to create and edit: `id`, `brand` (`id`, `name`), `name`, `notes`, `imageFileId` (or `null`), `isActive`, `version`, `variantCount`. `GET /models/{id}` and the `PATCH` answer carry `ETag`. `q` searches the model's name and its brand's name; `sort=brand` orders by brand and, within a brand, by model name. A name is 1 to 80 characters and notes at most 500, after trimming. `brandId` must be an active brand (on edit, the model's present brand is accepted whatever its state) and `imageFileId` an uploaded file of purpose `product_image`; either is otherwise answered `422` on its field. A name the brand already has, in any letter case, is `409 MODEL_EXISTS`.
+
+**Not built yet:** the available count of API-CAT-04, and the cards (available units, stock value ◆, units sold) and the variant table of API-CAT-06. The figures come from inventory and sales, which the catalog module does not read (document 05 B.3); which module supplies them is decided when those modules are built.
 
 ### 2.6 Inventory (`INV`)
 

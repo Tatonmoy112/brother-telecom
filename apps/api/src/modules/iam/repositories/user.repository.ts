@@ -3,6 +3,7 @@ import { and, asc, desc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
 
 import type { Tx } from "../../../platform/db/database.js";
 import { userPermissions, users } from "../../../platform/db/schema/index.js";
+import { searchPattern } from "../../../platform/db/search-pattern.js";
 
 // What user management reads and writes (docs/08-lld.md §5, `Iam.saveUser`). Every function takes
 // the transaction it runs in. A password hash is written here and never read.
@@ -38,14 +39,11 @@ const RECORD = {
     WHERE p.user_id = users.id AND p.permission = 'purchase.create')`,
 };
 
-/** In a search, `%`, `_` and `\` are what the user typed, not wildcards (SRS FR-GEN-018). */
-const containing = (text: string): string => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
-
 export type UserPage = { readonly rows: UserRecord[]; readonly total: number };
 
 /** One page of users, and how many match in all. The search looks at the name and the login. */
 export const listUsers = async (tx: Tx, query: UserListQuery): Promise<UserPage> => {
-  const pattern = query.q === undefined || query.q === "" ? undefined : containing(query.q);
+  const pattern = searchPattern(query.q);
   const matching =
     pattern === undefined ? undefined : or(ilike(users.name, pattern), ilike(users.login, pattern));
   const column = query.sort?.key === "login" ? users.login : users.name;

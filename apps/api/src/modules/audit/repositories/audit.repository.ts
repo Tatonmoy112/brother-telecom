@@ -3,6 +3,7 @@ import type { SQL } from "drizzle-orm";
 
 import type { Tx } from "../../../platform/db/database.js";
 import { auditLog } from "../../../platform/db/schema/index.js";
+import { searchPattern } from "../../../platform/db/search-pattern.js";
 
 // Reading the audit history (docs/08-lld.md §7). Every function takes the transaction it runs
 // in; none starts one. Nothing here writes: `AuditService.record` is the only writer.
@@ -26,11 +27,8 @@ export type AuditSlice = {
   readonly offset: number;
 };
 
-/** In a search, `%`, `_` and `\` are what the user typed, not wildcards (SRS FR-GEN-018). */
-const containing = (text: string): string => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
-
 const matching = (filter: AuditFilter): SQL | undefined => {
-  const pattern = filter.q === undefined || filter.q === "" ? undefined : containing(filter.q);
+  const pattern = searchPattern(filter.q);
   return and(
     filter.from === undefined ? undefined : gte(auditLog.occurredAt, filter.from),
     filter.before === undefined ? undefined : lt(auditLog.occurredAt, filter.before),

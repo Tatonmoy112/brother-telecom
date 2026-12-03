@@ -48,6 +48,15 @@ const sortSchema = <Key extends string>(
   });
 
 /**
+ * A filter that switches something on: `true` or `false` as text, as query values arrive, and
+ * off when it is left out. Anything else is refused, not read as "off".
+ */
+export const flagFilterSchema = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((text) => text === "true");
+
+/**
  * The query of a list endpoint (document 07 §1.1): `page`, `pageSize`, `q`, `sort`, and the
  * filters of one permission view. Each view of each list has its own schema, built here.
  *
