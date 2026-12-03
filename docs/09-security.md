@@ -389,7 +389,7 @@ Related controls against misrecording:
 |---|---|
 | IMEI search, sellable lookup, IMEI check | 120 per minute |
 | List and detail reads | 600 per minute |
-| Exports | 10 per 10 minutes; 100,000 rows per export |
+| Exports | 10 per 10 minutes; 100,000 rows per export. Built (document 08 §7): one count for each user across every export |
 | Imports | Dry runs 60 per hour; real imports 10 per hour (a stock file is usually corrected through many dry runs on cutover night) |
 | Approvals requested | 10 per 10 minutes |
 | Policy-violation reports (unauthenticated) | 60 per minute per address; body at most 8 KB. Built (document 08 §6.2e): an address over the limit is refused for the next minute; at most 10 violations are stored from one request; of a report only the directive, the blocked address and the source without their query, the page's path, the line and the disposition are kept |

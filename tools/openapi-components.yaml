@@ -280,6 +280,55 @@ components:
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }
+    AuditActor:
+      type: object
+      additionalProperties: false
+      required: [id, name, login]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        login: { type: string }
+    AuditEntry:
+      description: An entry of the audit history as the list shows it, without its values and its address.
+      type: object
+      additionalProperties: false
+      required: [id, occurredAt, action, entityType, entityId, reference, reason, actor]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        action:
+          { type: string, description: "What was done, as thing.verb, for example sale.confirm." }
+        entityType: { type: string }
+        entityId: { type: [string, "null"], format: uuid }
+        reference:
+          { type: string, description: "The code a person knows the record by; empty when none." }
+        reason: { type: string }
+        actor:
+          description: Who did it; null for the worker and the recovery tool.
+          oneOf:
+            - $ref: "#/components/schemas/AuditActor"
+            - type: "null"
+    AuditList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
+    AuditEntryDetail:
+      description: One entry in full.
+      allOf:
+        - $ref: "#/components/schemas/AuditEntry"
+        - type: object
+          required: [before, after, requestId, ip]
+          properties:
+            before: { description: "For an edit: the fields as they were; otherwise null." }
+            after: { description: "The fields as they are now; null when there are none." }
+            requestId: { type: string }
+            ip: { type: [string, "null"] }
     PolicyViolationReports:
       description: >-
         What a browser posts when the content security policy blocked something. A browser sends

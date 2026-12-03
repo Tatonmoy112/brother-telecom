@@ -85,6 +85,8 @@ const responses = {
   "API-SET-04": "Settings",
   "API-SET-05": "Lookups",
   "API-SET-06": "UploadedFile",
+  "API-AUD-01": "AuditList",
+  "API-AUD-02": "AuditEntryDetail",
   "API-SAL-02": "SalePreview",
   "API-RET-03": "ExchangeSettlement",
   "API-RET-04": "ExchangeSettlement",

@@ -2,7 +2,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { Module } from "@nestjs/common";
 import { APP_GUARD, DiscoveryModule } from "@nestjs/core";
-import { ThrottlerModule } from "@nestjs/throttler";
 
 import { AuditModule } from "../audit/audit.module.js";
 
@@ -15,7 +14,6 @@ import { UsersController } from "./controllers/users.controller.js";
 import { PermissionGuard } from "./guards/permission.guard.js";
 import { SessionGuard } from "./guards/session.guard.js";
 import { StepUpGuard } from "./guards/step-up.guard.js";
-import { POLICY_REPORTS } from "./iam.constants.js";
 import { PASSWORD_HASHER, SIGN_IN_DELAY } from "./iam.tokens.js";
 import { RouteDeclarationsCheck } from "./route-declarations.check.js";
 import { NoticesService } from "./services/notices.service.js";
@@ -38,17 +36,7 @@ import { UsersService } from "./services/users.service.js";
  * marked `@Public()`.
  */
 @Module({
-  imports: [
-    AuditModule,
-    DiscoveryModule,
-    // The one limit counted for each address: policy-violation reports, which need no session
-    // (docs/09-security.md §4). It is counted in this process and applies only where a route
-    // names the throttler guard; sign-in has its own throttling, kept in the database.
-    ThrottlerModule.forRoot({
-      throttlers: [{ limit: POLICY_REPORTS.perMinute, ttl: POLICY_REPORTS.windowMs }],
-      setHeaders: false,
-    }),
-  ],
+  imports: [AuditModule, DiscoveryModule],
   controllers: [
     AuthController,
     TotpController,

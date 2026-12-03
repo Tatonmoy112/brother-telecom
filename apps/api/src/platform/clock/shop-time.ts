@@ -1,4 +1,5 @@
 import { addDays } from "@bt/domain";
+import type { BusinessDate } from "@bt/domain";
 
 import { businessDateOf } from "./clock.js";
 
@@ -34,6 +35,10 @@ export const subtractDays = (instant: Date, days: number): Date =>
 /** The start of the hour the instant lies in. Whole hours are the same in the shop and in UTC. */
 export const startOfHour = (instant: Date): Date =>
   new Date(Math.floor(instant.getTime() / HOUR_MS) * HOUR_MS);
+
+/** The instant at which a day of the shop begins: midnight on the shop's clocks. */
+export const startOfShopDay = (date: BusinessDate): Date =>
+  new Date(`${date}T00:00:00.000${SHOP_UTC_OFFSET}`);
 
 /**
  * The most recent instant, at or before `instant`, at which the shop's clocks showed `time`

@@ -37,6 +37,32 @@ export const businessDateOf = (instant: Date): BusinessDate => {
   return `${part("year", 4)}-${part("month", 2)}-${part("day", 2)}`;
 };
 
+// A fixed, sortable form: the Swedish locale writes a date and a time as `YYYY-MM-DD HH:MM:SS`.
+const shopDateTime = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: SHOP_TIME_ZONE,
+  calendar: "gregory",
+  numberingSystem: "latn",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * The shop's date and time at an instant, as `YYYY-MM-DD HH:MM:SS`: how an export shows when
+ * something happened (docs/09-security.md §7: stored in UTC, displayed in Asia/Dhaka).
+ */
+export const shopDateTimeOf = (instant: Date): string => {
+  const parts = shopDateTime.formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((each) => each.type === type)?.value ?? "";
+
+  return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}:${part("second")}`;
+};
+
 export const systemClock: Clock = {
   now: () => new Date(),
   today: () => businessDateOf(new Date()),

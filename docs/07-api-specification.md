@@ -263,9 +263,9 @@ Request body 256 KB. A money field holds at most 1,000,000,000 poisha (৳1 cror
 | API-RPT-01 | `GET /reports/{report}` | One report page with headline and totals. `report` is `stock-summary`, `stock-aging`, `purchases`, `sales`, `gross-profit`, `payments` | `reports.view` | | FR-RPT-001, 004 to 010 |
 | API-RPT-02 | `GET /reports/{report}/export?format=csv\|xlsx` | Full export ⚿; at most 100,000 rows | `reports.view` | | FR-RPT-002, 003 |
 | API-DSH-01 | `GET /dashboard?period=today\|7d\|30d` | All dashboard data | `reports.view` | | FR-DSH-001 to 007 |
-| API-AUD-01 | `GET /audit` | Audit history; filters `from`, `to`, `action`, `actorId` | `settings.manage` | | FR-AUD-004 |
-| API-AUD-02 | `GET /audit/{id}` | One entry with before and after | `settings.manage` | | FR-AUD-004 |
-| API-AUD-03 | `GET /audit/export` | CSV ⚿ | `settings.manage` | | FR-AUD-004 |
+| API-AUD-01 | `GET /audit` | Audit history, newest first; filters `from`, `to` (days of the shop, both included), `action` (exact), `actorId`; `q` searches the reference, the action and the reason; `sort` by `occurredAt`. Items carry `id`, `occurredAt`, `action`, `entityType`, `entityId`, `reference`, `reason`, `actor` (`id`, `name`, `login`, or null); no values and no address | `settings.manage` | | FR-AUD-004 |
+| API-AUD-02 | `GET /audit/{id}` | One entry with before and after, and with `requestId` and `ip` | `settings.manage` | | FR-AUD-004 |
+| API-AUD-03 | `GET /audit/export` | CSV ⚿ of the list with the same filters and no paging: the columns Date and time (shop time), Action, Reference, User, Reason. At most 10 exports in 10 minutes for each user (`429`); more than 100,000 rows answers `422 EXPORT_TOO_LARGE` | `settings.manage` | | FR-AUD-004 |
 | API-MIG-01 | `POST /imports/{kind}?dryRun=true\|false` | Import a file (multipart) ⚿. `kind` is `suppliers`, `catalog`, `customers`, `opening-stock`. Opening stock also takes the form field `countedOn` | owner | ✔ | FR-MIG-001 to 009 |
 | API-MIG-02 | `GET /imports` | Import history with status and counts | owner | | FR-MIG-010 |
 | API-MIG-03 | `GET /imports/{id}` | One batch: summary, counts, link to its error report | owner | | FR-MIG-010 |

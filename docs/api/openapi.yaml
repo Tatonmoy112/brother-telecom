@@ -2196,7 +2196,7 @@ paths:
   "/audit":
     get:
       operationId: api_aud_01
-      summary: "Audit history; filters from, to, action, actorId"
+      summary: "Audit history, newest first; filters from, to (days of the shop, both included), action (exact), actorId; q searches the reference, the action and the reason; sort by occurredAt. Items carry id, occurredAt, action, entityType, entityId, reference, reason, actor (id, name, login, or null); no values and no address"
       tags: ["Audit"]
       x-api-id: API-AUD-01
       x-permission: "settings.manage"
@@ -2211,7 +2211,7 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ListResponse" }
+              schema: { $ref: "#/components/schemas/AuditList" }
         default:
           $ref: "#/components/responses/Problem"
   "/audit/{id}":
@@ -2222,7 +2222,7 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: api_aud_02
-      summary: "One entry with before and after"
+      summary: "One entry with before and after, and with requestId and ip"
       tags: ["Audit"]
       x-api-id: API-AUD-02
       x-permission: "settings.manage"
@@ -2232,13 +2232,13 @@ paths:
           description: Success
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Resource" }
+              schema: { $ref: "#/components/schemas/AuditEntryDetail" }
         default:
           $ref: "#/components/responses/Problem"
   "/audit/export":
     get:
       operationId: api_aud_03
-      summary: "CSV"
+      summary: "CSV of the list with the same filters and no paging: the columns Date and time (shop time), Action, Reference, User, Reason. At most 10 exports in 10 minutes for each user (429); more than 100,000 rows answers 422 EXPORT_TOO_LARGE"
       tags: ["Audit"]
       x-api-id: API-AUD-03
       x-permission: "settings.manage"
@@ -2670,6 +2670,55 @@ components:
         role: { type: string, enum: [owner, staff] }
         allowPurchaseEntry: { type: boolean }
         isActive: { type: boolean }
+    AuditActor:
+      type: object
+      additionalProperties: false
+      required: [id, name, login]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        login: { type: string }
+    AuditEntry:
+      description: An entry of the audit history as the list shows it, without its values and its address.
+      type: object
+      additionalProperties: false
+      required: [id, occurredAt, action, entityType, entityId, reference, reason, actor]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        action:
+          { type: string, description: "What was done, as thing.verb, for example sale.confirm." }
+        entityType: { type: string }
+        entityId: { type: [string, "null"], format: uuid }
+        reference:
+          { type: string, description: "The code a person knows the record by; empty when none." }
+        reason: { type: string }
+        actor:
+          description: Who did it; null for the worker and the recovery tool.
+          oneOf:
+            - $ref: "#/components/schemas/AuditActor"
+            - type: "null"
+    AuditList:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, total, summary]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        summary: { type: object, additionalProperties: false }
+    AuditEntryDetail:
+      description: One entry in full.
+      allOf:
+        - $ref: "#/components/schemas/AuditEntry"
+        - type: object
+          required: [before, after, requestId, ip]
+          properties:
+            before: { description: "For an edit: the fields as they were; otherwise null." }
+            after: { description: "The fields as they are now; null when there are none." }
+            requestId: { type: string }
+            ip: { type: [string, "null"] }
     PolicyViolationReports:
       description: >-
         What a browser posts when the content security policy blocked something. A browser sends

@@ -57,3 +57,5 @@ export { OUTAGE_MAX_DAYS_BACK, type OutageSale, outageSaleDate } from "./sales/o
 
 export { variantDescription, type VariantParts } from "./catalog/variant-description.js";
 export { ageBand, type AgingBoundaries } from "./stock/age-band.js";
+
+export { CSV_BYTE_ORDER_MARK, csvCell, csvLine } from "./exports/csv.js";

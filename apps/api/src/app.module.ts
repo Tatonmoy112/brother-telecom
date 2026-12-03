@@ -12,6 +12,7 @@ import { ConfigModule } from "./platform/config/config.module.js";
 import { DbModule } from "./platform/db/db.module.js";
 import { ProblemFilter } from "./platform/errors/problem.filter.js";
 import { HealthModule } from "./platform/health/health.module.js";
+import { HttpLimitsModule } from "./platform/http/http-limits.module.js";
 import { IdempotencyModule } from "./platform/idempotency/idempotency.module.js";
 import { LoggingModule } from "./platform/logging/logging.module.js";
 
@@ -30,6 +31,7 @@ export class AppModule {
         ClockModule,
         DbModule,
         HealthModule,
+        HttpLimitsModule,
         IdempotencyModule,
         AuditModule,
         IamModule,

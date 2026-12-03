@@ -114,6 +114,19 @@ export {
   type SuggestionList,
 } from "./settings/settings.schema.js";
 
+export {
+  type AuditEntryDetail,
+  auditEntryDetailSchema,
+  type AuditEntryItem,
+  auditEntrySchema,
+  type AuditExportQuery,
+  auditExportQuerySchema,
+  type AuditListQuery,
+  auditListQuerySchema,
+  type AuditListResponse,
+  auditListResponseSchema,
+} from "./audit/audit.schema.js";
+
 export { cspReportRequestSchema, type CspViolation } from "./security/csp-report.schema.js";
 
 export {
