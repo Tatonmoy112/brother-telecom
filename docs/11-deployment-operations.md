@@ -212,8 +212,9 @@ The worker writes one digest of the audit history per day to the backup bucket (
 | Topic | Rule |
 |---|---|
 | Who and when | The developer, monthly, and during every restore drill. From a workstation, with the backup account's read access (multi-factor sign-in) and a read-only database connection opened for the purpose |
-| What | For each day since the last check: download the **first stored version** of that day's digest object (the add-only key can write a newer version but cannot remove the first), run the digest query of document 06 §4.9 for that day, compare count and hash |
+| What | For each day since the last check: download the **first stored version** of that day's digest object, `audit-digests/<YYYY-MM-DD>.json` (the add-only key can write a newer version but cannot remove the first), run the digest query of document 06 §4.9 for that day, compare count and hash |
 | Skipped days | Days between a recovery point and its restore, as recorded by a restore marker (§5.2 step 8) |
+| A day without an object | The job writes each missed day when the worker comes back, up to the latest 35. A day still without an object after that is treated as a difference |
 | A difference | Is a security incident (§14) until explained |
 | Record | Date, days covered and result, in the operations notebook |
 
@@ -281,7 +282,7 @@ Run by the worker container. **What each job does is defined once, in document 0
 | Files sync | 03:30 daily | Copies new files to the backup bucket |
 | Idempotency purge | 04:00 daily | Keys older than `IDEMPOTENCY_RETENTION_DAYS` |
 | Security event purge, import file removal | 04:10 daily | The security event purge also deletes job runs older than a year |
-| Audit digest | 07:00 daily (01:00 UTC) | Covers the previous UTC day |
+| Audit digest | 07:00 daily (01:00 UTC) | Covers the previous UTC day, and each day missed while the worker was down, at most 35. Fails and alerts when the backup bucket cannot be written |
 | Session and attempt purge | Every hour | Reports how many sessions, challenges and attempts it deleted |
 | Clock check | Every hour | Fails and alerts when the application server's clock and the database's are more than 10 seconds apart, and writes the event the Owners see in their notice (§9, "Server clock alert") |
 

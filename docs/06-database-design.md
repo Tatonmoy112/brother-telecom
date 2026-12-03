@@ -738,7 +738,7 @@ WHERE occurred_at >= $day::timestamp AT TIME ZONE 'UTC'
   AND occurred_at <  ($day + 1)::timestamp AT TIME ZONE 'UTC';
 ```
 
-`jsonb` prints in a fixed, normalised form, so `before::text` and `after::text` are stable. The digest is written once to the add-only backup bucket. The worker cannot read that bucket back; the comparison (R-12) is done off the server (document 11 §5.4).
+`jsonb` prints in a fixed, normalised form, so `before::text` and `after::text` are stable. The digest is written once to the add-only backup bucket, as the object `audit-digests/<YYYY-MM-DD>.json` holding one line of JSON with `day`, `count` and `sha256` (the hash in lower-case hex) and nothing else, so the same day always gives the same bytes. A day without entries has count 0 and the hash of the empty text. The worker cannot read that bucket back; the comparison (R-12) is done off the server (document 11 §5.4).
 
 **TBL-files**
 

@@ -127,6 +127,8 @@ Needed from the owner before step 1 can finish: branch protection on `v2` (O-11)
 | Web | Login screen; account menu; Settings sections: Business details, Invoice & payments, Inventory settings, Users & permissions, Audit history; access-denied state; route guards; "Manage tabs" preferences |
 | Tests | FR-AUTH, FR-SET and FR-AUD requirements; every route checked as Owner, staff and staff with purchase permission; throttling, second factor, step-up and session expiry by role; database grants asserted as the application role; audit rows cannot be changed |
 
+**API part done 2026-12-03.** Everything in the API row is built and tested, the audit digest job last. The Web row is not started.
+
 ### M2 Catalog and parties
 
 | Area | Work |

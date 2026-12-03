@@ -1,3 +1,6 @@
+import { auditDigestJob } from "../modules/audit/services/audit-digest.job.js";
+import type { DigestStore } from "../modules/audit/services/audit-digest.job.js";
+import { createS3Storage } from "../modules/files/services/s3-storage.js";
 import {
   purgeSecurityEvents,
   purgeSessionsAndAttempts,
@@ -39,6 +42,23 @@ const clockCheckWithEvent = async (context: JobContext, newId: IdGenerator): Pro
 };
 
 /**
+ * The backup bucket as the audit digest sees it: somewhere to put an object. The bucket is part
+ * of the installation and is never created from here; its settings name no region, so the
+ * files bucket's is used. `undefined` on a developer's machine, where there is no such bucket.
+ */
+const digestStoreOf = (config: Config): DigestStore | undefined => {
+  if (config.backup === undefined) {
+    return undefined;
+  }
+  const { endpoint, bucket, accessKeyId, secretAccessKey } = config.backup;
+  const storage = createS3Storage(
+    { endpoint, bucket, accessKeyId, secretAccessKey, region: config.storage.region },
+    { canCreateBucket: false },
+  );
+  return { put: storage.put };
+};
+
+/**
  * The jobs the worker runs: each schedule of `JOB_SCHEDULES` with its work. A job's work belongs
  * to the module that owns the data it touches; this list only puts them together.
  */
@@ -70,4 +90,5 @@ export const buildJobs = (config: Config, newId: IdGenerator): readonly Job[] =>
     }),
   },
   reconciliationJob,
+  auditDigestJob(digestStoreOf(config)),
 ];

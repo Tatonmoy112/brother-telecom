@@ -787,7 +787,7 @@ Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the 
 - The advisory lock is held on its own connection for the length of the job; a second worker that finds it taken skips the job.
 - The clock check fails its run when the clocks are more than 10 seconds apart, so the alert and `/api/health/jobs` report it like any other failed job.
 
-**Built so far:** reconciliation, idempotency purge, clock check with its `clock_drift` event, session and attempt purge, security event purge. Reconciliation runs every assertion in one transaction with the job limits; any failing assertion fails the run. It can also be run once by hand, exactly as the job runs it: `node dist/reconcile.js` (`pnpm --filter @bt/api reconcile`), exit code 0 when every assertion passes and 1 otherwise. Each other job is added with the module that owns its data: audit digest, import file removal and backup dump with file storage and operations. `/api/health/jobs` checks the jobs the running build contains.
+**Built so far:** reconciliation, idempotency purge, clock check with its `clock_drift` event, session and attempt purge, security event purge, audit digest. Reconciliation runs every assertion in one transaction with the job limits; any failing assertion fails the run. It can also be run once by hand, exactly as the job runs it: `node dist/reconcile.js` (`pnpm --filter @bt/api reconcile`), exit code 0 when every assertion passes and 1 otherwise. Each other job is added with the module that owns its data: import file removal and backup dump with file storage and operations. `/api/health/jobs` checks the jobs the running build contains.
 
 **The access module's jobs as built** (`modules/iam/services/access-purge.ts`, put together in `src/worker/jobs.ts`).
 
@@ -800,6 +800,18 @@ Jobs take a PostgreSQL advisory lock so a second worker instance cannot run the 
 - **`clock_check`** stays in `platform/jobs`, which may not use a module. The worker's list wraps it: when the check fails with a drift, one `clock_drift` row is written to `security_events` with `detail.driftMs`, no account and no address, timed by the database's clock (the application's is the one in doubt); then the failure is passed on unchanged, so the run fails and the alert goes out as before. If the event cannot be written, that is logged and the run still fails with its drift.
 - The purge jobs write no audit entry: they change no business record, and each run is in `job_runs` with its counts.
 - `/api/health/jobs` now also expects `purge_sessions` and `purge_security_events` to have succeeded within twice their interval.
+
+**The audit digest as built** (`modules/audit/services/audit-digest.ts` and `audit-digest.job.ts`, put together in `src/worker/jobs.ts`).
+
+- **`audit_digest`**, daily at 07:00 in the shop, which is 01:00 UTC. The digest of a day is the query of document 06 §4.9, unchanged.
+- **Which days.** Every UTC day after the last one a successful run covered, up to the latest day that ended at least one hour ago, the oldest first. Normally that is yesterday alone. After the worker was down it is each day missed, at most the latest 35. When no earlier run succeeded, or what it left is not a day already due, it is the latest day only.
+- **Where it remembers.** The worker cannot read the bucket, so how far it came is the `through` of the run's detail in `job_runs`, read through `lastSuccessDetail` in `platform/jobs`. A run with no day due succeeds and carries `through` forward.
+- **Reading and writing.** Each day is read in a transaction of its own with the job limits; the object is written after that transaction has ended. One object for each day, `audit-digests/<YYYY-MM-DD>.json` (document 06 §4.9). The job only ever puts: it never reads, lists, deletes or creates the bucket.
+- **Detail of a run:** `from`, `through`, `days`, `entries`, `stored`. No audit entry is written: the job changes no business record.
+- **Failure.** When the storage or the database cannot be reached the run fails, the alert goes out and the Owners' notice shows it (§6.2d, `job_failed`). The next run starts after the last *successful* run, so it covers the same days again. A day written twice has the same content both times; the bucket keeps the first version, which is the one the off-server check reads.
+- **No backup bucket.** On a developer's machine the backup variables are absent: the job still computes the digests, succeeds with `stored: false` and logs a warning. A production worker does not start without the variables.
+- The backup settings name no region, so the files bucket's region is used for the backup bucket.
+- `/api/health/jobs` now also expects `audit_digest` to have succeeded within twice its interval.
 
 ## 10. Demo case to implementation index
 

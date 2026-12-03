@@ -10,4 +10,6 @@ The same program in worker mode (`APP_MODE=worker`): no HTTP server, only the sc
 
 The runner, the schedules and the alert are in `platform/jobs`.
 
+A job's work is in the module that owns its data: the purges of the access tables in `iam`, the audit digest in `audit`. `jobs.ts` gives the audit digest its store, the backup bucket, which it only ever writes to.
+
 `reconciliation/` holds the nightly integrity check: one SQL statement for each assertion of docs/06-database-design.md §6, and `reconcile`, which runs them and reports IDs and counts.

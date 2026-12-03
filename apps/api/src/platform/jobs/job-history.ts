@@ -43,6 +43,26 @@ export const failedRuns = async (tx: Tx, query: Query): Promise<FailedRun[]> => 
     .limit(query.limit);
 };
 
+/**
+ * What the job's latest successful run reported; `undefined` when it has never succeeded or
+ * reported nothing. A job that goes on from where it stopped reads its place from here.
+ */
+export const lastSuccessDetail = async (
+  tx: Tx,
+  job: string,
+): Promise<Readonly<Record<string, unknown>> | undefined> => {
+  const [run] = await tx
+    .select({ detail: jobRuns.detail })
+    .from(jobRuns)
+    .where(and(eq(jobRuns.job, job), eq(jobRuns.status, "succeeded")))
+    .orderBy(desc(jobRuns.startedAt), desc(jobRuns.id))
+    .limit(1);
+  const detail: unknown = run?.detail;
+  return typeof detail === "object" && detail !== null && !Array.isArray(detail)
+    ? (detail as Readonly<Record<string, unknown>>)
+    : undefined;
+};
+
 /** A job run is kept for a year (docs/08-lld.md §9). */
 const JOB_RUN_RETENTION_DAYS = 365;
 

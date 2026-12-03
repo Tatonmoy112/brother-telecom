@@ -314,7 +314,7 @@ describe("the worker", () => {
   };
 
   /** The jobs this build schedules (document 08 §9, "Built so far"). */
-  const JOB_COUNT = 5;
+  const JOB_COUNT = 6;
 
   type RunRow = { job: string; status: string };
   const runsIn = async (connectionString: string): Promise<RunRow[]> => {
@@ -360,6 +360,7 @@ ${running.output()}`);
       const runs = await waitForRuns(database, worker);
 
       expect(runs).toEqual([
+        { job: "audit_digest", status: "succeeded" },
         { job: "clock_check", status: "succeeded" },
         { job: "purge_idempotency", status: "succeeded" },
         { job: "purge_security_events", status: "succeeded" },

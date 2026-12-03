@@ -13,6 +13,8 @@ export const JOB_SCHEDULES = {
   clock_check: { kind: "hourly" },
   purge_sessions: { kind: "hourly" },
   purge_security_events: { kind: "daily", at: "04:10" },
+  /** 01:00 UTC: one hour after the UTC day it digests has ended. */
+  audit_digest: { kind: "daily", at: "07:00" },
 } as const satisfies Record<string, Schedule>;
 
 export type JobName = keyof typeof JOB_SCHEDULES;

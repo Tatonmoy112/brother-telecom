@@ -448,14 +448,15 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
   };
 
   /**
-   * No runs but a recent reconciliation and recent purges of the access tables: these tests are
-   * about the clock check and the idempotency purge.
+   * No runs but a recent reconciliation, recent purges of the access tables and a recent audit
+   * digest: these tests are about the clock check and the idempotency purge.
    */
   const clearRuns = async (): Promise<void> => {
     await pool.query("delete from job_runs");
     await record("reconciliation", "succeeded", "1 hour");
     await record("purge_sessions", "succeeded", "30 minutes");
     await record("purge_security_events", "succeeded", "20 hours");
+    await record("audit_digest", "succeeded", "20 hours");
   };
 
   const answer = async (): Promise<[number, string]> => {
@@ -478,7 +479,7 @@ describe("GET /api/health/jobs (TC-DB-16)", () => {
     expect(await answer()).toEqual([200, "ok"]);
   });
 
-  it.each(["purge_sessions", "purge_security_events"])(
+  it.each(["purge_sessions", "purge_security_events", "audit_digest"])(
     "answers unavailable until %s has succeeded",
     async (missing) => {
       await clearRuns();
