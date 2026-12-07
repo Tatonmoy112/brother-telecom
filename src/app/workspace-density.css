@@ -23,11 +23,8 @@
     width: 56px;
     padding: 10px 8px;
   }
-  .app-layout .sidebar > .brand {
+  .app-layout .sidebar > .brand-compact {
     gap: 8px;
-    padding: 0 4px 12px;
-  }
-  .app-layout.collapsed .sidebar > .brand {
     padding: 0 4px 12px;
   }
   .app-layout .brand-mark {

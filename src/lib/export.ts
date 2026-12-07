@@ -1,4 +1,6 @@
 import type { InvoiceDocument } from "./invoice-document";
+import { branding } from "./branding";
+import { imageDataUrl, loadBrandImage } from "./brand-assets";
 export type ExportCell = string | number;
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -27,13 +29,35 @@ export async function excel(
   headers: string[],
   rows: ExportCell[][],
 ) {
-  const { Workbook } = await import("exceljs");
+  const [{ Workbook }, logo] = await Promise.all([
+    import("exceljs"),
+    loadBrandImage("logo"),
+  ]);
   const book = new Workbook();
+  book.creator = branding.name;
   const sheet = book.addWorksheet("Report");
+  sheet.addRow(["", `${branding.name} — ${name.replaceAll("-", " ")}`]);
+  sheet.getRow(1).height = 60;
+  if (headers.length > 2) sheet.mergeCells(1, 2, 1, headers.length);
+  sheet.getCell("B1").font = {
+    bold: true,
+    size: 14,
+    color: { argb: "FF486AB8" },
+  };
+  sheet.getCell("B1").alignment = { vertical: "middle", wrapText: true };
+  const image = book.addImage({ base64: imageDataUrl(logo), extension: "png" });
+  sheet.addImage(image, {
+    tl: { col: 0, row: 0 },
+    ext: {
+      width: 128,
+      height: (128 * branding.logo.height) / branding.logo.width,
+    },
+    editAs: "oneCell",
+  });
   sheet.addRow(headers);
   rows.forEach((row) => sheet.addRow(row));
-  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  sheet.getRow(1).fill = {
+  sheet.getRow(2).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  sheet.getRow(2).fill = {
     type: "pattern",
     pattern: "solid",
     fgColor: { argb: "FF486AB8" },
@@ -41,7 +65,7 @@ export async function excel(
   sheet.columns.forEach((c) => {
     c.width = 24;
   });
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
+  sheet.views = [{ state: "frozen", ySplit: 2 }];
   const buffer = await book.xlsx.writeBuffer();
   download(
     new Blob([buffer as ArrayBuffer], {

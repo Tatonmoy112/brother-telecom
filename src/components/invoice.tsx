@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import { BrandLogo } from "./brand-logo";
 import type { CSSProperties } from "react";
 import { Badge, HorizontalScroll } from "./ui";
 import {
@@ -16,6 +16,8 @@ export function InvoiceView({ document: doc }: { document: InvoiceDocument }) {
     "--invoice-header": layout.tableHeader,
     "--invoice-width": `${layout.width}mm`,
     "--invoice-padding": `${layout.margin}mm`,
+    "--invoice-logo-width": `${layout.logo.width}mm`,
+    "--invoice-logo-height": `${layout.logo.height}mm`,
     "--invoice-font": `${layout.fontSize}pt`,
     "--invoice-small": `${layout.smallFontSize}pt`,
     "--invoice-title": `${layout.titleSize}pt`,
@@ -29,16 +31,7 @@ export function InvoiceView({ document: doc }: { document: InvoiceDocument }) {
     <article className="invoice" style={style}>
       <div className="invoice-header">
         <div>
-          {doc.business.logo && (
-            <Image
-              width={130}
-              height={65}
-              unoptimized
-              className="invoice-logo"
-              src={doc.business.logo}
-              alt={`${doc.business.name} logo`}
-            />
-          )}
+          <BrandLogo className="invoice-logo" />
           <h1>{doc.business.name}</h1>
           {doc.business.address && <p>{doc.business.address}</p>}
           {doc.business.phone && <p>{doc.business.phone}</p>}

@@ -59,7 +59,7 @@ for (const width of [320, 390, 768, 1280])
       fullPage: true,
     });
   });
-test("changing brand clears dependent stock selections and price starts blank", async ({
+test("changing brand retains IMEI with a recoverable mismatch and price starts blank", async ({
   page,
 }) => {
   await enter(page);
@@ -79,4 +79,15 @@ test("changing brand clears dependent stock selections and price starts blank", 
   await expect(
     page.getByRole("button", { name: "Preview invoice", exact: true }),
   ).toBeDisabled();
+  const imei = page.getByRole("combobox", {
+    name: "IMEI for phone 1",
+    exact: true,
+  });
+  await expect(imei).toHaveValue(data.devices[0].imei1);
+  await expect(imei).toHaveAttribute("aria-invalid", "true");
+  await page.getByRole("button", { name: "Restore details from IMEI" }).click();
+  await expect(imei).not.toHaveAttribute("aria-invalid", "true");
+  await expect(
+    page.getByRole("combobox", { name: "Model for phone 1", exact: true }),
+  ).toBeEnabled();
 });

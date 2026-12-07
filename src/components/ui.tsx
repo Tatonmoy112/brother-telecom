@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
   type FormEvent,
+  type InputHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -678,6 +679,9 @@ export function Combo({
   placeholder,
   normalizeSearch = false,
   filterOption,
+  inputMode,
+  invalid = false,
+  emptyMessage,
 }: {
   value: string;
   onChange: (s: string) => void;
@@ -692,6 +696,9 @@ export function Combo({
   placeholder?: string;
   normalizeSearch?: boolean;
   filterOption?: (option: Option, query: string) => boolean;
+  inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
+  invalid?: boolean;
+  emptyMessage?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -737,6 +744,16 @@ export function Combo({
       className="combo"
       ref={anchor}
       data-escape-boundary={open || undefined}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (
+          next instanceof Node &&
+          (event.currentTarget.contains(next) ||
+            document.getElementById(id)?.contains(next))
+        )
+          return;
+        blurTimer.current = setTimeout(() => setOpen(false), 150);
+      }}
     >
       <div className="search-input">
         <Search size={14} />
@@ -745,6 +762,7 @@ export function Combo({
           role="combobox"
           aria-expanded={open}
           aria-autocomplete="list"
+          aria-invalid={invalid || undefined}
           aria-controls={open ? id : undefined}
           aria-activedescendant={
             open && active < optionCount ? `${id}-${active}` : undefined
@@ -752,6 +770,7 @@ export function Combo({
           autoComplete="off"
           autoFocus={autoFocus}
           required={required}
+          inputMode={inputMode}
           value={
             onTextChange
               ? (freeText ?? "")
@@ -773,9 +792,6 @@ export function Combo({
             setActive(0);
             setOpen(true);
           }}
-          onBlur={() => {
-            blurTimer.current = setTimeout(() => setOpen(false), 150);
-          }}
           onChange={(e) => {
             setQuery(e.target.value);
             onTextChange?.(e.target.value);
@@ -783,6 +799,16 @@ export function Combo({
             setOpen(true);
           }}
           onKeyDown={(e) => {
+            if (e.key === "Tab" && !e.shiftKey && open && !optionCount) {
+              const action = document
+                .getElementById(id)
+                ?.querySelector<HTMLAnchorElement>("a");
+              if (action) {
+                e.preventDefault();
+                action.focus();
+                return;
+              }
+            }
             if (e.key === "ArrowDown") {
               e.preventDefault();
               setOpen(true);
@@ -815,47 +841,65 @@ export function Combo({
           role="listbox"
           onDismiss={() => setOpen(false)}
         >
-          {filtered.map((o, i) => (
-            <button
-              type="button"
-              tabIndex={-1}
-              key={o.value}
-              id={`${id}-${i}`}
-              className={`dropdown-option ${i === active ? "combo-active" : ""}`}
-              disabled={o.disabled}
-              aria-disabled={o.disabled || undefined}
-              role="option"
-              aria-selected={o.value === value}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                choose(i);
-              }}
-            >
-              <span>{o.label}</span>
-              {o.value === value && <Check size={14} aria-hidden="true" />}
-            </button>
-          ))}
-          {canCreate && (
-            <button
-              type="button"
-              tabIndex={-1}
-              id={`${id}-${filtered.length}`}
-              role="option"
-              aria-selected={false}
-              className={active === filtered.length ? "combo-active" : ""}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(filtered.length)}
-            >
-              {createLabel}: “{query.trim()}”
-            </button>
-          )}
-          {!filtered.length && !canCreate && (
-            <p>
-              {onTextChange
-                ? "Use the typed value, or search for an existing option."
-                : "No matching options"}
-            </p>
-          )}
+          <div
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                anchor.current?.querySelector("input")?.focus();
+                setOpen(false);
+              } else if (
+                event.key === "Tab" &&
+                event.target instanceof HTMLAnchorElement
+              ) {
+                if (event.shiftKey) event.preventDefault();
+                anchor.current?.querySelector("input")?.focus();
+                if (!event.shiftKey) setOpen(false);
+              }
+            }}
+          >
+            {filtered.map((o, i) => (
+              <button
+                type="button"
+                tabIndex={-1}
+                key={o.value}
+                id={`${id}-${i}`}
+                className={`dropdown-option ${i === active ? "combo-active" : ""}`}
+                disabled={o.disabled}
+                aria-disabled={o.disabled || undefined}
+                role="option"
+                aria-selected={o.value === value}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  choose(i);
+                }}
+              >
+                <span>{o.label}</span>
+                {o.value === value && <Check size={14} aria-hidden="true" />}
+              </button>
+            ))}
+            {canCreate && (
+              <button
+                type="button"
+                tabIndex={-1}
+                id={`${id}-${filtered.length}`}
+                role="option"
+                aria-selected={false}
+                className={active === filtered.length ? "combo-active" : ""}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(filtered.length)}
+              >
+                {createLabel}: “{query.trim()}”
+              </button>
+            )}
+            {!filtered.length && !canCreate && (
+              <div className="dropdown-empty" role="status">
+                {emptyMessage ??
+                  (onTextChange
+                    ? "Use the typed value, or search for an existing option."
+                    : "No matching options")}
+              </div>
+            )}
+          </div>
         </FloatingPanel>
       )}
     </div>

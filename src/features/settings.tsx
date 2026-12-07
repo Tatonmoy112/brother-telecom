@@ -6,9 +6,8 @@ import {
 } from "@/components/section-visibility";
 import { sectionGroups } from "@/lib/ui-preferences";
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import { BrandLogo } from "@/components/brand-logo";
 import { RotateCcw, Save } from "lucide-react";
-import toast from "react-hot-toast";
 import { useDemo } from "@/store/provider";
 import { dateLabel, uid } from "@/domain/engine";
 import type {
@@ -71,19 +70,6 @@ export default function Settings() {
     e.preventDefault();
     run({ type: "settings", record: { ...form, allowAdvances: false } });
   };
-  function logo(file?: File) {
-    if (!file) return;
-    if (
-      !["image/png", "image/jpeg"].includes(file.type) ||
-      file.size > 350000
-    ) {
-      toast.error("Choose a PNG or JPEG logo smaller than 350 KB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => update("logo", String(reader.result));
-    reader.readAsDataURL(file);
-  }
   const sections = useSectionVisibility(
     "settings",
     sectionGroups.settings,
@@ -159,37 +145,9 @@ export default function Settings() {
                       <Field
                         label="Shop logo"
                         className="span-2"
-                        hint="PNG or JPEG, up to 350 KB. Included on new invoices."
+                        hint="The official Brothers Telecom logo appears throughout the application and on documents."
                       >
-                        <input
-                          aria-label="Upload shop logo"
-                          type="file"
-                          accept="image/png,image/jpeg"
-                          onChange={(e) => logo(e.target.files?.[0])}
-                        />
-                        {form.logo && (
-                          <div>
-                            <Image
-                              width={160}
-                              height={80}
-                              unoptimized
-                              src={form.logo}
-                              alt="Shop logo preview"
-                              style={{
-                                maxWidth: 160,
-                                maxHeight: 80,
-                                marginTop: 10,
-                              }}
-                            />
-                            <Button
-                              variant="ghost"
-                              type="button"
-                              onClick={() => update("logo", "")}
-                            >
-                              Remove logo
-                            </Button>
-                          </div>
-                        )}
+                        <BrandLogo className="settings-logo" />
                       </Field>
                     </div>
                   )}

@@ -7,6 +7,11 @@ import toast from "react-hot-toast";
 import { useDemo } from "@/store/provider";
 import { today, uid } from "@/domain/engine";
 import { saleSettlement, invoicePayments } from "@/domain/customers";
+import {
+  saleDeviceDetails,
+  salePhoneIssue,
+  saleProductFields,
+} from "@/domain/sale-entry";
 import { invoiceDocument } from "@/lib/invoice-document";
 import { InvoiceView } from "@/components/invoice";
 import {
@@ -32,6 +37,7 @@ const emptyRow = () => ({
   ram: "",
   color: "",
   deviceId: "",
+  imeiQuery: "",
   price: 0,
 });
 type Phone = ReturnType<typeof emptyRow>;
@@ -50,26 +56,14 @@ export function NewSale({
   const [preview, setPreview] = useState<NonNullable<
     ReturnType<typeof prepare>
   > | null>(null);
-  function fromDevice(id: string): Phone {
-    const device = s.devices.find(
-      (d) => d.id === id && d.status === "In Stock",
-    );
-    const variant = s.variants.find((v) => v.id === device?.variantId);
-    const model = s.models.find((m) => m.id === variant?.modelId);
-    return device && variant && model
-      ? {
-          ...emptyRow(),
-          brand: model.brandId,
-          model: model.id,
-          storage: variant.storage,
-          ram: variant.ram || "__none",
-          color: variant.color,
-          deviceId: device.id,
-        }
-      : emptyRow();
-  }
   const [phones, setPhones] = useState<Phone[]>(() => [
-    deviceId ? fromDevice(deviceId) : emptyRow(),
+    {
+      ...emptyRow(),
+      deviceId: deviceId ?? "",
+      imeiQuery:
+        s.devices.find((device) => device.id === deviceId)?.imei1 ?? "",
+      ...saleDeviceDetails(s, deviceId ?? ""),
+    },
   ]);
   const [customerId, setCustomerId] = useState("");
   const [customer, setCustomer] = useState({
@@ -83,15 +77,27 @@ export function NewSale({
   const [discount, setDiscount] = useState(0);
   const subtotal = phones.reduce((sum, phone) => sum + phone.price, 0);
   const total = subtotal - discount;
-  const fields = [
-    "brand",
-    "model",
-    "storage",
-    "ram",
-    "color",
-    "deviceId",
-  ] as const;
-  const labels = ["Brand", "Model", "ROM", "RAM", "Color", "IMEI"];
+  const fields = saleProductFields;
+  const labels = ["Brand", "Model", "ROM", "RAM", "Color"];
+  const issues = phones.map((phone) => salePhoneIssue(s, phones, phone));
+  const issueMessages = {
+    missing: "Select an in-stock IMEI before previewing the invoice.",
+    unavailable:
+      "This IMEI is no longer available for sale. Select another in-stock IMEI.",
+    duplicate:
+      "This IMEI is already selected in another phone row. Select a different IMEI or remove the duplicate row.",
+    mismatch:
+      "This IMEI does not match the selected phone details. Restore the saved details or select the correct IMEI.",
+  };
+  function selectDevice(key: string, id: string) {
+    const details = saleDeviceDetails(s, id);
+    const imeiQuery = s.devices.find((device) => device.id === id)?.imei1 ?? "";
+    setPhones((rows) =>
+      rows.map((row) =>
+        row.key === key ? { ...row, ...details, deviceId: id, imeiQuery } : row,
+      ),
+    );
+  }
   function patch(key: string, field: (typeof fields)[number], value: string) {
     const index = fields.indexOf(field);
     setPhones((rows) =>
@@ -111,6 +117,13 @@ export function NewSale({
   function complete(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
+    const invalidRow = issues.findIndex(Boolean);
+    if (invalidRow !== -1) {
+      toast.error(
+        `Phone ${invalidRow + 1}: ${issueMessages[issues[invalidRow]!]}`,
+      );
+      return;
+    }
     const result = prepare(
       {
         type: "saleEntry",
@@ -280,23 +293,15 @@ export function NewSale({
                             other.key !== phone.key && other.deviceId === d.id,
                         ),
                     )
-                    .map((d) => {
-                      const variant = s.variants.find(
-                        (v) => v.id === d.variantId,
-                      )!;
-                      const model = s.models.find(
-                        (m) => m.id === variant.modelId,
-                      )!;
-                      return {
-                        brand: model.brandId,
-                        model: model.id,
-                        storage: variant.storage,
-                        ram: variant.ram || "__none",
-                        color: variant.color,
-                        deviceId: d.id,
-                        imei: d.imei1,
-                      };
+                    .flatMap((d) => {
+                      const details = saleDeviceDetails(s, d.id);
+                      return details ? [{ ...details, imei: d.imei1 }] : [];
                     });
+                  const issue = issues[rowIndex];
+                  const imeiOptions = stock.map((item) => ({
+                    value: item.deviceId,
+                    label: item.imei,
+                  }));
                   return (
                     <div className="phone-entry" key={phone.key}>
                       <div className="phone-entry-heading">
@@ -317,6 +322,69 @@ export function NewSale({
                         </Button>
                       </div>
                       <div className="entry-fields">
+                        <Field
+                          label="IMEI"
+                          hint={
+                            issue === "missing"
+                              ? issueMessages.missing
+                              : undefined
+                          }
+                          error={
+                            issue && issue !== "missing"
+                              ? issueMessages[issue]
+                              : undefined
+                          }
+                        >
+                          <Combo
+                            label={`IMEI for phone ${rowIndex + 1}`}
+                            placeholder="Type or paste IMEI to search"
+                            inputMode="numeric"
+                            value={phone.deviceId}
+                            freeText={phone.imeiQuery}
+                            onChange={(id) => selectDevice(phone.key, id)}
+                            onTextChange={(imeiQuery) =>
+                              setPhones((rows) =>
+                                rows.map((row) =>
+                                  row.key === phone.key
+                                    ? { ...row, imeiQuery, deviceId: "" }
+                                    : row,
+                                ),
+                              )
+                            }
+                            options={imeiOptions}
+                            filterOption={(option) =>
+                              option.label.includes(phone.imeiQuery.trim())
+                            }
+                            invalid={!!issue && issue !== "missing"}
+                            emptyMessage={
+                              <>
+                                No available phone found. Check the IMEI and
+                                confirm the purchase has been recorded.{" "}
+                                {user?.role === "Owner" ? (
+                                  <Link
+                                    href="/inventory/purchases/new"
+                                    className="link"
+                                  >
+                                    Record a purchase
+                                  </Link>
+                                ) : (
+                                  "Ask the Owner to record the purchase or check stock availability."
+                                )}
+                              </>
+                            }
+                          />
+                          {issue === "mismatch" && (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() =>
+                                selectDevice(phone.key, phone.deviceId)
+                              }
+                            >
+                              Restore details from IMEI
+                            </Button>
+                          )}
+                        </Field>
                         {fields.map((field, index) => {
                           const matching = stock.filter((item) =>
                             fields
@@ -336,13 +404,9 @@ export function NewSale({
                                 : field === "model"
                                   ? (s.models.find((m) => m.id === value)
                                       ?.name ?? value)
-                                  : field === "deviceId"
-                                    ? (matching.find(
-                                        (item) => item.deviceId === value,
-                                      )?.imei ?? value)
-                                    : value === "__none"
-                                      ? "Not specified"
-                                      : value,
+                                  : value === "__none"
+                                    ? "Not specified"
+                                    : value,
                           }));
                           return (
                             <Field label={labels[index]} key={field}>
@@ -409,7 +473,7 @@ export function NewSale({
                 <SummaryLine label="Total price" value={total} total />
                 <p className="muted">Paid in full on confirmation.</p>
                 <Button
-                  disabled={busy || phones.some((phone) => !phone.deviceId)}
+                  disabled={busy || issues.some(Boolean)}
                   aria-busy={busy}
                 >
                   Preview invoice

@@ -9,15 +9,12 @@ import {
   ClipboardCheck,
   CreditCard,
   LayoutDashboard,
-  LoaderCircle,
   Menu,
   Package,
   Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
-  Smartphone,
-  Store,
   Users,
   Wallet,
   X,
@@ -29,6 +26,8 @@ import { AccountMenu } from "./account-menu";
 import { ShellSearch } from "./shell-search";
 import { useFocusBoundary } from "./use-focus-boundary";
 import { Tooltip } from "./tooltip";
+import { BrandLogo } from "./brand-logo";
+import { branding } from "@/lib/branding";
 
 const navigation = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
@@ -40,18 +39,10 @@ const navigation = [
   { label: "Reports", path: "/reports", icon: ChartNoAxesCombined },
   { label: "Settings", path: "/settings", icon: Settings },
 ];
-export function Brand() {
+export function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="brand">
-      <div className="brand-mark">
-        <Smartphone size={25} strokeWidth={1.7} />
-      </div>
-      <div>
-        <strong>
-          Brother Telecom<span className="brand-dot">.</span>
-        </strong>
-        <small>Shop management</small>
-      </div>
+    <div className={`brand ${compact ? "brand-compact" : "brand-full"}`}>
+      <BrandLogo symbol={compact} />
     </div>
   );
 }
@@ -101,7 +92,7 @@ export function Entry() {
           </div>
         </div>
         <footer>
-          Brother Telecom · Dhaka, Bangladesh
+          {branding.name} · Dhaka, Bangladesh
           <br />
           <br />
           Simple to use. Made for the way you work.
@@ -148,7 +139,7 @@ export function Entry() {
 export function Loading() {
   return (
     <div className="loading-page">
-      <LoaderCircle className="spin" size={25} />
+      <BrandLogo symbol className="standalone-logo" />
       <span>Opening your shop…</span>
     </div>
   );
@@ -236,7 +227,7 @@ export function Shell({ children }: { children: ReactNode }) {
         >
           <X size={18} />
         </button>
-        <Brand />
+        <Brand compact={collapsed && !drawer} />
         <div className="sidebar-navigation">
           <div className="nav-caption">WORKSPACE</div>
           <nav aria-label="Main navigation">
@@ -266,7 +257,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <div className="sidebar-bottom">
           <div className="shop-card">
-            <Store size={17} aria-hidden="true" />
+            <BrandLogo symbol decorative className="shop-logo" />
             <span>
               <strong>BDT</strong>
               <small>Asia/Dhaka</small>
@@ -303,6 +294,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Menu size={20} aria-hidden="true" />
               </button>
             </Tooltip>
+            <BrandLogo symbol className="mobile-topbar-logo" />
             <span className="topbar-date">{dateLabel(today())}</span>
           </div>
           <div className="topbar-right">
@@ -340,6 +332,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </header>
         <main className="content">
           <div className="content-inner">
+            <div className="print-brand-header">
+              <BrandLogo />
+              <div>
+                <strong>{s.settings.name}</strong>
+                <p>{s.settings.address}</p>
+                <p>{s.settings.phone}</p>
+              </div>
+            </div>
             {storageError && (
               <div className="notice warning shell-storage-notice">
                 {storageError}
@@ -360,8 +360,9 @@ export function Shell({ children }: { children: ReactNode }) {
 function WorkspaceFooter() {
   return (
     <footer className="footer">
-      <span>
-        &copy; {new Date().getFullYear()} <b>Brother Telecom.</b> All rights
+      <span className="footer-brand">
+        <BrandLogo symbol decorative />
+        &copy; {new Date().getFullYear()} <b>{branding.name}.</b> All rights
         reserved.
       </span>
       <span className="footer-context">

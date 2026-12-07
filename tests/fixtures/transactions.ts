@@ -84,7 +84,6 @@ export async function saleDraft(page: Page, deviceIds?: string[]) {
       ["ROM", variant.storage],
       ["RAM", variant.ram || "__none"],
       ["Color", variant.color],
-      ["IMEI", device.id],
     ]) {
       await selectOption(
         page.getByRole("combobox", {
@@ -94,10 +93,17 @@ export async function saleDraft(page: Page, deviceIds?: string[]) {
         value,
       );
     }
+    await chooseImei(page, device.imei1, i + 1);
     await page
       .getByLabel(`Price for phone ${i + 1}`, { exact: true })
       .fill("15000");
   }
+}
+export async function chooseImei(page: Page, imei: string, row = 1) {
+  await page
+    .getByRole("combobox", { name: `IMEI for phone ${row}`, exact: true })
+    .fill(imei);
+  await page.getByRole("option", { name: imei, exact: true }).click();
 }
 export async function confirmSale(page: Page) {
   await page

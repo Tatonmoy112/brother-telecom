@@ -243,7 +243,7 @@ describe("clean browser workspace", () => {
       "Sales Staff",
     ]);
     expect(first.data.settings).toMatchObject({
-      name: "Brother Telecom",
+      name: "Brothers Telecom",
       address: "",
       phone: "",
       invoiceSequence: 1001,

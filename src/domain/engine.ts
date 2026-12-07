@@ -19,6 +19,7 @@ import {
 } from "./customers";
 import { resolvePurchaseEntry } from "./purchase-entry";
 import { cleanPaymentDetails, validatePaymentDetails } from "./payment-details";
+import { branding } from "../lib/branding";
 
 export function today() {
   return settlementDate();
@@ -863,7 +864,7 @@ export function transact(
         "Invoice number already exists. Update the sequence in settings.",
       );
       s.settings.invoiceSequence++;
-      const { name, address, phone, logo, warranty, terms } = s.settings;
+      const { name, address, phone, warranty, terms } = s.settings;
       s.sales.push({
         ...p,
         id: reference,
@@ -880,7 +881,14 @@ export function transact(
         total,
         status: "Completed",
         actor: user.id,
-        invoice: { name, address, phone, logo, warranty, terms },
+        invoice: {
+          name,
+          address,
+          phone,
+          logo: branding.logo.src,
+          warranty,
+          terms,
+        },
       });
       for (const l of lines) {
         findDevice(l.deviceId).status = "Sold";

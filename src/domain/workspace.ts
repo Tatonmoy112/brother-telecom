@@ -1,6 +1,7 @@
 import { CUSTOMER_REVISION } from "./customers";
 import { today } from "./engine";
 import type { DemoState } from "./types";
+import { branding } from "../lib/branding";
 
 /** Business records are created only by actions in the workspace. */
 export function createEmptyWorkspace(anchor = today()): DemoState {
@@ -41,10 +42,10 @@ export function createEmptyWorkspace(anchor = today()): DemoState {
       },
     ],
     settings: {
-      name: "Brother Telecom",
+      name: branding.name,
       address: "",
       phone: "",
-      logo: "",
+      logo: branding.logo.src,
       currency: "BDT",
       timezone: "Asia/Dhaka",
       invoicePrefix: "BT",

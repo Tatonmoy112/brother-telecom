@@ -1,4 +1,6 @@
 import type { jsPDF } from "jspdf";
+import { containLogo } from "./branding";
+import { loadBrandImage } from "./brand-assets";
 import {
   invoiceLayout as layout,
   type InvoiceDocument,
@@ -38,9 +40,11 @@ type Cell = {
 export async function renderInvoicePdf(
   document: InvoiceDocument,
 ): Promise<jsPDF> {
-  const [{ jsPDF }, embedded] = await Promise.all([
+  const [{ jsPDF }, embedded, logo, mark] = await Promise.all([
     import("jspdf"),
     loadFonts(),
+    loadBrandImage("logo"),
+    loadBrandImage("mark"),
   ]);
   const pdf = new jsPDF({
     unit: "mm",
@@ -97,7 +101,15 @@ export async function renderInvoicePdf(
   }
   function page() {
     pdf.addPage();
-    y = margin;
+    const size = containLogo("mark", 10, 8);
+    pdf.addImage(mark, "PNG", margin, margin, size.width, size.height);
+    draw(document.id, right, margin + 1, {
+      bold: true,
+      align: "right",
+      color: layout.primary,
+    });
+    rule(margin + 10);
+    y = margin + 14;
   }
   function ensure(height: number) {
     if (y + height > bottom) page();
@@ -113,27 +125,9 @@ export async function renderInvoicePdf(
   }
 
   let businessY = y;
-  if (document.business.logo) {
-    try {
-      const image = pdf.getImageProperties(document.business.logo);
-      const scale = Math.min(
-        34.4 / image.width,
-        17.2 / image.height,
-        25.4 / 96,
-      );
-      pdf.addImage(
-        document.business.logo,
-        image.fileType,
-        margin,
-        businessY,
-        image.width * scale,
-        image.height * scale,
-      );
-      businessY += image.height * scale + 2.6;
-    } catch {
-      /* A bad historical logo must not prevent a readable invoice. */
-    }
-  }
+  const logoSize = containLogo("logo", layout.logo.width, layout.logo.height);
+  pdf.addImage(logo, "PNG", margin, businessY, logoSize.width, logoSize.height);
+  businessY += logoSize.height + 2.6;
   const brand = wrapped(document.business.name, 112, {
     bold: true,
     size: layout.titleSize,
@@ -274,14 +268,15 @@ export async function renderInvoicePdf(
       ? Math.max(...data[0].map((cell) => cell.length)) * lineHeight + pad * 2
       : 0;
     ensure(
-      headingHeight + Math.min(firstHeight, bottom - margin - headingHeight),
+      headingHeight +
+        Math.min(firstHeight, bottom - margin - 14 - headingHeight),
     );
     heading();
     for (const cells of data) {
       let count = Math.max(...cells.map((cell) => cell.length));
       if (
         y + count * lineHeight + pad * 2 > bottom &&
-        count * lineHeight + pad * 2 <= bottom - margin - headingHeight
+        count * lineHeight + pad * 2 <= bottom - margin - 14 - headingHeight
       ) {
         page();
         heading();

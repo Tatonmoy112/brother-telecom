@@ -2804,7 +2804,7 @@ textarea {
   .drawer-close {
     display: inline-flex;
     position: absolute;
-    top: 94px;
+    top: 16px;
     right: 12px;
     width: 40px;
     min-height: 40px;
@@ -3368,6 +3368,10 @@ textarea {
   color: #9ba7b7;
   cursor: not-allowed;
 }
+.dropdown-trigger[aria-invalid="true"],
+.combo .search-input:has(input[aria-invalid="true"]) {
+  border-color: #d35862;
+}
 .select-wrap .select-native {
   position: absolute;
   width: 1px;
@@ -3839,4 +3843,31 @@ textarea {
 @media (max-width: 560px) {
   .entry-fields { gap: 16px; }
   .phone-entry { padding: 14px; }
+}
+/* Official artwork is kept proportional on every branded surface. */
+.official-logo { display: block; flex-shrink: 0; object-fit: contain; width: 100%; height: auto; }
+.brand .official-lockup { max-width: 140px; }
+.brand .official-mark { width: 28px; height: 28px; }
+.login-story > .brand { align-self: flex-start; width: min(100%, 180px); padding: 0; background: transparent; border-radius: 0; }
+.login-story .official-lockup { max-width: 180px; }
+.sidebar > .brand { min-width: 0; }
+.sidebar > .brand-full { height: 80px; min-height: 80px; padding: 8px; justify-content: center; }
+.sidebar > .brand-full .official-lockup { max-width: 110px; }
+.mobile-topbar-logo { display: none; }
+.shop-card .shop-logo { width: 20px; height: 20px; }
+.footer-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.footer-brand .official-mark { width: 18px; height: 18px; margin-right: 3px; }
+.settings-logo { max-width: 200px; padding: 8px; background: #fff; }
+.standalone-logo { width: 64px; height: 64px; margin-inline: auto; }
+.loading-page { flex-direction: column; }
+.invoice .invoice-logo { width: var(--invoice-logo-width); max-width: 100%; height: auto; max-height: var(--invoice-logo-height); margin-bottom: 2.6mm; }
+.print-brand-header { display: none; }
+@media (max-width: 1023px) {
+  .mobile-topbar-logo { display: block; width: 24px; height: 24px; }
+}
+@media print {
+  .print-brand-header { display: flex; align-items: center; gap: 8mm; padding-bottom: 5mm; margin-bottom: 6mm; border-bottom: 0.5mm solid #486ab8; break-inside: avoid; }
+  .print-brand-header .official-logo { width: 40mm; max-height: 22mm; }
+  .print-brand-header p { margin: 1mm 0 0; }
+  .content-inner:has(.invoice) > .print-brand-header { display: none; }
 }

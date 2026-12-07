@@ -2,12 +2,14 @@ import type { invoicePayments, saleSettlement } from "@/domain/customers";
 import { paymentDescription } from "../domain/payment-details";
 import type { Sale } from "@/domain/types";
 import { dateLabel } from "../domain/engine";
+import { branding } from "./branding";
 
 /** Presentation-only customer document. Never copy the full sale or device records. */
 export const invoiceLayout = {
   width: 210,
   height: 297,
   margin: 12,
+  logo: branding.invoiceLogo,
   primary: "#486ab8",
   text: "#27364b",
   muted: "#7c8898",
@@ -54,7 +56,7 @@ export function invoiceDocument(
       name: sale.invoice.name,
       address: sale.invoice.address,
       phone: sale.invoice.phone,
-      logo: sale.invoice.logo,
+      logo: branding.logo.src,
     },
     customer: {
       name: sale.customer || "Walk-in customer",

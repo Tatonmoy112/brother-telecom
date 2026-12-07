@@ -5,6 +5,7 @@ import { createSeed } from "../fixtures/seed";
 import { transact } from "../../src/domain/engine";
 import type { DemoState, Command } from "../../src/domain/types";
 import { WORKSPACE_STORAGE } from "../../src/store/workspace";
+import { branding } from "../../src/lib/branding";
 
 function invoiceState(kind: "paid" | "returned" | "cancelled" | "multipage") {
   let state = createSeed("2026-11-27");
@@ -66,7 +67,7 @@ function invoiceState(kind: "paid" | "returned" | "cancelled" | "multipage") {
   posted.invoice.name = "Brother Telecom";
   posted.invoice.address = "Level 4, Shopping Centre, Dhaka";
   posted.invoice.phone = "01700-000000";
-  // A wide raster logo verifies proportional placement in both renderers.
+  // Historical uploads remain in storage but cannot override official artwork.
   posted.invoice.logo =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAABQCAIAAAARP+ljAAAA1ElEQVR4nO3RAQkAIBDAwI9nFhMazxQijIMLMNisfQib7wU8ZXCcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEGxxkcZ3CcwXEXQga4G2bkm00AAAAASUVORK5CYII=";
   if (kind === "multipage")
@@ -117,10 +118,17 @@ async function readPdf(page: Page, bytes: number[], render = false) {
       const loading = pdfjs.getDocument({ data: new Uint8Array(bytes) });
       const pdf = await loading.promise;
       const pages: string[][] = [];
+      const logoCounts: number[] = [];
       const images: { page: number; data: string }[] = [];
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const text = await page.getTextContent();
+        const operators = await page.getOperatorList();
+        logoCounts.push(
+          operators.fnArray.filter(
+            (op: number) => op === pdfjs.OPS.paintImageXObject,
+          ).length,
+        );
         pages.push(text.items.map((item: { str?: string }) => item.str ?? ""));
         if (render && (i === 1 || i === pdf.numPages)) {
           const viewport = page.getViewport({ scale: 1.25 });
@@ -140,7 +148,7 @@ async function readPdf(page: Page, bytes: number[], render = false) {
         }
       }
       await loading.destroy();
-      return { pages, count: pages.length, images };
+      return { pages, count: pages.length, images, logoCounts };
     },
     { bytes, render },
   );
@@ -175,6 +183,7 @@ for (const kind of ["paid", "returned", "cancelled", "multipage"] as const) {
       ["paid", "multipage"].includes(kind),
     );
     const text = result.pages.flat().join(" ");
+    expect(result.logoCounts.every((count) => count >= 1)).toBe(true);
     for (const value of [
       id,
       "Brother Telecom",
@@ -321,7 +330,7 @@ test("PDF generation failure recovers and repeated clicks create only one downlo
   ).toBe(before);
 });
 
-test("square uploaded logos retain their proportions in preview and downloaded invoices", async ({
+test("official artwork overrides historical uploads without changing invoice snapshots", async ({
   page,
 }) => {
   const { state, id } = invoiceState("paid");
@@ -329,10 +338,19 @@ test("square uploaded logos retain their proportions in preview and downloaded i
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAA+UlEQVR4nO3RQQ0AIAzAwMlDCwqRh4w9ekkFNLk592mxWT+IBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtAABoBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtAABoBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtAABoBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtAABoBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtAABoBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtAABoBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtAABoBwBAOwAA2gEA0A4AgHYAALQDAKAdAADtPkAthUcE5gy/AAAAAElFTkSuQmCC";
   await page.setViewportSize({ width: 1440, height: 1600 });
   await open(page, state, id);
+  const before = await page.evaluate(
+    (key) => localStorage.getItem(key),
+    WORKSPACE_STORAGE,
+  );
   const logo = page.locator(".invoice-logo");
+  await expect(logo).toHaveAttribute("src", branding.logo.src);
   const box = (await logo.boundingBox())!;
-  expect(Math.abs(box.width - box.height)).toBeLessThan(1);
-  expect(box.height).toBeLessThanOrEqual(65);
+  expect(box.width / box.height).toBeCloseTo(
+    branding.logo.width / branding.logo.height,
+    2,
+  );
+  expect(box.width).toBeLessThanOrEqual(152);
+  expect(box.height).toBeLessThanOrEqual(84);
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download PDF", exact: true }).click();
   const downloaded = await downloading;
@@ -341,9 +359,48 @@ test("square uploaded logos retain their proportions in preview and downloaded i
   expect(proof.count).toBe(1);
   await page
     .locator(".invoice")
-    .screenshot({ path: "artifacts/invoice-square-logo-preview.png" });
+    .screenshot({ path: "artifacts/invoice-official-logo-preview.png" });
   await writeFile(
-    "artifacts/invoice-square-logo-pdf.png",
+    "artifacts/invoice-official-logo-pdf.png",
     Buffer.from(proof.images[0].data, "base64"),
   );
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), WORKSPACE_STORAGE),
+  ).toBe(before);
+});
+
+test("missing required PDF artwork reports failure and allows a branded retry", async ({
+  page,
+}) => {
+  const { state, id } = invoiceState("paid");
+  await open(page, state, id);
+  let fail = true;
+  await page.route("**/branding/logo.png", (route) =>
+    fail
+      ? route.fulfill({ status: 503, body: "Unavailable" })
+      : route.continue(),
+  );
+  const button = page.getByRole("button", {
+    name: "Download PDF",
+    exact: true,
+  });
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await button.click();
+  await expect(
+    page.getByText("PDF could not be generated. Please try again.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(downloads).toBe(0);
+  await expect(button).toBeEnabled();
+  fail = false;
+  const downloading = page.waitForEvent("download");
+  await button.click();
+  const downloaded = await downloading;
+  const proof = await readPdf(page, [
+    ...(await readFile((await downloaded.path())!)),
+  ]);
+  expect(proof.logoCounts[0]).toBeGreaterThan(0);
+  expect(downloads).toBe(1);
 });

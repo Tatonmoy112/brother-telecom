@@ -1,5 +1,12 @@
 "use client";
-import { useId, useRef, useState, useEffect, type KeyboardEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  useEffect,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { Tooltip } from "./tooltip";
 import { FloatingPanel } from "./floating-panel";
@@ -16,6 +23,10 @@ export function Select({
   disabled = false,
   required = false,
   name,
+  searchable: searchEnabled,
+  invalid: externalInvalid = false,
+  describedBy,
+  emptyMessage = "No matching options",
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -24,6 +35,10 @@ export function Select({
   disabled?: boolean;
   required?: boolean;
   name?: string;
+  searchable?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
+  emptyMessage?: ReactNode;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -44,7 +59,7 @@ export function Select({
     normalized(option.label).includes(normalized(query)),
   );
   const selected = options.find((option) => option.value === value);
-  const searchable = options.length > 8;
+  const searchable = searchEnabled ?? options.length > 8;
   function close(restore = false) {
     setOpen(false);
     if (restore) trigger.current?.focus();
@@ -83,11 +98,35 @@ export function Select({
     }
   }
   function key(event: KeyboardEvent<HTMLElement>) {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest(".dropdown-empty a") &&
+      event.key !== "Tab" &&
+      event.key !== "Escape"
+    )
+      return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
       close(true);
     } else if (event.key === "Tab" && open) {
+      const panel = document.getElementById(popupId);
+      const emptyAction =
+        panel?.querySelector<HTMLElement>(".dropdown-empty a");
+      const searchInput =
+        panel?.querySelector<HTMLInputElement>("input[type=search]");
+      if (emptyAction && searchInput) {
+        if (!event.shiftKey && event.target === searchInput) {
+          event.preventDefault();
+          emptyAction.focus();
+          return;
+        }
+        if (event.shiftKey && event.target === emptyAction) {
+          event.preventDefault();
+          searchInput.focus();
+          return;
+        }
+      }
       close();
       if (event.target !== trigger.current) trigger.current?.focus();
     } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
@@ -168,7 +207,10 @@ export function Select({
           close();
       }}
     >
-      <Tooltip content={selected?.label ?? label} disabled={open || disabled}>
+      <Tooltip
+        content={selected?.label ?? label}
+        disabled={open || disabled || externalInvalid}
+      >
         <button
           type="button"
           ref={trigger}
@@ -181,7 +223,8 @@ export function Select({
             open && filtered[active] ? `${id}-${active}` : undefined
           }
           aria-required={required || undefined}
-          aria-invalid={invalid || undefined}
+          aria-invalid={externalInvalid || invalid || undefined}
+          aria-describedby={describedBy}
           disabled={disabled}
           className={`dropdown-trigger ${value ? "has-selection" : ""}`}
           onKeyDown={key}
@@ -291,10 +334,10 @@ export function Select({
                   )}
                 </button>
               ))}
-              {!filtered.length && (
-                <p className="dropdown-empty" role="status">
-                  No matching options
-                </p>
+              {(!filtered.length || (searchEnabled && !options.length)) && (
+                <div className="dropdown-empty" role="status">
+                  {emptyMessage}
+                </div>
               )}
             </div>
           </div>
