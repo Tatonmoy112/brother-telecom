@@ -165,6 +165,7 @@ export function NewPurchase() {
                 <div className="entry-fields">
                   <Field label="Supplier name">
                     <Combo
+                      showSearchIcon={false}
                       label="Supplier name"
                       required
                       value={supplierId}
@@ -271,6 +272,7 @@ export function NewPurchase() {
                       <div className="entry-fields">
                         <Field label="Brand">
                           <Combo
+                            showSearchIcon={false}
                             label={`Brand for phone ${index + 1}`}
                             required
                             value={phone.brand}
@@ -290,6 +292,7 @@ export function NewPurchase() {
                         </Field>
                         <Field label="Model">
                           <Combo
+                            showSearchIcon={false}
                             label={`Model for phone ${index + 1}`}
                             required
                             value={phone.model}
@@ -310,6 +313,7 @@ export function NewPurchase() {
                         ).map(([field, label, setting]) => (
                           <Field key={field} label={label}>
                             <Combo
+                              showSearchIcon={false}
                               label={`${label} for phone ${index + 1}`}
                               required
                               value={phone[field]}

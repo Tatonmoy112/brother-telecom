@@ -201,6 +201,7 @@ export function NewSale({
                 <div className="entry-fields">
                   <Field label="Customer name">
                     <Combo
+                      showSearchIcon={false}
                       label="Customer name"
                       required
                       value={customerId}
@@ -336,6 +337,7 @@ export function NewSale({
                           }
                         >
                           <Combo
+                            showSearchIcon={false}
                             label={`IMEI for phone ${rowIndex + 1}`}
                             placeholder="Type or paste IMEI to search"
                             inputMode="numeric"

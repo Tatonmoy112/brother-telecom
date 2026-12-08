@@ -682,6 +682,7 @@ export function Combo({
   inputMode,
   invalid = false,
   emptyMessage,
+  showSearchIcon = true,
 }: {
   value: string;
   onChange: (s: string) => void;
@@ -699,6 +700,7 @@ export function Combo({
   inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
   invalid?: boolean;
   emptyMessage?: ReactNode;
+  showSearchIcon?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -756,7 +758,7 @@ export function Combo({
       }}
     >
       <div className="search-input">
-        <Search size={14} />
+        {showSearchIcon && <Search size={14} />}
         <input
           aria-label={label}
           role="combobox"
